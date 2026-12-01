@@ -9,6 +9,7 @@ export function NotFoundPage() {
   return (
     <div className="center-page">
       <EmptyState
+        icon="search"
         title="Page not found"
         body="The page you were looking for does not exist or has moved."
         action={
@@ -26,6 +27,7 @@ export function ForbiddenPage() {
   return (
     <div className="center-page">
       <EmptyState
+        icon="lock"
         title="This area is not available to your role"
         body="Each Dental Clinic role only sees what it needs. If you believe this is a mistake, contact the clinic."
         action={
@@ -38,17 +40,18 @@ export function ForbiddenPage() {
   );
 }
 
-/** Public booking entry. The verified booking flow (email OTP + slot hold) is Phase 3. */
-export function BookPage() {
+/** Router-level error boundary: never show a blank screen. */
+export function RouteErrorPage() {
   return (
-    <div className="section">
+    <div className="center-page">
       <EmptyState
-        title="Online booking is coming soon"
-        body="Booking with email verification and real doctor availability is built in a later phase. No appointment has been created."
+        icon="alert"
+        title="Something went wrong"
+        body="This page could not be displayed. Your data has not been changed."
         action={
-          <Link className={buttonClass('secondary')} to="/">
-            Back to home
-          </Link>
+          <a className={buttonClass('primary')} href="/">
+            Go to home page
+          </a>
         }
       />
     </div>

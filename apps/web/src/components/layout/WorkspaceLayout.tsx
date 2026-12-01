@@ -1,36 +1,65 @@
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
 import type { Role } from '../../auth/roles';
 import { Button } from '../ui/Button';
+import { initials } from '../ui/Display';
 import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
-import { NAVIGATION } from './navigation';
+import { ConnectionIndicator } from './ConnectionIndicator';
+import { activeNavItem, NAVIGATION } from './navigation';
 
-function initials(name: string) {
-  return name
-    .replace(/^Dr\.?\s+/i, '')
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('');
+export interface RouteHandle {
+  /** Extra breadcrumb for detail pages, e.g. "Patient visit". */
+  crumb?: string;
 }
 
-/** Shared shell for Doctor, Reception and Patient: sidebar on desktop, tab strip on tablet/mobile. */
+/**
+ * Shared AppShell for Doctor, Reception and Patient: white sidebar on desktop,
+ * drawer opened from the top bar on tablet/phone. Breadcrumb + role indicator always visible.
+ */
 export function WorkspaceLayout({ role }: { role: Role }) {
   const { session, signOut } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const matches = useMatches();
   const nav = NAVIGATION[role];
   const name = session?.user.displayName ?? '';
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+
+  const current = activeNavItem(role, location.pathname);
+  const detailCrumb = [...matches].reverse().map((m) => (m.handle as RouteHandle | undefined)?.crumb).find(Boolean);
+
+  // Close the drawer after navigating.
+  useEffect(() => setDrawerOpen(false), [location.pathname]);
+
+  // Drawer: focus first link on open, Escape closes and returns focus to the menu button.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    sidebarRef.current?.querySelector<HTMLElement>('.ws__nav-link')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
 
   return (
-    <div className="ws">
+    <div className="ws" data-drawer={drawerOpen ? 'open' : 'closed'}>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <aside className="ws__sidebar">
-        <Logo light to={nav.items[0].to} />
-        <div className="ws__role">{nav.label}</div>
-        <nav className="ws__nav" aria-label={nav.label}>
+      <aside ref={sidebarRef} id="workspace-nav" className="ws__sidebar" aria-label={nav.label}>
+        <div className="ws__brand">
+          <Logo to={nav.items[0]!.to} subtitle={nav.label} />
+        </div>
+        <div className="ws__section-label">Workspace</div>
+        <nav className="ws__nav" aria-label={`${nav.label} navigation`}>
           {nav.items.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className="ws__nav-link">
               <Icon name={item.icon} className="ws__nav-icon" />
@@ -38,21 +67,62 @@ export function WorkspaceLayout({ role }: { role: Role }) {
             </NavLink>
           ))}
         </nav>
-        <p className="ws__sidebar-foot">Synthetic data only</p>
+        <div className="ws__section-label">Explore</div>
+        <nav className="ws__nav" aria-label="Other links">
+          <Link to="/" className="ws__nav-link">
+            <Icon name="home" className="ws__nav-icon" />
+            <span>Public website</span>
+          </Link>
+        </nav>
+        <div className="ws__sidebar-foot">
+          <p className="ws__note">Synthetic data only. Not for real patients.</p>
+          <div className="ws__profile">
+            <span className="avatar" aria-hidden="true">
+              {initials(name)}
+            </span>
+            <div>
+              <strong>{name}</strong>
+              <small>{role}</small>
+            </div>
+          </div>
+        </div>
       </aside>
+      <div className="ws__backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
 
       <div className="ws__body">
         <header className="ws__topbar">
-          <span className="ws__mobile-brand">
-            <Logo to={nav.items[0].to} />
-          </span>
-          <div className="ws__user">
-            <span className="ws__avatar" aria-hidden="true">
-              {initials(name)}
-            </span>
-            <span className="ws__user-name">
-              <strong>{name}</strong>
-              <span className="muted"> · {role}</span>
+          <div className="ws__topbar-left">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className="icon-btn ws__menu-btn"
+              aria-label="Open menu"
+              aria-controls="workspace-nav"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen((o) => !o)}
+            >
+              <Icon name="menu" size={20} />
+            </button>
+            <nav aria-label="Breadcrumb">
+              <ol className="breadcrumb">
+                <li className="ws__hide-sm">{nav.label}</li>
+                {detailCrumb ? (
+                  <>
+                    <li>
+                      <Link to={current.to}>{current.label}</Link>
+                    </li>
+                    <li aria-current="page">{detailCrumb}</li>
+                  </>
+                ) : (
+                  <li aria-current="page">{current.label}</li>
+                )}
+              </ol>
+            </nav>
+          </div>
+          <div className="ws__topbar-right">
+            <ConnectionIndicator role={role} />
+            <span className="badge badge--teal ws__hide-sm" title="Your role">
+              {role}
             </span>
             <Button
               variant="ghost"

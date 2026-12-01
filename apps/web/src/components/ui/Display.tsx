@@ -1,46 +1,161 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cx } from './Button';
+import { Icon, type IconName } from './Icon';
 
-export function Card({ title, children, className, ...rest }: HTMLAttributes<HTMLElement> & { title?: ReactNode }) {
+/** Panel with optional header (title, subtitle, actions), padded body and footer. */
+export function Card({
+  title,
+  subtitle,
+  actions,
+  footer,
+  children,
+  className,
+  padded = true,
+  headingLevel = 2,
+  ...rest
+}: Omit<HTMLAttributes<HTMLElement>, 'title'> & {
+  title?: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  footer?: ReactNode;
+  /** false: children render edge-to-edge (tables, lists). */
+  padded?: boolean;
+  headingLevel?: 2 | 3;
+}) {
+  const H = headingLevel === 2 ? 'h2' : 'h3';
   return (
     <section className={cx('card', className)} {...rest}>
-      {title && <h2 className="card__title">{title}</h2>}
-      {children}
+      {(title || actions) && (
+        <div className="card__head">
+          <div>
+            {title && <H className="card__title">{title}</H>}
+            {subtitle && <p className="card__subtitle">{subtitle}</p>}
+          </div>
+          {actions && <div className="row">{actions}</div>}
+        </div>
+      )}
+      {padded ? <div className="card__body">{children}</div> : children}
+      {footer && <div className="card__foot">{footer}</div>}
     </section>
   );
 }
 
-export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
+export type Tone = 'neutral' | 'info' | 'teal' | 'success' | 'warning' | 'danger' | 'sky';
 
-export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={cx('pill', `pill--${tone}`)}>{children}</span>;
+export function Badge({ tone = 'neutral', dot = true, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
+  return <span className={cx('badge', `badge--${tone}`, !dot && 'badge--plain')}>{children}</span>;
 }
+
+const ALERT_ICON: Record<string, IconName> = { info: 'info', warning: 'alert', error: 'alert', success: 'check' };
 
 export function Alert({
   tone = 'info',
+  title,
   children,
   live = false,
+  icon,
 }: {
-  tone?: Exclude<Tone, 'neutral' | 'danger'> | 'error';
-  children: ReactNode;
-  /** Announce politely to assistive tech (use for async results). */
+  tone?: 'info' | 'warning' | 'error' | 'success';
+  title?: ReactNode;
+  children?: ReactNode;
+  /** Announce politely to assistive tech (async results). Errors are always announced. */
   live?: boolean;
+  icon?: IconName;
 }) {
   return (
     <div className={cx('alert', `alert--${tone}`)} role={tone === 'error' ? 'alert' : live ? 'status' : undefined}>
-      {children}
+      <Icon name={icon ?? ALERT_ICON[tone]} size={18} />
+      <div>
+        {title && <strong style={{ display: 'block' }}>{title}</strong>}
+        {children}
+      </div>
     </div>
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({
+  eyebrow,
+  title,
+  subtitle,
+  actions,
+}: {
+  eyebrow?: string;
+  title: string;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
     <header className="page-header">
       <div>
+        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
         <h1 className="page-header__title">{title}</h1>
         {subtitle && <p className="page-header__subtitle">{subtitle}</p>}
       </div>
-      {actions && <div className="row">{actions}</div>}
+      {actions && <div className="page-header__actions">{actions}</div>}
     </header>
+  );
+}
+
+export function StatCard({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: string; icon?: IconName }) {
+  return (
+    <div className="stat">
+      <span className="stat__label">
+        {label}
+        {icon && <Icon name={icon} size={16} />}
+      </span>
+      <strong className="stat__value">{value}</strong>
+      {hint && <span className="stat__hint">{hint}</span>}
+    </div>
+  );
+}
+
+/** Read-only key/value summary (booking review, profile, appointment details). */
+export function Summary({ items }: { items: { label: string; value: ReactNode }[] }) {
+  return (
+    <dl className="summary">
+      {items.map((item) => (
+        <div className="summary__row" key={item.label}>
+          <dt>{item.label}</dt>
+          <dd>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function initials(name: string) {
+  return name
+    .replace(/^Dr\.?\s+/i, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join('');
+}
+
+export function Person({ name, meta, size = 'md' }: { name: string; meta?: ReactNode; size?: 'md' | 'lg' }) {
+  return (
+    <span className="person">
+      <span className={cx('avatar', size === 'lg' && 'avatar--lg')} aria-hidden="true">
+        {initials(name)}
+      </span>
+      <span>
+        <span className="person__name">{name}</span>
+        {meta && <span className="person__meta">{meta}</span>}
+      </span>
+    </span>
+  );
+}
+
+export function Timeline({ items }: { items: { key: string; title: ReactNode; meta?: ReactNode; tone?: 'done' | 'upcoming' }[] }) {
+  return (
+    <ol className="timeline">
+      {items.map((item) => (
+        <li key={item.key} data-tone={item.tone}>
+          <div className="timeline__title">{item.title}</div>
+          {item.meta && <div className="timeline__meta">{item.meta}</div>}
+        </li>
+      ))}
+    </ol>
   );
 }

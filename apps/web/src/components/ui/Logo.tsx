@@ -1,17 +1,20 @@
 import { Link } from 'react-router';
 
 /** "Dental Clinic" wordmark. Exact product name — no prefix or alternate brand. */
-export function Logo({ light = false, to = '/' }: { light?: boolean; to?: string }) {
+export function Logo({ to = '/', subtitle }: { to?: string; subtitle?: string }) {
   return (
-    <Link to={to} className={light ? 'logo logo--light' : 'logo'} aria-label="Dental Clinic — home">
-      <svg className="logo__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-        <rect width="32" height="32" rx="9" fill={light ? '#087E83' : '#153448'} />
+    <Link to={to} className="logo" aria-label="Dental Clinic — home">
+      <svg className="logo__mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+        <rect width="36" height="36" rx="11" fill="#087E83" />
         <path
-          d="M10.5 8.5c-2.6 0-4 2-4 4.6 0 2.4 1 4 1.7 6 .8 2.4 1 5.4 2.6 5.4 1.8 0 1.6-4.2 3.2-4.2h4c1.6 0 1.4 4.2 3.2 4.2 1.6 0 1.8-3 2.6-5.4.7-2 1.7-3.6 1.7-6 0-2.6-1.4-4.6-4-4.6-2 0-3 1-5.5 1s-3.5-1-5.5-1z"
+          d="M12.2 9.5c-2.9 0-4.5 2.3-4.5 5.2 0 2.7 1.1 4.5 1.9 6.8.9 2.7 1.1 6.1 2.9 6.1 2 0 1.8-4.7 3.6-4.7h3.8c1.8 0 1.6 4.7 3.6 4.7 1.8 0 2-3.4 2.9-6.1.8-2.3 1.9-4.1 1.9-6.8 0-2.9-1.6-5.2-4.5-5.2-2.3 0-3.4 1.1-5.8 1.1s-3.5-1.1-5.8-1.1z"
           fill="#fff"
         />
       </svg>
-      <span>Dental Clinic</span>
+      <span className="logo__text">
+        <span className="logo__name">Dental Clinic</span>
+        {subtitle && <span className="logo__sub">{subtitle}</span>}
+      </span>
     </Link>
   );
 }

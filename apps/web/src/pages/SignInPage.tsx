@@ -60,12 +60,8 @@ export function SignInPage() {
           </Alert>
         )}
 
-        <Alert tone="info">
-          <Icon name="lock" size={18} />
-          <span>
-            <strong>Development sign-in.</strong> Synthetic users only. Real staff login and patient email verification
-            arrive in Phase 2.
-          </span>
+        <Alert tone="info" icon="lock" title="Development sign-in">
+          Synthetic users only. Real staff login and patient email verification arrive in Phase 2.
         </Alert>
 
         {error && <Alert tone="error">{error}</Alert>}

@@ -1,0 +1,66 @@
+import type { ClockTime, IsoDate } from './types';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+export function toIsoDate(d: Date): IsoDate {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function todayIso(): IsoDate {
+  return toIsoDate(new Date());
+}
+
+/** Noon avoids DST edge cases when shifting calendar days. */
+function atNoon(date: IsoDate) {
+  return new Date(`${date}T12:00:00`);
+}
+
+export function addDays(date: IsoDate, days: number): IsoDate {
+  const d = atNoon(date);
+  d.setDate(d.getDate() + days);
+  return toIsoDate(d);
+}
+
+export function formatLongDate(date: IsoDate) {
+  return atNoon(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+export function formatDate(date: IsoDate) {
+  return atNoon(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+export function formatMonthShort(date: IsoDate) {
+  return atNoon(date).toLocaleDateString('en-US', { month: 'short' });
+}
+
+export function dayOfMonth(date: IsoDate) {
+  return atNoon(date).getDate();
+}
+
+/** "14:30" → "2:30 PM" */
+export function formatTime(time: ClockTime) {
+  const [h, m] = time.split(':').map(Number);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  return `${((h + 11) % 12) + 1}:${pad(m)} ${suffix}`;
+}
+
+export function ageFrom(dateOfBirth: IsoDate | undefined, today = todayIso()) {
+  if (!dateOfBirth) return undefined;
+  const [y, m, d] = dateOfBirth.split('-').map(Number);
+  const [ty, tm, td] = today.split('-').map(Number);
+  return ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
+}
+
+/** V1 default: 30-minute slots in configured working hours (09:00–17:00). */
+export function dailySlots(start = 9, end = 17): ClockTime[] {
+  const slots: ClockTime[] = [];
+  for (let h = start; h < end; h++) {
+    slots.push(`${pad(h)}:00`, `${pad(h)}:30`);
+  }
+  return slots;
+}
+
+export function greeting(now = new Date()) {
+  const h = now.getHours();
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}

@@ -1,49 +1,86 @@
-import { Route, Routes } from 'react-router';
+import type { RouteObject } from 'react-router';
 import { RequireRole } from './auth/RequireRole';
-import { ROLES } from './auth/roles';
-import { NAVIGATION } from './components/layout/navigation';
+import type { Role } from './auth/roles';
 import { PublicLayout } from './components/layout/PublicLayout';
-import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
-import { LandingPage } from './pages/LandingPage';
+import { WorkspaceLayout, type RouteHandle } from './components/layout/WorkspaceLayout';
+import { VisitWorkspacePage } from './features/visit/VisitWorkspace';
+import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
+import { DoctorTodayPage } from './pages/doctor/DoctorToday';
+import {
+  PatientAppointmentsPage,
+  PatientBookPage,
+  PatientCarePlanPage,
+  PatientOverviewPage,
+  PatientPrescriptionsPage,
+  PatientProfilePage,
+} from './pages/patient/PatientPages';
+import { BookPage } from './pages/public/BookPage';
+import { LandingPage } from './pages/public/LandingPage';
+import {
+  ReceptionCalendarPage,
+  ReceptionCheckInPage,
+  ReceptionFollowUpsPage,
+  ReceptionPatientsPage,
+  ReceptionTodayPage,
+} from './pages/reception/ReceptionPages';
 import { SignInPage } from './pages/SignInPage';
-import { BookPage, ForbiddenPage, NotFoundPage } from './pages/StatusPages';
-import { WorkspacePage } from './pages/WorkspacePage';
+import { ForbiddenPage, NotFoundPage, RouteErrorPage } from './pages/StatusPages';
 
-export function AppRoutes() {
-  return (
-    <Routes>
-      <Route element={<PublicLayout />}>
-        <Route index element={<LandingPage />} />
-        <Route path="book" element={<BookPage />} />
-        <Route path="forbidden" element={<ForbiddenPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-      <Route path="sign-in" element={<SignInPage />} />
+const crumb = (text: string): RouteHandle => ({ crumb: text });
 
-      {ROLES.map((role) => {
-        const [home, ...rest] = NAVIGATION[role].items;
-        return (
-          <Route
-            key={role}
-            path={home.to}
-            element={
-              <RequireRole role={role}>
-                <WorkspaceLayout role={role} />
-              </RequireRole>
-            }
-          >
-            <Route index element={<WorkspacePage role={role} item={home} isHome />} />
-            {rest.map((item) => (
-              <Route
-                key={item.to}
-                path={item.to.slice(home.to.length + 1)}
-                element={<WorkspacePage role={role} item={item} isHome={false} />}
-              />
-            ))}
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-        );
-      })}
-    </Routes>
-  );
+function workspace(role: Role, path: string, children: RouteObject[]): RouteObject {
+  return {
+    path,
+    element: (
+      <RequireRole role={role}>
+        <WorkspaceLayout role={role} />
+      </RequireRole>
+    ),
+    children: [...children, { path: '*', element: <NotFoundPage /> }],
+  };
 }
+
+/** Single route table, shared by the browser router (main.tsx) and memory routers in tests. */
+export const routes: RouteObject[] = [
+  {
+    errorElement: <RouteErrorPage />,
+    children: [
+      {
+        element: <PublicLayout />,
+        children: [
+          { index: true, element: <LandingPage /> },
+          { path: 'book', element: <BookPage /> },
+          { path: 'forbidden', element: <ForbiddenPage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+      { path: 'sign-in', element: <SignInPage /> },
+
+      workspace('Doctor', 'doctor', [
+        { index: true, element: <DoctorTodayPage /> },
+        { path: 'visits/:appointmentId/:step?', element: <VisitWorkspacePage />, handle: crumb('Patient visit') },
+        { path: 'patients', element: <DoctorPatientsPage /> },
+        { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
+        { path: 'schedule', element: <DoctorSchedulePage /> },
+        { path: 'follow-ups', element: <DoctorFollowUpsPage /> },
+      ]),
+
+      workspace('Reception', 'reception', [
+        { index: true, element: <ReceptionTodayPage /> },
+        { path: 'calendar', element: <ReceptionCalendarPage /> },
+        { path: 'patients', element: <ReceptionPatientsPage /> },
+        { path: 'check-in', element: <ReceptionCheckInPage /> },
+        { path: 'follow-ups', element: <ReceptionFollowUpsPage /> },
+      ]),
+
+      workspace('Patient', 'patient', [
+        { index: true, element: <PatientOverviewPage /> },
+        { path: 'appointments', element: <PatientAppointmentsPage /> },
+        { path: 'care-plan', element: <PatientCarePlanPage /> },
+        { path: 'prescriptions', element: <PatientPrescriptionsPage /> },
+        { path: 'profile', element: <PatientProfilePage /> },
+        { path: 'book', element: <PatientBookPage />, handle: crumb('Book a visit') },
+      ]),
+    ],
+  },
+];

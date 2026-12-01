@@ -11,9 +11,9 @@ public static class SessionEndpoints
     /// <summary>Synthetic, clearly fictional users for development sign-in only.</summary>
     private static readonly IReadOnlyDictionary<string, SessionUser> DevUsers = new Dictionary<string, SessionUser>
     {
-        [Roles.Doctor] = new("dev-doctor-0001", "Dr. Sample Doctor", Roles.Doctor),
-        [Roles.Reception] = new("dev-reception-0001", "Sample Receptionist", Roles.Reception),
-        [Roles.Patient] = new("dev-patient-0001", "Sample Patient", Roles.Patient),
+        [Roles.Doctor] = new("dev-doctor-0001", "Dr. Layla Ahmed", Roles.Doctor),
+        [Roles.Reception] = new("dev-reception-0001", "Sara Ahmed", Roles.Reception),
+        [Roles.Patient] = new("dev-patient-0001", "Maya Hassan", Roles.Patient),
     };
 
     public static IEndpointRouteBuilder MapSessionEndpoints(this IEndpointRouteBuilder app, IWebHostEnvironment env)

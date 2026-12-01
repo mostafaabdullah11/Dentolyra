@@ -5,45 +5,59 @@ export interface NavItem {
   to: string;
   label: string;
   icon: IconName;
-  /** Short purpose line shown on the page header. */
-  description: string;
-  /** Phase in which the real screen arrives (honest placeholder until then). */
-  phase: number;
-  /** Mark the index route so NavLink matching is exact. */
+  /** Exact match for index routes. */
   end?: boolean;
+}
+
+export interface WorkspaceNav {
+  /** Short role label under the logo, e.g. "Doctor workspace". */
+  label: string;
+  items: NavItem[];
 }
 
 /**
  * Deliberately short navigation per role — fewer destinations, fewer clicks.
- * Doctor: the visit workspace (history, Diagnosis, odontogram, plan, sign) opens from the queue,
- * so it is not a separate menu entry.
+ * Doctor: the visit workspace (history → Diagnosis → odontogram → plan → prescription → review)
+ * opens from Today's queue or a patient record, so it is not a separate menu item.
  */
-export const NAVIGATION: Record<Role, { label: string; items: NavItem[] }> = {
+export const NAVIGATION: Record<Role, WorkspaceNav> = {
   Doctor: {
     label: 'Doctor workspace',
     items: [
-      { to: '/doctor', end: true, label: "Today's queue", icon: 'queue', phase: 4, description: 'Checked-in patients, ready to start a visit.' },
-      { to: '/doctor/patients', label: 'Patients', icon: 'users', phase: 4, description: 'Find a patient and review their longitudinal record.' },
-      { to: '/doctor/drafts', label: 'Drafts to sign', icon: 'file', phase: 4, description: 'Unsigned visit notes awaiting your review and sign-off.' },
-      { to: '/doctor/availability', label: 'My availability', icon: 'calendar', phase: 3, description: 'Working hours and breaks used for booking.' },
+      { to: '/doctor', end: true, label: 'Today', icon: 'queue' },
+      { to: '/doctor/patients', label: 'Patients', icon: 'users' },
+      { to: '/doctor/schedule', label: 'Schedule', icon: 'calendar' },
+      { to: '/doctor/follow-ups', label: 'Follow-ups', icon: 'bell' },
     ],
   },
   Reception: {
     label: 'Reception desk',
     items: [
-      { to: '/reception', end: true, label: 'Today', icon: 'home', phase: 3, description: "Today's arrivals, check-ins and handoffs to doctors." },
-      { to: '/reception/calendar', label: 'Calendar', icon: 'calendar', phase: 3, description: 'Book, reschedule or cancel appointments.' },
-      { to: '/reception/patients', label: 'Patients', icon: 'users', phase: 3, description: 'Search or register patients (demographics only).' },
-      { to: '/reception/follow-ups', label: 'Follow-ups', icon: 'bell', phase: 3, description: 'Operational follow-ups such as recalls and no-shows.' },
+      { to: '/reception', end: true, label: 'Today', icon: 'home' },
+      { to: '/reception/calendar', label: 'Calendar', icon: 'calendar' },
+      { to: '/reception/patients', label: 'Patients', icon: 'users' },
+      { to: '/reception/check-in', label: 'Check-in', icon: 'check' },
+      { to: '/reception/follow-ups', label: 'Follow-ups', icon: 'phone' },
     ],
   },
   Patient: {
     label: 'Patient portal',
     items: [
-      { to: '/patient', end: true, label: 'Overview', icon: 'home', phase: 6, description: 'Your next appointment and recent updates.' },
-      { to: '/patient/appointments', label: 'Appointments', icon: 'calendar', phase: 6, description: 'View, reschedule or cancel your appointments.' },
-      { to: '/patient/care-plan', label: 'Care plan', icon: 'clipboard', phase: 6, description: 'Care plan and prescriptions your dentist has shared with you.' },
-      { to: '/patient/profile', label: 'Profile', icon: 'user', phase: 6, description: 'Contact details and consent preferences.' },
+      { to: '/patient', end: true, label: 'Overview', icon: 'home' },
+      { to: '/patient/appointments', label: 'Appointments', icon: 'calendar' },
+      { to: '/patient/care-plan', label: 'Care plan', icon: 'clipboard' },
+      { to: '/patient/prescriptions', label: 'Prescriptions', icon: 'file' },
+      { to: '/patient/profile', label: 'Profile', icon: 'user' },
     ],
   },
 };
+
+/** Best-matching nav item for a path (longest prefix). */
+export function activeNavItem(role: Role, pathname: string): NavItem {
+  const items = NAVIGATION[role].items;
+  return (
+    [...items]
+      .sort((a, b) => b.to.length - a.to.length)
+      .find((i) => pathname === i.to || pathname.startsWith(`${i.to}/`)) ?? items[0]!
+  );
+}
