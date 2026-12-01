@@ -1,0 +1,21 @@
+# Local development database only. Synthetic data only — never real patients.
+# Usage: docker compose -f deploy/docker-compose.yml up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: dental-clinic-postgres
+    environment:
+      POSTGRES_DB: dental_clinic_dev
+      POSTGRES_USER: dental_clinic
+      POSTGRES_PASSWORD: dental_clinic_dev_only
+    ports:
+      - "5432:5432"
+    volumes:
+      - dental_clinic_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dental_clinic -d dental_clinic_dev"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  dental_clinic_pg:

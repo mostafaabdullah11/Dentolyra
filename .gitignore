@@ -1,0 +1,33 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# Node / Vite
+node_modules/
+dist/
+coverage/
+*.local
+
+# Secrets & local env — never commit
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+*.pfx
+*.key
+
+# Data — synthetic only, never commit real patient data or backups
+*.bak
+*.dump
+*.sql.gz
+*.xlsx
+*.csv
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.claude/settings.local.json

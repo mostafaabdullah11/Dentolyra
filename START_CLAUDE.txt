@@ -1,0 +1,26 @@
+You are implementing **Dental Clinic** — that is the EXACT project name. Do not add a prefix, acronym, or alternate brand name in the UI, code, documentation, logos, or repository.
+
+This is a NEW and SEPARATE university clinic system. Work ONLY inside this NEW project folder. The old DAWOOD project at `D:\clinical project` is READ-ONLY and must remain untouched. Use synthetic data ONLY.
+
+GOAL: implement a human-centered, simple, premium dental clinic system with exactly 3 roles: Doctor, Reception, Patient. Reuse the provided design references and enhance them when useful. PRIORITIZE all complete flows, excellent Doctor UX, and a calm consistent white/navy/teal visual system.
+
+TO MINIMIZE CLAUDE QUOTA: FIRST READ ONLY:
+1. `design/README.md`
+2. `design/specs/00_PRODUCT_SCOPE.md`
+3. `design/specs/06_IMPLEMENTATION_PLAN.md`
+4. `design/specs/07_UX_IMPROVEMENT_RULES.md`
+Do NOT read every HTML prototype or scan the full old repository during Phase 0. Inspect targeted files only as needed.
+
+IMPLEMENT **PHASE 0 ONLY**:
+- Scaffold a simple React + TypeScript frontend, ASP.NET Core backend, PostgreSQL configuration, local tests, and minimal CI in this new folder.
+- Establish only Doctor, Reception and Patient roles, with secure role checks on the backend; no Manager/Moderator/Sales role.
+- Build a reusable visual foundation, routing, and basic authentication structure; do not try to implement every module in this phase.
+- Look at only a SHORT LIST of old files for possible reuse if it clearly saves time, and copy only safe, generic code. Never read/copy real patient data, credentials, DB backups, or old finance/sales modules. Do NOT modify `D:\clinical project`.
+- Keep the `design/` folder as the reference package, not the production UI code.
+- Run the build and relevant tests, fix real failures, and stop.
+
+CREATIVE UX FREEDOM: Be proactive with refinements that make the product BETTER: cleaner layouts, clearer navigation, fewer clicks and less typing for doctors, guided diagnosis selections, keyboard accessibility, responsive design, error/empty/loading/save states, and consistent components. You may improve the prototypes rather than copying awkward layouts exactly. Keep it simple and realistic. Summarize meaningful changes briefly. NEVER alter patient privacy, identity verification, clinical sign-off, booking concurrency, or role permissions without approval. No paid services, live AI, or real medical decision automation now.
+
+STOP after Phase 0. Report in MAX 12 lines: files created/changed, real test results, any blockers, concrete UX improvements, and which phase comes next. Do not deploy, do not claim the interactive HTML mockups are a connected app, and do not push to the old repository.
+
+For later phases use `design/prompts/PHASE_PROMPTS.md` and load ONLY the documents/prototypes needed for that phase.
