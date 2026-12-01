@@ -1,9 +1,12 @@
 # Dental Clinic — Claude Project Context
 
-**Product name (exact): Dental Clinic.** English LTR. New isolated university project, exactly **Doctor / Reception / Patient** roles. Never change old DAWOOD repo `D:\clinical project` or use real patient data.
+**Product name (exact): Dental Clinic.** English LTR. New isolated university project, exactly **Doctor / Reception / Patient** roles. Never change old DAWOOD repo `D:\clinical project`, its database, or its running processes. Never use real patient data.
 
-Use the supplied UI/UX specification and demos under `design/`; they are fictional prototypes, not backend-connected screens. Implement one bounded phase at a time, run tests, stop. For now, **Phase 0 only**. Read only `design/README.md`, `design/specs/00_PRODUCT_SCOPE.md`, `design/specs/06_IMPLEMENTATION_PLAN.md`, and `design/specs/07_UX_IMPROVEMENT_RULES.md` initially. Later phases are described in `design/prompts/PHASE_PROMPTS.md`.
+Design references live under `design/` (specs, acceptance criteria U01–U15, prototypes). The HTML prototypes are fictional mockups, not the app.
 
-Stack: React + TypeScript / ASP.NET Core / PostgreSQL. Simple modular monolith. Functional end-to-end clinic flows matter more than feature count. Doctor-first UX: guided Diagnosis, medical history/allergy visibility, odontogram and safe draft/sign flows. Creative improvements to UI accessibility, clarity, navigation, responsiveness, performance and reduced typing are encouraged. Never override clinical safety, identity linking, auth/permissions, sign-off, or privacy without approval. Future AI is a roadmap item, not a real working V1 feature. Avoid unnecessary dependencies and paid services.
+## Current mandate
+Phases 0–1 are done. The current instruction is to **complete all remaining phases (2–7) in one continuous task** without stopping between phases. Commit locally after each verified phase and continue. This replaces the earlier "one phase then stop" rule.
 
-After each phase provide concise actual results and stop; never claim untested or unimplemented features work.
+Stack: React + TypeScript (apps/web) / ASP.NET Core 10 (src/Clinic.Api) / PostgreSQL (EF Core, src/Clinic.Infrastructure). Simple modular monolith. Ports: web **5273**, API **5080**. Separate databases `dental_clinic_dev`, `dental_clinic_test`, `dental_clinic_e2e` (role `dental_clinic`).
+
+Doctor-first UX: guided Diagnosis, medical history/allergy visibility, odontogram, safe draft/sign/amend flows. Enforce permissions on the server. Never weaken security or tests to make them pass. No Finance/Manager/Sales roles, paid services or real AI. Report honestly; never claim untested features work.

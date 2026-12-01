@@ -1,8 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { pathAllowedFor, ROLES } from '../auth/roles';
 import { NAVIGATION } from '../components/layout/navigation';
+import { AuthProvider, useAuth } from '../auth/AuthContext';
+import { apiRequest } from '../lib/api';
 import { fakeSession, jsonResponse, renderApp } from './renderApp';
 
 describe('roles', () => {
@@ -42,9 +44,15 @@ describe('public site', () => {
 });
 
 describe('route guards', () => {
-  it('sends anonymous users to sign-in', () => {
-    renderApp('/doctor');
-    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  it('sends anonymous users to sign-in', async () => {
+    renderApp('/doctor', null);
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('asks the server who is signed in before deciding', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/auth/session' ? jsonResponse(fakeSession('Reception')) : jsonResponse([]))));
+    renderApp('/reception/calendar');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Appointment calendar' })).toBeInTheDocument();
   });
 
   it('blocks a role from another role’s workspace', () => {
@@ -52,50 +60,80 @@ describe('route guards', () => {
     expect(screen.getByRole('heading', { name: /not available to your role/i })).toBeInTheDocument();
   });
 
-  it('confirms the server accepted the role', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 'ready' }));
-    vi.stubGlobal('fetch', fetchMock);
-    renderApp('/doctor', fakeSession('Doctor'));
-    expect(await screen.findByText('Connected')).toBeInTheDocument();
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/doctor/status');
-    expect(init.headers.Authorization).toBe('Bearer test-token-Doctor');
-  });
-
-  it('shows offline with retry when the server is unreachable', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(jsonResponse({ status: 'ready' })));
-    renderApp('/reception', fakeSession('Reception'));
-    await userEvent.click(await screen.findByRole('button', { name: /offline/i }));
-    expect(await screen.findByText('Connected')).toBeInTheDocument();
-  });
-
-  it('ends the session when the server rejects the token', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ title: 'Unauthorized' }, 401)));
-    renderApp('/patient', fakeSession('Patient'));
-    expect(await screen.findByText(/your session ended for security/i)).toBeInTheDocument();
+  it('ends the session when any API call answers 401', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ title: 'Unauthorized' }, 401)));
+    function Probe() {
+      const { session, endedReason } = useAuth();
+      return (
+        <div>
+          <span>{session ? 'signed-in' : 'signed-out'}</span>
+          <span>{endedReason ?? 'none'}</span>
+          <button onClick={() => void apiRequest('/api/doctor/queue').catch(() => undefined)}>call</button>
+        </div>
+      );
+    }
+    render(
+      <AuthProvider initialSession={fakeSession('Doctor')}>
+        <Probe />
+      </AuthProvider>,
+    );
+    expect(screen.getByText('signed-in')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'call' }));
+    expect(await screen.findByText('signed-out')).toBeInTheDocument();
+    expect(screen.getByText('expired')).toBeInTheDocument();
   });
 });
 
 describe('sign-in', () => {
-  it('signs in as a synthetic doctor and lands on Today', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/dev/session' ? jsonResponse(fakeSession('Doctor')) : jsonResponse({ status: 'ready' }))));
-    renderApp('/sign-in');
-    await userEvent.click(screen.getByRole('button', { name: /doctor/i }));
+  it('signs staff in with email and password and sends the CSRF header', async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => (url === '/api/auth/staff/login' ? jsonResponse(fakeSession('Doctor')) : jsonResponse([])));
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp('/sign-in', null);
+    await userEvent.type(screen.getByLabelText(/work email/i), 'layla.ahmed@dentalclinic.test');
+    await userEvent.type(screen.getByLabelText(/password/i), 'secret-password-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('heading', { level: 1, name: /dr\. ahmed/i })).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find((c) => c[0] === '/api/auth/staff/login') as unknown as [string, RequestInit & { headers: Record<string, string> }];
+    const init = call[1];
+    expect(init.headers['X-Requested-With']).toBe('DentalClinic');
+    expect(init.credentials).toBe('same-origin');
   });
 
-  it('ignores a ?from= target that belongs to another role', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/dev/session' ? jsonResponse(fakeSession('Patient')) : jsonResponse({ status: 'ready' }))));
-    renderApp('/sign-in?from=%2Fdoctor%2Fpatients');
-    await userEvent.click(screen.getByRole('button', { name: /patient/i }));
-    expect(await screen.findByRole('heading', { level: 1, name: /maya/i })).toBeInTheDocument();
+  it('shows the generic error for a failed staff sign-in', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ title: 'Sign-in failed', detail: 'Email or password is incorrect, or the account is temporarily locked.' }, 401)));
+    renderApp('/sign-in', null);
+    await userEvent.type(screen.getByLabelText(/work email/i), 'x@dentalclinic.test');
+    await userEvent.type(screen.getByLabelText(/password/i), 'nope');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/incorrect, or the account is temporarily locked/i);
+  });
+
+  it('signs a patient in with an emailed one-time code', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/auth/patient/request-code') return jsonResponse({ message: 'If this address can receive email, a 6-digit code is on its way.', retryAfterSeconds: null }, 202);
+        if (url === '/api/auth/patient/verify') return jsonResponse(fakeSession('Patient'));
+        return jsonResponse({ email: 'maya@example.test', links: [], preferences: {} });
+      }),
+    );
+    renderApp('/sign-in?as=patient', null);
+    await userEvent.type(screen.getByLabelText(/email address/i), 'maya@example.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByText(/a 6-digit code is on its way/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /resend code in/i })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/6-digit code/i), '123456');
+    await userEvent.click(screen.getByRole('button', { name: /verify and sign in/i }));
+    expect(await screen.findByRole('navigation', { name: 'Patient portal navigation' })).toBeInTheDocument();
   });
 
   it('explains when the API is not running', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-    renderApp('/sign-in');
-    await userEvent.click(screen.getByRole('button', { name: /reception/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/not reachable/i);
+    renderApp('/sign-in', null);
+    await userEvent.type(screen.getByLabelText(/work email/i), 'sara.ahmed@dentalclinic.test');
+    await userEvent.type(screen.getByLabelText(/password/i), 'whatever1');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be reached/i);
   });
 });
 

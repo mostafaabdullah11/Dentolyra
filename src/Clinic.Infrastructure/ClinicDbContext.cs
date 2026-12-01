@@ -1,18 +1,156 @@
+using Clinic.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Clinic.Infrastructure;
 
-/// <summary>
-/// PostgreSQL database context. Entities (patients, appointments, visits, ...)
-/// are added in later phases together with their migrations.
-/// </summary>
 public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    public DbSet<StaffUser> StaffUsers => Set<StaffUser>();
+    public DbSet<DoctorProfile> Doctors => Set<DoctorProfile>();
+    public DbSet<PortalAccount> PortalAccounts => Set<PortalAccount>();
+    public DbSet<PortalIdentityLink> PortalLinks => Set<PortalIdentityLink>();
+    public DbSet<AuthSession> Sessions => Set<AuthSession>();
+    public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
+    public DbSet<Service> Services => Set<Service>();
+    public DbSet<Patient> Patients => Set<Patient>();
+    public DbSet<BookingRequest> BookingRequests => Set<BookingRequest>();
+    public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<AppointmentEvent> AppointmentEvents => Set<AppointmentEvent>();
+    public DbSet<FollowUpContact> FollowUpContacts => Set<FollowUpContact>();
+    public DbSet<MedicalHistoryEntry> MedicalHistory => Set<MedicalHistoryEntry>();
+    public DbSet<Visit> Visits => Set<Visit>();
+    public DbSet<ToothFinding> ToothFindings => Set<ToothFinding>();
+    public DbSet<TreatmentStep> TreatmentSteps => Set<TreatmentStep>();
+    public DbSet<Prescription> Prescriptions => Set<Prescription>();
+    public DbSet<Referral> Referrals => Set<Referral>();
+    public DbSet<VisitAmendment> Amendments => Set<VisitAmendment>();
+    public DbSet<AuditEntry> Audit => Set<AuditEntry>();
+
+    protected override void OnModelCreating(ModelBuilder b)
     {
-        modelBuilder.HasDefaultSchema("clinic");
-        base.OnModelCreating(modelBuilder);
+        b.HasDefaultSchema("clinic");
+
+        b.Entity<StaffUser>(e =>
+        {
+            e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.FullName).HasMaxLength(120);
+            e.Property(x => x.Role).HasMaxLength(20);
+            e.ToTable(t => t.HasCheckConstraint("ck_staff_role", "\"Role\" IN ('Doctor','Reception')"));
+        });
+
+        b.Entity<DoctorProfile>(e =>
+        {
+            e.HasOne(x => x.User).WithOne(u => u.Doctor).HasForeignKey<DoctorProfile>(x => x.UserId);
+            e.HasIndex(x => x.UserId).IsUnique();
+            e.Property(x => x.Specialty).HasMaxLength(80);
+            e.Property(x => x.Bio).HasMaxLength(300);
+        });
+
+        b.Entity<PortalAccount>(e =>
+        {
+            e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.Email).HasMaxLength(200);
+        });
+
+        b.Entity<PortalIdentityLink>(e =>
+        {
+            e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId);
+            e.HasOne<PortalAccount>().WithMany().HasForeignKey(x => x.PortalAccountId);
+            e.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.VerifiedByUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.PortalAccountId, x.PatientId }).IsUnique().HasFilter("\"RevokedAt\" IS NULL");
+        });
+
+        b.Entity<AuthSession>(e => e.HasIndex(x => x.SubjectId));
+
+        b.Entity<OtpChallenge>(e =>
+        {
+            e.HasIndex(x => new { x.Email, x.Purpose, x.CreatedAt });
+            e.Property(x => x.Email).HasMaxLength(200);
+        });
+
+        b.Entity<Service>(e => e.Property(x => x.Name).HasMaxLength(80));
+
+        b.Entity<Patient>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.Phone);
+            e.HasIndex(x => x.Email);
+            e.Property(x => x.FullName).HasMaxLength(120);
+            e.Property(x => x.Phone).HasMaxLength(20);
+            e.Property(x => x.Email).HasMaxLength(200);
+        });
+
+        b.Entity<BookingRequest>(e => e.Property(x => x.Email).HasMaxLength(200));
+
+        b.Entity<Appointment>(e =>
+        {
+            e.HasIndex(x => x.Reference).IsUnique();
+            e.HasIndex(x => x.PatientId);
+            e.HasIndex(x => x.ContactEmail);
+            // The double-booking guard: at most ONE active appointment per doctor per start time.
+            // All slots are aligned to 30 minutes, so equal start == overlap.
+            e.HasIndex(x => new { x.DoctorId, x.StartsAt })
+                .IsUnique()
+                .HasDatabaseName("ux_appointments_active_slot")
+                .HasFilter("\"Status\" IN ('Confirmed','CheckedIn','WithDoctor')");
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId);
+            e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId);
+            e.HasOne(x => x.Service).WithMany().HasForeignKey(x => x.ServiceId);
+        });
+
+        b.Entity<AppointmentEvent>(e =>
+        {
+            e.HasIndex(x => x.AppointmentId);
+            e.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId);
+        });
+
+        b.Entity<FollowUpContact>(e => e.HasIndex(x => new { x.Kind, x.TargetId }));
+
+        b.Entity<MedicalHistoryEntry>(e =>
+        {
+            e.HasIndex(x => new { x.PatientId, x.RecordedAt });
+            e.Property(x => x.AllergyStatus).HasConversion<string>().HasMaxLength(10);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId);
+        });
+
+        b.Entity<Visit>(e =>
+        {
+            e.HasIndex(x => x.AppointmentId).IsUnique();
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasOne(x => x.Appointment).WithMany().HasForeignKey(x => x.AppointmentId);
+            e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId);
+            e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId);
+            e.HasMany(x => x.ToothFindings).WithOne().HasForeignKey(x => x.VisitId);
+            e.HasMany(x => x.TreatmentSteps).WithOne().HasForeignKey(x => x.VisitId);
+            e.HasMany(x => x.Prescriptions).WithOne().HasForeignKey(x => x.VisitId);
+            e.HasMany(x => x.Referrals).WithOne().HasForeignKey(x => x.VisitId);
+            e.HasMany(x => x.Amendments).WithOne().HasForeignKey(x => x.VisitId);
+        });
+
+        b.Entity<ToothFinding>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.ToTable(t => t.HasCheckConstraint("ck_tooth_fdi_adult", "\"Tooth\" / 10 BETWEEN 1 AND 4 AND \"Tooth\" % 10 BETWEEN 1 AND 8"));
+        });
+        b.Entity<TreatmentStep>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+        });
+        b.Entity<Prescription>(e => e.HasIndex(x => x.PatientId));
+        b.Entity<Referral>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+        });
+
+        b.Entity<AuditEntry>(e => e.HasIndex(x => x.At));
     }
 }
 

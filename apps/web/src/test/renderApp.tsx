@@ -4,18 +4,17 @@ import { routes } from '../App';
 import { AuthProvider, type Session } from '../auth/AuthContext';
 import type { Role } from '../auth/roles';
 
-/** Display names match the synthetic sample data the dev users map to. */
-const NAMES: Record<Role, string> = { Doctor: 'Dr. Layla Ahmed', Reception: 'Sara Ahmed', Patient: 'Maya Hassan' };
+const NAMES: Record<Role, string> = { Doctor: 'Dr. Layla Ahmed', Reception: 'Sara Ahmed', Patient: 'maya@example.test' };
 
-export function fakeSession(role: Role): Session {
+export function fakeSession(role: Role, canProvisionStaff = false): Session {
   return {
-    token: `test-token-${role}`,
     expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-    user: { id: `test-${role}`, displayName: NAMES[role], role },
+    user: { id: `test-${role}`, displayName: NAMES[role], role, canProvisionStaff },
   };
 }
 
-export function renderApp(path: string, session: Session | null = null) {
+/** Renders the real route table. `session: null` = signed out; omitted = ask the (mocked) API. */
+export function renderApp(path: string, session?: Session | null) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const utils = render(
     <AuthProvider initialSession={session}>

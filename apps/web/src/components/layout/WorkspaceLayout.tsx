@@ -6,7 +6,6 @@ import { Button } from '../ui/Button';
 import { initials } from '../ui/Display';
 import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
-import { ConnectionIndicator } from './ConnectionIndicator';
 import { activeNavItem, NAVIGATION } from './navigation';
 
 export interface RouteHandle {
@@ -120,7 +119,6 @@ export function WorkspaceLayout({ role }: { role: Role }) {
             </nav>
           </div>
           <div className="ws__topbar-right">
-            <ConnectionIndicator role={role} />
             <span className="badge badge--teal ws__hide-sm" title="Your role">
               {role}
             </span>

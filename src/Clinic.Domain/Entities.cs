@@ -1,0 +1,363 @@
+namespace Clinic.Domain;
+
+// ============================================================================
+// Identity & access
+// ============================================================================
+
+/// <summary>Clinic staff account (Doctor or Reception). Patients never get a staff account.</summary>
+public sealed class StaffUser
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>Lower-cased, trimmed. Unique.</summary>
+    public string Email { get; set; } = "";
+    public string FullName { get; set; } = "";
+    /// <summary><see cref="Roles.Doctor"/> or <see cref="Roles.Reception"/> only.</summary>
+    public string Role { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+    public bool Active { get; set; } = true;
+    /// <summary>Staff provisioning is a permission on a designated primary Doctor, not a role.</summary>
+    public bool CanProvisionStaff { get; set; }
+    public int FailedLogins { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DoctorProfile? Doctor { get; set; }
+}
+
+public sealed class DoctorProfile
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public StaffUser User { get; set; } = null!;
+    public string Specialty { get; set; } = "";
+    public string Bio { get; set; } = "";
+    public bool Active { get; set; } = true;
+    /// <summary>Bit per weekday: bit 0 = Sunday … bit 6 = Saturday.</summary>
+    public int WorkDays { get; set; } = 0b1011111; // Sun–Thu + Sat (Friday off)
+    public TimeOnly WorkStart { get; set; } = new(9, 0);
+    public TimeOnly WorkEnd { get; set; } = new(17, 0);
+    public TimeOnly? BreakStart { get; set; } = new(13, 0);
+    public TimeOnly? BreakEnd { get; set; } = new(13, 30);
+
+    public bool WorksOn(DayOfWeek day) => (WorkDays & (1 << (int)day)) != 0;
+}
+
+/// <summary>Patient portal login identity (verified email). NOT proof of owning a medical record.</summary>
+public sealed class PortalAccount
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Email { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? LastLoginAt { get; set; }
+    public bool AppointmentReminders { get; set; }
+    public bool ClinicUpdates { get; set; }
+    public DateTimeOffset? ConsentUpdatedAt { get; set; }
+}
+
+/// <summary>Staff-verified link between a portal account and a patient chart (self or guardian).</summary>
+public sealed class PortalIdentityLink
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PortalAccountId { get; set; }
+    public Guid PatientId { get; set; }
+    public Patient Patient { get; set; } = null!;
+    public string Relationship { get; set; } = "Self";
+    public string Method { get; set; } = "InPersonIdCheck";
+    public Guid VerifiedByUserId { get; set; }
+    public DateTimeOffset VerifiedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? RevokedAt { get; set; }
+}
+
+/// <summary>Server-side session so sign-out and expiry are enforced, not just cookie deletion.</summary>
+public sealed class AuthSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>"Staff" or "Portal".</summary>
+    public string SubjectType { get; set; } = "";
+    public Guid SubjectId { get; set; }
+    public string Role { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+}
+
+public static class OtpPurpose
+{
+    public const string Login = "Login";
+    public const string Booking = "Booking";
+}
+
+/// <summary>One-time email code. Only a keyed hash is stored; one use; short expiry; limited attempts.</summary>
+public sealed class OtpChallenge
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Email { get; set; } = "";
+    public string Purpose { get; set; } = "";
+    public string CodeHash { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+    public int Attempts { get; set; }
+    public Guid? BookingRequestId { get; set; }
+}
+
+// ============================================================================
+// Scheduling
+// ============================================================================
+
+public sealed class Service
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public int SortOrder { get; set; }
+    public bool Active { get; set; } = true;
+}
+
+public sealed class Patient
+{
+    /// <summary>Immutable, opaque. Never derived from name/phone/email.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>Human-readable chart code shown to staff, e.g. P-1001.</summary>
+    public string Code { get; set; } = "";
+    public string FullName { get; set; } = "";
+    /// <summary>Normalized digits. Not unique: families may share a phone.</summary>
+    public string Phone { get; set; } = "";
+    public string? Email { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedBy { get; set; }
+}
+
+public enum AppointmentStatus { Confirmed, CheckedIn, WithDoctor, Completed, Cancelled, NoShow }
+
+public static class AppointmentRules
+{
+    /// <summary>Statuses that occupy a doctor's slot (backed by a partial unique index).</summary>
+    public static readonly AppointmentStatus[] Active = [AppointmentStatus.Confirmed, AppointmentStatus.CheckedIn, AppointmentStatus.WithDoctor];
+    public const int SlotMinutes = 30;
+}
+
+/// <summary>Unverified public booking awaiting email OTP confirmation. Expires; is not an appointment.</summary>
+public sealed class BookingRequest
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid DoctorId { get; set; }
+    public Guid ServiceId { get; set; }
+    public DateTimeOffset StartsAt { get; set; }
+    public string FullName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string? Reason { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+    /// <summary>Set once the email code is verified; lets the person pick another time after a conflict without a new code.</summary>
+    public DateTimeOffset? VerifiedAt { get; set; }
+    /// <summary>Set on confirmation: makes confirmation idempotent.</summary>
+    public Guid? AppointmentId { get; set; }
+}
+
+public sealed class Appointment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>Booking reference shown to people, e.g. A-7K3QX9.</summary>
+    public string Reference { get; set; } = "";
+    /// <summary>Null until Reception confirms identity for an online booking.</summary>
+    public Guid? PatientId { get; set; }
+    public Patient? Patient { get; set; }
+    public Guid DoctorId { get; set; }
+    public DoctorProfile Doctor { get; set; } = null!;
+    public Guid ServiceId { get; set; }
+    public Service Service { get; set; } = null!;
+    public DateTimeOffset StartsAt { get; set; }
+    public DateTimeOffset EndsAt { get; set; }
+    public AppointmentStatus Status { get; set; } = AppointmentStatus.Confirmed;
+    public string? Reason { get; set; }
+    public string? CancelReason { get; set; }
+    /// <summary>"Reception", "Online" or "Portal".</summary>
+    public string Source { get; set; } = "Reception";
+    /// <summary>Booking contact as entered by the booker (online/portal). Not identity.</summary>
+    public string? ContactName { get; set; }
+    public string? ContactPhone { get; set; }
+    public string? ContactEmail { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>Optimistic concurrency token (PostgreSQL xmin).</summary>
+    public uint Version { get; set; }
+}
+
+/// <summary>Append-only appointment history (status changes, reschedules, cancellations).</summary>
+public sealed class AppointmentEvent
+{
+    public long Id { get; set; }
+    public Guid AppointmentId { get; set; }
+    public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
+    public string ActorType { get; set; } = "";
+    public Guid? ActorId { get; set; }
+    public string Action { get; set; } = "";
+    public string? FromStatus { get; set; }
+    public string? ToStatus { get; set; }
+    public DateTimeOffset? FromStart { get; set; }
+    public DateTimeOffset? ToStart { get; set; }
+    public string? Reason { get; set; }
+}
+
+/// <summary>Reception marks an operational follow-up as handled (call made, referral arranged…).</summary>
+public sealed class FollowUpContact
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>"Appointment" or "Referral".</summary>
+    public string Kind { get; set; } = "";
+    public Guid TargetId { get; set; }
+    public Guid ContactedBy { get; set; }
+    public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
+    public string? Note { get; set; }
+}
+
+// ============================================================================
+// Clinical
+// ============================================================================
+
+/// <summary>Unknown is distinct from None: never assume "no allergies".</summary>
+public enum AllergyStatus { Unknown, None, Known }
+
+/// <summary>Append-only medical history: the latest entry is current; earlier versions are retained.</summary>
+public sealed class MedicalHistoryEntry
+{
+    public long Id { get; set; }
+    public Guid PatientId { get; set; }
+    public AllergyStatus AllergyStatus { get; set; }
+    public string[] Allergies { get; set; } = [];
+    public string[] Conditions { get; set; } = [];
+    public string? Notes { get; set; }
+    public Guid RecordedBy { get; set; }
+    public DateTimeOffset RecordedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public enum VisitStatus { Draft, Signed }
+
+/// <summary>
+/// One clinical encounter. UI label "Diagnosis" maps to: complaints (S), findings (O),
+/// category/severity (A), treatment/prescription/referral (P).
+/// </summary>
+public sealed class Visit
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid AppointmentId { get; set; }
+    public Appointment Appointment { get; set; } = null!;
+    public Guid PatientId { get; set; }
+    public Patient Patient { get; set; } = null!;
+    public Guid DoctorId { get; set; }
+    public DoctorProfile Doctor { get; set; } = null!;
+    public VisitStatus Status { get; set; } = VisitStatus.Draft;
+    public DateTimeOffset OpenedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? HistoryReviewedAt { get; set; }
+    public string[] Complaints { get; set; } = [];
+    public string? Category { get; set; }
+    public string? Severity { get; set; }
+    public int? Tooth { get; set; }
+    public string[] Findings { get; set; } = [];
+    public string? Notes { get; set; }
+    public DateTimeOffset? SignedAt { get; set; }
+    public Guid? SignedBy { get; set; }
+    public uint Version { get; set; }
+
+    public List<ToothFinding> ToothFindings { get; set; } = [];
+    public List<TreatmentStep> TreatmentSteps { get; set; } = [];
+    public List<Prescription> Prescriptions { get; set; } = [];
+    public List<Referral> Referrals { get; set; } = [];
+    public List<VisitAmendment> Amendments { get; set; } = [];
+}
+
+public sealed class ToothFinding
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid VisitId { get; set; }
+    public Guid PatientId { get; set; }
+    public int Tooth { get; set; }
+    public string Finding { get; set; } = "";
+    public string? Note { get; set; }
+    public Guid AuthorId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public enum TreatmentStatus { Planned, Completed }
+
+public sealed class TreatmentStep
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid VisitId { get; set; }
+    public Guid PatientId { get; set; }
+    public string Procedure { get; set; } = "";
+    public int? Tooth { get; set; }
+    public TreatmentStatus Status { get; set; } = TreatmentStatus.Planned;
+    /// <summary>Patient publication is opt-in per item (default false).</summary>
+    public bool SharedWithPatient { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Clinician-entered only. Never generated or inferred.</summary>
+public sealed class Prescription
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid VisitId { get; set; }
+    public Guid PatientId { get; set; }
+    public Guid DoctorId { get; set; }
+    public string Medication { get; set; } = "";
+    public string Instructions { get; set; } = "";
+    public bool SharedWithPatient { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? SignedAt { get; set; }
+    public DateTimeOffset? PublishedAt { get; set; }
+}
+
+public enum ReferralStatus { Open, Arranged }
+
+public sealed class Referral
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid VisitId { get; set; }
+    public Guid PatientId { get; set; }
+    /// <summary>Operational field Reception may see.</summary>
+    public string Destination { get; set; } = "";
+    /// <summary>Clinical reason: Doctor only.</summary>
+    public string? Reason { get; set; }
+    public ReferralStatus Status { get; set; } = ReferralStatus.Open;
+    public bool SharedWithPatient { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>Dated, attributed correction to a signed visit. The signed record itself never changes.</summary>
+public sealed class VisitAmendment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid VisitId { get; set; }
+    public Guid AuthorId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public string Reason { get; set; } = "";
+    public string Text { get; set; } = "";
+}
+
+/// <summary>Immutable audit trail. Detail is redacted: no clinical content or secrets.</summary>
+public sealed class AuditEntry
+{
+    public long Id { get; set; }
+    public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
+    public string ActorType { get; set; } = "";
+    public Guid? ActorId { get; set; }
+    public string Action { get; set; } = "";
+    public string Entity { get; set; } = "";
+    public string? EntityId { get; set; }
+    public string? Detail { get; set; }
+}
+
+/// <summary>Adult FDI (ISO 3950) permanent dentition: 11–18, 21–28, 31–38, 41–48.</summary>
+public static class Fdi
+{
+    public static readonly int[] Adult =
+    [
+        18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28,
+        48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38,
+    ];
+
+    public static bool IsValidAdult(int tooth) => tooth / 10 is >= 1 and <= 4 && tooth % 10 is >= 1 and <= 8;
+}

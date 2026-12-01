@@ -1,49 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import { homeFor, pathAllowedFor, ROLES, type Role } from '../auth/roles';
-import { Alert } from '../components/ui/Display';
-import { Icon, type IconName } from '../components/ui/Icon';
+import { homeFor, pathAllowedFor, type Role } from '../auth/roles';
+import { Button } from '../components/ui/Button';
+import { Segmented } from '../components/ui/Choice';
+import { Alert, Card } from '../components/ui/Display';
+import { TextField } from '../components/ui/Field';
+import { Icon } from '../components/ui/Icon';
 import { Logo } from '../components/ui/Logo';
-import { ApiError } from '../lib/api';
+import { ApiError, errorMessage } from '../lib/api';
+import { isEmail } from '../lib/validation';
 
-const ROLE_INFO: Record<Role, { icon: IconName; title: string; desc: string }> = {
-  Doctor: { icon: 'stethoscope', title: 'Doctor', desc: "Today's queue, visits, Diagnosis and sign-off" },
-  Reception: { icon: 'desk', title: 'Reception', desc: 'Calendar, registration and check-in' },
-  Patient: { icon: 'user', title: 'Patient', desc: 'Appointments and shared care plan' },
-};
+type Mode = 'staff' | 'patient';
 
-/**
- * Phase 0/1 development sign-in: pick a synthetic user by role.
- * Phase 2 replaces this with staff credentials and patient email OTP.
- */
 export function SignInPage() {
-  const { session, endedReason, signInAsDevUser } = useAuth();
+  const { session, endedReason } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [pending, setPending] = useState<Role | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>(params.get('as') === 'patient' ? 'patient' : 'staff');
 
   const from = params.get('from');
   const destination = (role: Role) => (from && from.startsWith('/') && pathAllowedFor(role, from) ? from : homeFor(role));
+  const done = (role: Role) => navigate(destination(role), { replace: true });
 
-  if (session && !pending) return <Navigate to={homeFor(session.user.role)} replace />;
-
-  async function choose(role: Role) {
-    setPending(role);
-    setError(null);
-    try {
-      await signInAsDevUser(role);
-      navigate(destination(role), { replace: true });
-    } catch (err) {
-      setError(
-        err instanceof ApiError && err.isUnavailable
-          ? 'The clinic server is not reachable. Make sure the API is running, then try again.'
-          : 'Sign-in failed. Please try again.',
-      );
-      setPending(null);
-    }
-  }
+  if (session) return <Navigate to={destination(session.user.role)} replace />;
 
   return (
     <div className="auth">
@@ -51,53 +31,173 @@ export function SignInPage() {
         <div className="auth__head">
           <Logo />
           <h1 style={{ fontSize: 'var(--fs-2xl)' }}>Sign in</h1>
-          <p className="muted">Choose how you use Dental Clinic.</p>
+          <p className="muted">Clinic staff use their work account. Patients sign in with a code sent by email.</p>
         </div>
 
         {endedReason === 'expired' && (
           <Alert tone="warning" live>
-            Your session ended for security. Please sign in again — unsaved work is never auto-submitted.
+            Your session ended. Please sign in again — your saved work is safe.
           </Alert>
         )}
 
-        <Alert tone="info" icon="lock" title="Development sign-in">
-          Synthetic users only. Real staff login and patient email verification arrive in Phase 2.
-        </Alert>
-
-        {error && <Alert tone="error">{error}</Alert>}
-
-        <div className="role-choices" role="group" aria-label="Sign in as">
-          {ROLES.map((role) => {
-            const info = ROLE_INFO[role];
-            return (
-              <button
-                key={role}
-                type="button"
-                className="role-choice"
-                onClick={() => choose(role)}
-                disabled={pending !== null}
-                aria-busy={pending === role || undefined}
-              >
-                <span className="role-choice__icon" aria-hidden="true">
-                  <Icon name={info.icon} size={22} />
-                </span>
-                <span>
-                  <span className="role-choice__title">{info.title}</span>
-                  <br />
-                  <span className="role-choice__desc">{info.desc}</span>
-                </span>
-                <span className="role-choice__go" aria-hidden="true">
-                  {pending === role ? <span className="spinner" /> : <Icon name="arrow" />}
-                </span>
-              </button>
-            );
-          })}
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <Segmented
+            label="I am"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'staff', label: 'Clinic staff' },
+              { value: 'patient', label: 'Patient' },
+            ]}
+          />
         </div>
+
+        <Card>{mode === 'staff' ? <StaffForm onDone={done} /> : <PatientForm onDone={() => done('Patient')} />}</Card>
 
         <p className="muted" style={{ textAlign: 'center', fontSize: 'var(--fs-sm)' }}>
           <Link to="/">Back to the clinic website</Link>
         </p>
       </main>
     </div>
+  );
+}
+
+function StaffForm({ onDone }: { onDone: (role: Role) => void }) {
+  const { signInStaff } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!isEmail(email) || !password) {
+      setError('Enter your work email and password.');
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const s = await signInStaff(email.trim(), password);
+      onDone(s.user.role);
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 429 ? 'Too many attempts. Please wait a minute and try again.' : errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={submit} noValidate>
+      <TextField label="Work email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+      <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+      {error && <Alert tone="error">{error}</Alert>}
+      <Button type="submit" block loading={busy} loadingLabel="Signing in">
+        Sign in
+      </Button>
+      <p className="field__hint">Accounts are created by the clinic. There is no public staff sign-up.</p>
+    </form>
+  );
+}
+
+function PatientForm({ onDone }: { onDone: () => void }) {
+  const { requestPatientCode, verifyPatientCode } = useAuth();
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [info, setInfo] = useState<string>();
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldown]);
+
+  async function send(e?: FormEvent) {
+    e?.preventDefault();
+    if (!isEmail(email)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const r = await requestPatientCode(email.trim());
+      setInfo(r.message);
+      setCooldown(r.retryAfterSeconds ?? 60);
+      setStep('code');
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 429 ? 'Too many requests. Please wait a minute.' : errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify(e: FormEvent) {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError('Enter the 6-digit code from the email.');
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      await verifyPatientCode(email.trim(), code.trim());
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  if (step === 'email') {
+    return (
+      <form className="stack" onSubmit={send} noValidate>
+        <TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} hint="We email you a one-time code. No password needed." />
+        {error && <Alert tone="error">{error}</Alert>}
+        <Button type="submit" block loading={busy} loadingLabel="Sending code">
+          Send code
+        </Button>
+        <Alert tone="info" icon="shield">
+          Signing in proves you control this email. Your medical records appear only after the clinic has checked your
+          identity in person.
+        </Alert>
+      </form>
+    );
+  }
+
+  return (
+    <form className="stack" onSubmit={verify} noValidate>
+      {info && (
+        <Alert tone="success" live>
+          {info}
+        </Alert>
+      )}
+      <TextField
+        label="6-digit code"
+        className="otp"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        value={code}
+        onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+        hint={`Sent to ${email}. The code expires in 10 minutes.`}
+        autoFocus
+      />
+      {error && <Alert tone="error">{error}</Alert>}
+      <Button type="submit" block loading={busy} loadingLabel="Verifying">
+        Verify and sign in
+      </Button>
+      <div className="row row--between" style={{ alignItems: 'center' }}>
+        <Button variant="link" size="sm" icon={<Icon name="back" size={14} />} onClick={() => { setStep('email'); setCode(''); setError(undefined); }}>
+          Change email
+        </Button>
+        <Button variant="link" size="sm" disabled={cooldown > 0 || busy} onClick={() => void send()}>
+          {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+        </Button>
+      </div>
+    </form>
   );
 }

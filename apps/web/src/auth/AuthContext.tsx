@@ -1,15 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { apiRequest, setUnauthorizedHandler } from '../lib/api';
+import { api, apiRequest, setUnauthorizedHandler } from '../lib/api';
 import { isRole, type Role } from './roles';
 
 export interface SessionUser {
   id: string;
   displayName: string;
   role: Role;
+  canProvisionStaff: boolean;
 }
 
 export interface Session {
-  token: string;
   expiresAt: string;
   user: SessionUser;
 }
@@ -17,85 +17,94 @@ export interface Session {
 export type SignOutReason = 'user' | 'expired';
 
 interface AuthState {
-  session: Session | null;
-  /** Why the last session ended — lets the sign-in page explain an expiry. */
+  /** undefined while the initial session check runs. */
+  session: Session | null | undefined;
   endedReason: SignOutReason | null;
-  /** Phase 0/1 development sign-in as a synthetic user. Replaced in Phase 2. */
-  signInAsDevUser: (role: Role) => Promise<Session>;
-  signOut: (reason?: SignOutReason) => void;
+  signInStaff: (email: string, password: string) => Promise<Session>;
+  requestPatientCode: (email: string) => Promise<{ message: string; retryAfterSeconds: number | null }>;
+  verifyPatientCode: (email: string, code: string) => Promise<Session>;
+  signOut: (reason?: SignOutReason) => Promise<void>;
 }
 
-const STORAGE_KEY = 'dental-clinic.session';
 const AuthContext = createContext<AuthState | null>(null);
 
-function isExpired(s: Session) {
-  return Date.parse(s.expiresAt) <= Date.now();
+function validSession(s: Session | null | undefined): s is Session {
+  return !!s && isRole(s.user?.role) && Date.parse(s.expiresAt) > Date.now();
 }
 
 /**
- * Session is kept in sessionStorage (cleared when the tab closes).
- * Phase 2 will revisit storage (e.g. HttpOnly cookie) together with real login.
- * Note: the client-side role only drives navigation; the API enforces every permission.
+ * The session lives in an HttpOnly cookie managed by the API; this context only mirrors who is signed in.
+ * Client-side role checks drive navigation only — the API enforces every permission.
  */
-export function loadStoredSession(): Session | null {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Session;
-    if (!parsed?.token || !isRole(parsed.user?.role) || isExpired(parsed)) {
-      sessionStorage.removeItem(STORAGE_KEY);
-      return null;
-    }
-    return parsed;
-  } catch {
-    sessionStorage.removeItem(STORAGE_KEY);
-    return null;
-  }
-}
-
-export function storeSession(session: Session | null) {
-  if (session) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-  else sessionStorage.removeItem(STORAGE_KEY);
-}
-
 export function AuthProvider({ children, initialSession }: { children: ReactNode; initialSession?: Session | null }) {
-  const [session, setSession] = useState<Session | null>(() =>
-    initialSession !== undefined ? initialSession : loadStoredSession(),
-  );
+  const [session, setSession] = useState<Session | null | undefined>(initialSession);
   const [endedReason, setEndedReason] = useState<SignOutReason | null>(null);
 
-  const signOut = useCallback((reason: SignOutReason = 'user') => {
-    storeSession(null);
+  useEffect(() => {
+    if (initialSession !== undefined) return;
+    let active = true;
+    apiRequest<Session>('/api/auth/session', { quiet401: true })
+      .then((s) => active && setSession(validSession(s) ? s : null))
+      .catch(() => active && setSession(null));
+    return () => {
+      active = false;
+    };
+  }, [initialSession]);
+
+  const accept = useCallback((s: Session) => {
+    if (!validSession(s)) throw new Error('Unexpected session from server.');
+    setSession(s);
+    setEndedReason(null);
+    return s;
+  }, []);
+
+  const signInStaff = useCallback(
+    async (email: string, password: string) => accept(await api.post<Session>('/api/auth/staff/login', { email, password }, { quiet401: true })),
+    [accept],
+  );
+
+  const requestPatientCode = useCallback(
+    (email: string) => api.post<{ message: string; retryAfterSeconds: number | null }>('/api/auth/patient/request-code', { email }),
+    [],
+  );
+
+  const verifyPatientCode = useCallback(
+    async (email: string, code: string) => accept(await api.post<Session>('/api/auth/patient/verify', { email, code }, { quiet401: true })),
+    [accept],
+  );
+
+  const signOut = useCallback(async (reason: SignOutReason = 'user') => {
     setSession(null);
     setEndedReason(reason);
+    try {
+      await api.post('/api/auth/logout', undefined, { quiet401: true });
+    } catch {
+      /* already signed out on the server */
+    }
   }, []);
 
-  const signInAsDevUser = useCallback(async (role: Role) => {
-    const next = await apiRequest<Session>('/api/dev/session', { method: 'POST', body: { role } });
-    if (!isRole(next.user?.role) || next.user.role !== role) throw new Error('Unexpected session role from server.');
-    storeSession(next);
-    setSession(next);
-    setEndedReason(null);
-    return next;
-  }, []);
-
-  // Any 401 on an authenticated call means the token is no longer valid.
+  // Any 401 on an authenticated call means the session ended (expired, revoked, signed out elsewhere).
   useEffect(() => {
-    setUnauthorizedHandler(() => signOut('expired'));
+    setUnauthorizedHandler(() => {
+      setSession((current) => {
+        if (current) setEndedReason('expired');
+        return null;
+      });
+    });
     return () => setUnauthorizedHandler(null);
-  }, [signOut]);
+  }, []);
 
-  // Proactively end the session at its expiry time.
+  // End the session in the UI at its expiry time.
   useEffect(() => {
     if (!session) return;
     const ms = Date.parse(session.expiresAt) - Date.now();
-    const timer = window.setTimeout(() => signOut('expired'), Math.min(Math.max(ms, 0), 2 ** 31 - 1));
+    const timer = window.setTimeout(() => void signOut('expired'), Math.min(Math.max(ms, 0), 2 ** 31 - 1));
     return () => window.clearTimeout(timer);
   }, [session, signOut]);
 
   const value = useMemo(
-    () => ({ session, endedReason, signInAsDevUser, signOut }),
-    [session, endedReason, signInAsDevUser, signOut],
+    () => ({ session, endedReason, signInStaff, requestPatientCode, verifyPatientCode, signOut }),
+    [session, endedReason, signInStaff, requestPatientCode, verifyPatientCode, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

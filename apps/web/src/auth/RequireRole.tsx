@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
+import { LoadingState } from '../components/ui/States';
 import { useAuth } from './AuthContext';
 import type { Role } from './roles';
 
@@ -11,9 +12,16 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
   const { session } = useAuth();
   const location = useLocation();
 
+  if (session === undefined) {
+    return (
+      <div className="center-page">
+        <LoadingState label="Checking your session" rows={1} />
+      </div>
+    );
+  }
   if (!session) {
     const from = encodeURIComponent(location.pathname + location.search);
-    return <Navigate to={`/sign-in?from=${from}`} replace />;
+    return <Navigate to={`/sign-in?from=${from}${role === 'Patient' ? '&as=patient' : ''}`} replace />;
   }
   if (session.user.role !== role) {
     return <Navigate to="/forbidden" replace />;

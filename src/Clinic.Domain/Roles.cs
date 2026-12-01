@@ -23,6 +23,9 @@ public static class Policies
     public const string ReceptionOnly = nameof(ReceptionOnly);
     public const string PatientOnly = nameof(PatientOnly);
 
+    /// <summary>Primary Doctor holding the explicit staff-provisioning permission (not a role).</summary>
+    public const string StaffProvisioning = nameof(StaffProvisioning);
+
     /// <summary>Clinic staff: Doctor or Reception. Never Patient.</summary>
     public const string Staff = nameof(Staff);
 }

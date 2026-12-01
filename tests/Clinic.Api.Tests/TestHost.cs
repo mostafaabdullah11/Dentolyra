@@ -1,0 +1,146 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Clinic.Api.Services;
+using Clinic.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Clinic.Api.Tests;
+
+/// <summary>Captures emails so tests can read one-time codes (no real email).</summary>
+public sealed class CapturingEmailSender : IEmailSender
+{
+    public ConcurrentQueue<EmailMessage> Sent { get; } = new();
+
+    public Task SendAsync(string to, string subject, string body)
+    {
+        Sent.Enqueue(new EmailMessage(to, subject, body, DateTimeOffset.UtcNow));
+        return Task.CompletedTask;
+    }
+
+    public string LatestCode(string to) =>
+        Regex.Match(Sent.Reverse().First(m => m.To == to).Body, @"\b(\d{6})\b").Groups[1].Value;
+}
+
+/// <summary>
+/// Real API + real PostgreSQL (database dental_clinic_test, recreated and seeded once per run).
+/// </summary>
+public class ClinicApiFactory : WebApplicationFactory<Program>
+{
+    public const string TestConnection = "Host=localhost;Port=5432;Database=dental_clinic_test;Username=dental_clinic;Password=dental_clinic_dev_only;Include Error Detail=true";
+    public CapturingEmailSender Email { get; } = new();
+    protected virtual bool Reset => true;
+    protected virtual string Environment => "Testing";
+    protected virtual int AuthPerMinute => 1000;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(Environment);
+        builder.UseSetting("ConnectionStrings:Clinic", TestConnection);
+        builder.UseSetting("Otp:HashKey", "TEST-ONLY-otp-hash-key-for-dental-clinic-integration");
+        builder.UseSetting("Sessions:CookieSecure", "SameAsRequest");
+        builder.UseSetting("Database:MigrateOnStartup", "true");
+        builder.UseSetting("Database:ResetOnStartup", Reset ? "true" : "false");
+        builder.UseSetting("Database:SeedDemoData", "true");
+        builder.UseSetting("RateLimits:AuthPerMinute", AuthPerMinute.ToString());
+        builder.UseSetting("RateLimits:OtpPerMinute", "1000");
+        builder.UseSetting("RateLimits:PublicPerMinute", "1000");
+        builder.UseSetting("RateLimits:SearchPerMinute", "1000");
+        builder.UseSetting("DataProtection:KeysPath", Path.Combine(Path.GetTempPath(), "dental-clinic-test-keys"));
+        builder.ConfigureServices(s =>
+        {
+            s.RemoveAll<IEmailSender>();
+            s.AddSingleton<IEmailSender>(Email);
+        });
+    }
+
+    /// <summary>A browser-like client: keeps cookies and sends the CSRF header.</summary>
+    public Api Client()
+    {
+        var http = CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true, BaseAddress = new Uri("http://localhost") });
+        http.DefaultRequestHeaders.Add("X-Requested-With", "DentalClinic");
+        return new Api(http, this);
+    }
+
+    public async Task<Api> Staff(string email)
+    {
+        var api = Client();
+        var res = await api.Post("/api/auth/staff/login", new { email, password = Seeder.DemoPassword });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return api;
+    }
+
+    public Task<Api> Doctor() => Staff(Demo.Layla);
+    public Task<Api> Reception() => Staff(Demo.Sara);
+
+    public async Task<Api> Patient(string email)
+    {
+        // Test setup: earlier tests may have signed in with this email within the resend cooldown.
+        // Clear old challenges so a fresh code is issued (the cooldown itself is tested separately).
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+            await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ExecuteDeleteAsync(db.OtpChallenges.Where(c => c.Email == email));
+        }
+        var api = Client();
+        Assert.Equal(HttpStatusCode.Accepted, (await api.Post("/api/auth/patient/request-code", new { email })).StatusCode);
+        var res = await api.Post("/api/auth/patient/verify", new { email, code = Email.LatestCode(email) });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return api;
+    }
+}
+
+/// <summary>Second host on the same DB without reset (used for low-rate-limit and production-mode checks).</summary>
+public sealed class StrictRateLimitFactory : ClinicApiFactory
+{
+    protected override bool Reset => false;
+    protected override int AuthPerMinute => 3;
+}
+
+public sealed class ProductionFactory : ClinicApiFactory
+{
+    protected override bool Reset => false;
+    protected override string Environment => "Production";
+}
+
+public static class Demo
+{
+    public const string Layla = "layla.ahmed@dentalclinic.test";
+    public const string Omar = "omar.ali@dentalclinic.test";
+    public const string Sara = "sara.ahmed@dentalclinic.test";
+    public const string MayaEmail = "maya@example.test";
+}
+
+public sealed class Api(HttpClient http, ClinicApiFactory factory)
+{
+    public HttpClient Http { get; } = http;
+    public ClinicApiFactory Factory { get; } = factory;
+
+    public Task<HttpResponseMessage> Get(string url) => Http.GetAsync(url);
+    public Task<HttpResponseMessage> Post(string url, object? body = null) => Http.PostAsJsonAsync(url, body ?? new { });
+    public Task<HttpResponseMessage> Put(string url, object body) => Http.PutAsJsonAsync(url, body);
+
+    public async Task<JsonElement> Json(string url)
+    {
+        var res = await Http.GetAsync(url);
+        Assert.True(res.IsSuccessStatusCode, $"GET {url} → {(int)res.StatusCode}: {await res.Content.ReadAsStringAsync()}");
+        return await res.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    public static async Task<JsonElement> Body(HttpResponseMessage res) => await res.Content.ReadFromJsonAsync<JsonElement>();
+}
+
+[CollectionDefinition("db")]
+public sealed class DbCollection : ICollectionFixture<ClinicApiFactory>;
+
+public static class JsonExt
+{
+    public static string Str(this JsonElement e, string name) => e.GetProperty(name).ToString();
+    public static Guid Id(this JsonElement e, string name = "id") => e.GetProperty(name).GetGuid();
+    public static IEnumerable<JsonElement> Items(this JsonElement e) => e.EnumerateArray();
+}

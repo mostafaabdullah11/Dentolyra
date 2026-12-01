@@ -1,65 +1,141 @@
+using System.Security.Claims;
 using Clinic.Domain;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Clinic.Infrastructure;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.IdentityModel.Tokens;
+using Microsoft.EntityFrameworkCore;
 
 namespace Clinic.Api.Auth;
 
+public static class ClinicClaims
+{
+    public const string Subject = "sub";
+    public const string Name = "name";
+    public const string Role = "role";
+    public const string Session = "sid";
+    public const string DoctorId = "doctor_id";
+    public const string CanProvision = "can_provision";
+}
+
+public sealed class ClinicSessionOptions
+{
+    public const string Section = "Sessions";
+    public int StaffHours { get; set; } = 10;
+    public int PatientMinutes { get; set; } = 60;
+    /// <summary>"Always" outside local development (HTTPS).</summary>
+    public string CookieSecure { get; set; } = "Always";
+}
+
 public static class AuthSetup
 {
+    public const string Scheme = CookieAuthenticationDefaults.AuthenticationScheme;
+    public const string CookieName = "dc_session";
+
     public static IServiceCollection AddClinicAuth(this IServiceCollection services, IConfiguration config)
     {
-        var options = config.GetSection(AuthOptions.Section).Get<AuthOptions>() ?? new AuthOptions();
-        if (string.IsNullOrWhiteSpace(options.JwtSigningKey) || options.JwtSigningKey.Length < AuthOptions.MinimumKeyLength)
+        var options = config.GetSection(ClinicSessionOptions.Section).Get<ClinicSessionOptions>() ?? new ClinicSessionOptions();
+        services.Configure<ClinicSessionOptions>(config.GetSection(ClinicSessionOptions.Section));
+
+        services.AddAuthentication(Scheme).AddCookie(Scheme, c =>
         {
-            throw new InvalidOperationException(
-                $"Auth:JwtSigningKey must be configured with at least {AuthOptions.MinimumKeyLength} characters " +
-                "(use the Auth__JwtSigningKey environment variable or user-secrets).");
-        }
-
-        services.Configure<AuthOptions>(config.GetSection(AuthOptions.Section));
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<TokenService>();
-
-        services
-            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(jwt =>
-            {
-                jwt.MapInboundClaims = false;
-                jwt.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidateIssuer = true,
-                    ValidIssuer = options.Issuer,
-                    ValidateAudience = true,
-                    ValidAudience = options.Audience,
-                    ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = TokenService.SigningKey(options),
-                    ValidateLifetime = true,
-                    ClockSkew = TimeSpan.FromSeconds(30),
-                    NameClaimType = ClinicClaims.Name,
-                    RoleClaimType = ClinicClaims.Role,
-                };
-                jwt.Events = new JwtBearerEvents
-                {
-                    // Defence in depth: a token must carry exactly one of the three known roles.
-                    OnTokenValidated = ctx =>
-                    {
-                        var roles = ctx.Principal?.FindAll(ClinicClaims.Role).Select(c => c.Value).ToList() ?? [];
-                        if (roles.Count != 1 || !Roles.IsValid(roles[0]))
-                            ctx.Fail("Token does not carry exactly one valid Dental Clinic role.");
-                        return Task.CompletedTask;
-                    },
-                };
-            });
+            c.Cookie.Name = CookieName;
+            c.Cookie.HttpOnly = true;
+            c.Cookie.SameSite = SameSiteMode.Strict;
+            c.Cookie.SecurePolicy = options.CookieSecure == "SameAsRequest" ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+            c.Cookie.Path = "/";
+            c.SlidingExpiration = false;
+            // APIs answer with status codes, never login redirects.
+            c.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
+            c.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
+            c.Events.OnValidatePrincipal = ValidateSessionAsync;
+        });
 
         services.AddAuthorizationBuilder()
-            // Secure by default: every endpoint requires an authenticated user unless marked AllowAnonymous.
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-            .AddPolicy(Policies.DoctorOnly, p => p.RequireAuthenticatedUser().RequireRole(Roles.Doctor))
-            .AddPolicy(Policies.ReceptionOnly, p => p.RequireAuthenticatedUser().RequireRole(Roles.Reception))
-            .AddPolicy(Policies.PatientOnly, p => p.RequireAuthenticatedUser().RequireRole(Roles.Patient))
-            .AddPolicy(Policies.Staff, p => p.RequireAuthenticatedUser().RequireRole(Roles.Doctor, Roles.Reception));
+            .AddPolicy(Policies.DoctorOnly, p => p.RequireRole(Roles.Doctor))
+            .AddPolicy(Policies.ReceptionOnly, p => p.RequireRole(Roles.Reception))
+            .AddPolicy(Policies.PatientOnly, p => p.RequireRole(Roles.Patient))
+            .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Doctor, Roles.Reception))
+            .AddPolicy(Policies.StaffProvisioning, p => p.RequireRole(Roles.Doctor).RequireClaim(ClinicClaims.CanProvision, "true"));
 
         return services;
+    }
+
+    /// <summary>Every request re-checks the server-side session: revoked or expired sessions stop working immediately.</summary>
+    private static async Task ValidateSessionAsync(CookieValidatePrincipalContext ctx)
+    {
+        var sid = ctx.Principal?.FindFirstValue(ClinicClaims.Session);
+        var role = ctx.Principal?.FindFirstValue(ClinicClaims.Role);
+        if (!Guid.TryParse(sid, out var sessionId) || !Roles.IsValid(role))
+        {
+            ctx.RejectPrincipal();
+            return;
+        }
+        var db = ctx.HttpContext.RequestServices.GetRequiredService<ClinicDbContext>();
+        var time = ctx.HttpContext.RequestServices.GetRequiredService<ClinicTime>();
+        var session = await db.Sessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId);
+        if (session is null || session.RevokedAt is not null || session.ExpiresAt <= time.UtcNow || session.Role != role)
+        {
+            ctx.RejectPrincipal();
+            await ctx.HttpContext.SignOutAsync(Scheme);
+        }
+    }
+
+    public static async Task<DateTimeOffset> SignInAsync(HttpContext http, ClinicDbContext db, ClinicTime time, string subjectType, Guid subjectId, string role, string displayName, TimeSpan lifetime, IEnumerable<Claim>? extra = null)
+    {
+        var session = new AuthSession { SubjectType = subjectType, SubjectId = subjectId, Role = role, CreatedAt = time.UtcNow, ExpiresAt = time.UtcNow.Add(lifetime) };
+        db.Sessions.Add(session);
+        await db.SaveChangesAsync();
+
+        var claims = new List<Claim>
+        {
+            new(ClinicClaims.Subject, subjectId.ToString()),
+            new(ClinicClaims.Name, displayName),
+            new(ClinicClaims.Role, role),
+            new(ClinicClaims.Session, session.Id.ToString()),
+        };
+        if (extra is not null) claims.AddRange(extra);
+        var identity = new ClaimsIdentity(claims, Scheme, ClinicClaims.Name, ClinicClaims.Role);
+        await http.SignInAsync(Scheme, new ClaimsPrincipal(identity), new AuthenticationProperties
+        {
+            IsPersistent = false,
+            ExpiresUtc = session.ExpiresAt,
+            AllowRefresh = false,
+        });
+        return session.ExpiresAt;
+    }
+}
+
+public static class PrincipalExtensions
+{
+    public static Guid SubjectId(this ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClinicClaims.Subject)!);
+    public static string RoleName(this ClaimsPrincipal user) => user.FindFirstValue(ClinicClaims.Role) ?? "";
+    public static Guid? SessionId(this ClaimsPrincipal user) => Guid.TryParse(user.FindFirstValue(ClinicClaims.Session), out var id) ? id : null;
+    /// <summary>The DoctorProfile id of a signed-in doctor.</summary>
+    public static Guid DoctorId(this ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClinicClaims.DoctorId)!);
+    public static bool IsDoctor(this ClaimsPrincipal user) => user.IsInRole(Roles.Doctor);
+    public static bool IsReception(this ClaimsPrincipal user) => user.IsInRole(Roles.Reception);
+}
+
+/// <summary>
+/// CSRF defence for cookie auth: state-changing API calls must carry a custom header that browsers
+/// cannot add cross-site without a CORS preflight (and no CORS is enabled). Combined with SameSite=Strict.
+/// </summary>
+public sealed class CsrfHeaderMiddleware(RequestDelegate next)
+{
+    public const string Header = "X-Requested-With";
+    public const string Value = "DentalClinic";
+
+    public Task InvokeAsync(HttpContext ctx)
+    {
+        var method = ctx.Request.Method;
+        var unsafeMethod = !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method));
+        if (unsafeMethod && ctx.Request.Path.StartsWithSegments("/api") && ctx.Request.Headers[Header] != Value)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return ctx.Response.WriteAsJsonAsync(new { title = "Missing request verification header." });
+        }
+        return next(ctx);
     }
 }

@@ -290,3 +290,6 @@
 .allergy--none { background: #f4f9f7; border: 1px solid #d3ebe2; color: #23584a; }
 .allergy--unknown { background: var(--c-warning-soft); border: 1px solid #f2dfb8; color: #5c3d00; }
 .allergy strong { display: block; }
+
+/* One-time code input: large, spaced digits */
+.otp .input { font-size: 1.5rem; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; }

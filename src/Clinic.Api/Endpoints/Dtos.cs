@@ -1,0 +1,40 @@
+using Clinic.Domain;
+
+namespace Clinic.Api.Endpoints;
+
+public sealed record DoctorDto(Guid Id, string Name, string Specialty, string Bio);
+
+public sealed record ServiceDto(Guid Id, string Name, string Description);
+
+/// <summary>
+/// Appointment as seen by staff. Contact fields are filled for Reception only; the doctor never
+/// receives patient phone/email (03_ROLES_AND_SECURITY).
+/// </summary>
+public sealed record AppointmentDto(
+    Guid Id, string Reference, string Date, string Time, string Status,
+    Guid DoctorId, string DoctorName, Guid ServiceId, string ServiceName,
+    Guid? PatientId, string? PatientName, string? PatientCode, string? Reason, string? CancelReason, string Source,
+    string? ContactName, string? ContactPhone, string? ContactEmail, uint Version,
+    Guid? VisitId, string? VisitStatus);
+
+public sealed record PatientSummaryDto(Guid Id, string Code, string FullName, string? DateOfBirth, string? Phone, string? Email);
+
+public static class DtoMapping
+{
+    public static string Date(this ClinicTime t, DateTimeOffset utc) => t.LocalDate(utc).ToString("yyyy-MM-dd");
+    public static string Time(this ClinicTime t, DateTimeOffset utc) => t.LocalTime(utc).ToString("HH:mm");
+
+    public static AppointmentDto ToDto(this Appointment a, ClinicTime t, bool includeContact, Visit? visit = null) => new(
+        a.Id, a.Reference, t.Date(a.StartsAt), t.Time(a.StartsAt), a.Status.ToString(),
+        a.DoctorId, a.Doctor.User.FullName, a.ServiceId, a.Service.Name,
+        a.PatientId, a.Patient?.FullName, a.Patient?.Code, a.Reason, a.CancelReason, a.Source,
+        includeContact ? a.ContactName : null, includeContact ? a.ContactPhone : null, includeContact ? a.ContactEmail : null,
+        a.Version, visit?.Id, visit?.Status.ToString());
+
+    /// <summary>Contact details only for Reception (administrative role).</summary>
+    public static PatientSummaryDto ToDto(this Patient p, bool includeContact) => new(
+        p.Id, p.Code, p.FullName, p.DateOfBirth?.ToString("yyyy-MM-dd"),
+        includeContact ? p.Phone : null, includeContact ? p.Email : null);
+
+    public static DoctorDto ToDto(this DoctorProfile d) => new(d.Id, d.User.FullName, d.Specialty, d.Bio);
+}
