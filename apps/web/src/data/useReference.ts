@@ -1,7 +1,6 @@
-import { useMemo } from 'react';
 import { useAsync } from '../lib/useAsync';
-import { clinic } from './clinic';
-import type { Doctor, Patient, Service } from './types';
+import { publicApi } from './endpoints';
+import type { Doctor, Service } from './model';
 
 export interface Reference {
   doctors: Doctor[];
@@ -10,28 +9,29 @@ export interface Reference {
   service: (id: string) => Service | undefined;
 }
 
-/** Public reference data (doctors, services) used across all roles. */
-export function useReference() {
-  const state = useAsync(async () => {
-    const [doctors, services] = await Promise.all([clinic.listDoctors(), clinic.listServices()]);
-    const ref: Reference = {
+let cache: Promise<Reference> | null = null;
+
+/** Public reference data (doctors, services), fetched once per page load and shared by all screens. */
+export function loadReference(): Promise<Reference> {
+  cache ??= Promise.all([publicApi.doctors(), publicApi.services()])
+    .then(([doctors, services]) => ({
       doctors,
       services,
-      doctor: (id) => doctors.find((d) => d.id === id),
-      service: (id) => services.find((s) => s.id === id),
-    };
-    return ref;
-  }, []);
-  return state;
+      doctor: (id: string) => doctors.find((d) => d.id === id),
+      service: (id: string) => services.find((s) => s.id === id),
+    }))
+    .catch((err) => {
+      cache = null; // allow retry
+      throw err;
+    });
+  return cache;
 }
 
-/** Staff-only patient directory lookup (Doctor/Reception). */
-export function usePatientIndex(query = '') {
-  const state = useAsync(() => clinic.listPatients(query), [query]);
-  const byId = useMemo(() => {
-    const map = new Map<string, Patient>();
-    state.data?.forEach((p) => map.set(p.id, p));
-    return map;
-  }, [state.data]);
-  return { ...state, byId };
+/** Test hook: forget cached reference data. */
+export function resetReferenceCache() {
+  cache = null;
+}
+
+export function useReference() {
+  return useAsync(loadReference, []);
 }

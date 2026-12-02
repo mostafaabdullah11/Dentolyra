@@ -17,7 +17,7 @@ public static class PublicEndpoints
         var pub = app.MapGroup("/api/public").AllowAnonymous().RequireRateLimiting("public");
 
         pub.MapGet("/clinic", (ClinicTime time) =>
-            Results.Ok(new { today = time.Today.ToString("yyyy-MM-dd"), timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes }));
+            Results.Ok(new { today = time.Today.ToString("yyyy-MM-dd"), now = time.UtcNow, timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes }));
 
         pub.MapGet("/doctors", async (ClinicDbContext db) =>
             Results.Ok(await db.Doctors.AsNoTracking().Include(d => d.User).Where(d => d.Active && d.User.Active)
@@ -28,12 +28,14 @@ public static class PublicEndpoints
                 .Select(s => new ServiceDto(s.Id, s.Name, s.Description)).ToListAsync()));
 
         // Public availability: free future times only. Reveals nothing about who is booked.
-        pub.MapGet("/slots", async (Guid doctorId, string? date, ClinicDbContext db, Scheduling scheduling) =>
+        // Reception (signed in) may also book the slot that is currently running (walk-ins).
+        pub.MapGet("/slots", async (Guid doctorId, string? date, Guid? ignore, HttpContext http, ClinicDbContext db, Scheduling scheduling) =>
         {
             if (!Validation.TryDate(date, out var d)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["date"] = ["Use yyyy-MM-dd."] });
             var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(x => x.Id == doctorId && x.Active);
             if (doctor is null) return Results.NotFound();
-            var free = await scheduling.FreeSlotsAsync(doctor, d, reception: false);
+            var reception = http.User.IsInRole(Roles.Reception);
+            var free = await scheduling.FreeSlotsAsync(doctor, d, reception, reception ? ignore : null);
             return Results.Ok(new { date = d.ToString("yyyy-MM-dd"), times = free.Select(t => t.ToString("HH:mm")) });
         });
 

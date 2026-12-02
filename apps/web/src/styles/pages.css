@@ -240,3 +240,34 @@
 h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 /* Tablet/phone: documentation first; identity + allergy stay visible in the sticky visit bar. */
 @media (max-width: 1100px) { .visit-main { order: -1; } }
+
+/* ---------- Phase 3–6 additions ---------- */
+.toasts { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 200; display: flex; flex-direction: column; gap: var(--sp-2); max-width: min(420px, calc(100vw - 32px)); }
+.toast { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-control); background: var(--c-navy); color: #fff; box-shadow: var(--shadow-pop); font-size: var(--fs-sm); animation: rise 180ms var(--ease); }
+.toast--error { background: #8a2434; }
+.booking-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--sp-3); padding: var(--sp-5) var(--sp-3); }
+.booking-done__icon { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--c-mint); color: var(--c-success); }
+.booking-done__ref { font-size: var(--fs-lg); }
+.booking-done__ref strong { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.06em; color: var(--c-navy); }
+.share-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 650; color: var(--c-muted); cursor: pointer; padding: 6px 10px; border: 1px solid var(--c-border); border-radius: var(--r-pill); }
+.share-toggle input { accent-color: var(--c-teal); width: 16px; height: 16px; margin: 0; }
+.share-toggle:has(input:checked) { color: #0b6b65; background: var(--c-mint); border-color: #a9dcd3; }
+.record-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.record-entry { border: 1px solid var(--c-border); border-radius: 14px; padding: var(--sp-4); display: grid; gap: var(--sp-2); }
+.record-entry__head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+.amendment { font-size: var(--fs-sm); background: var(--c-warning-soft); border: 1px solid #f2dfb8; border-radius: 10px; padding: var(--sp-2) var(--sp-3); margin: 0; }
+.form-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .form-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.odo3d { position: relative; }
+.odo3d__canvas { width: 100%; height: min(440px, 60vh); border-radius: 12px; background: radial-gradient(ellipse at 50% 40%, #ffffff 0%, #e8f3f7 70%, #dcebf1 100%); touch-action: none; }
+.odo3d__canvas canvas { display: block; width: 100% !important; height: 100% !important; border-radius: 12px; cursor: grab; }
+.odo3d__hint { position: absolute; left: 12px; top: 10px; font-size: var(--fs-xs); color: var(--c-muted); background: rgba(255, 255, 255, 0.85); padding: 4px 10px; border-radius: var(--r-pill); pointer-events: none; }
+.odo3d__tools { display: flex; gap: var(--sp-2); flex-wrap: wrap; justify-content: center; margin-top: var(--sp-3); }
+.board__event--Confirmed { background: #eef3fb; border-left-color: #5b84bf; }
+.board__event--CheckedIn { background: #eaf6f4; border-left-color: var(--c-teal); }
+.board__event--WithDoctor { background: #e7f4f9; border-left-color: #2b86a6; }
+.board__event--Completed { background: #ecf7f0; border-left-color: #2a8a63; }
+.board__event--NoShow { background: #fdf4e3; border-left-color: #b07b14; }
+.board__event--Cancelled { background: #f9eef0; border-left-color: #c05a6b; opacity: 0.85; }
+.board__event--Cancelled strong { text-decoration: line-through; }
+.doctor-option small { white-space: normal; }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Doctor } from '../../data/types';
+import type { Doctor } from '../../data/model';
 import { initials } from '../ui/Display';
 
 export function DoctorCard({ doctor, action }: { doctor: Doctor; action?: ReactNode }) {

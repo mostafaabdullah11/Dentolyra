@@ -1,4 +1,5 @@
-import type { ClockTime, IsoDate } from './types';
+import { clinicNow, clinicToday } from './clinicClock';
+import type { ClockTime, IsoDate } from './model';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -6,8 +7,9 @@ export function toIsoDate(d: Date): IsoDate {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** Today in the clinic's time zone (server-synchronised). */
 export function todayIso(): IsoDate {
-  return toIsoDate(new Date());
+  return clinicToday();
 }
 
 /** Noon avoids DST edge cases when shifting calendar days. */
@@ -60,7 +62,7 @@ export function dailySlots(start = 9, end = 17): ClockTime[] {
   return slots;
 }
 
-export function greeting(now = new Date()) {
+export function greeting(now = clinicNow()) {
   const h = now.getHours();
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }

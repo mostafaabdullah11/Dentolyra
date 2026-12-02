@@ -4,7 +4,7 @@ import type { Role } from './auth/roles';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { WorkspaceLayout, type RouteHandle } from './components/layout/WorkspaceLayout';
 import { VisitWorkspacePage } from './features/visit/VisitWorkspace';
-import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
+import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage, DoctorTeamPage } from './pages/doctor/DoctorPages';
 import { DoctorTodayPage } from './pages/doctor/DoctorToday';
 import {
   PatientAppointmentsPage,
@@ -58,11 +58,12 @@ export const routes: RouteObject[] = [
 
       workspace('Doctor', 'doctor', [
         { index: true, element: <DoctorTodayPage /> },
-        { path: 'visits/:appointmentId/:step?', element: <VisitWorkspacePage />, handle: crumb('Patient visit') },
+        { path: 'visits/:visitId/:step?', element: <VisitWorkspacePage />, handle: crumb('Patient visit') },
         { path: 'patients', element: <DoctorPatientsPage /> },
         { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
         { path: 'schedule', element: <DoctorSchedulePage /> },
         { path: 'follow-ups', element: <DoctorFollowUpsPage /> },
+        { path: 'team', element: <DoctorTeamPage />, handle: crumb('Clinic team') },
       ]),
 
       workspace('Reception', 'reception', [

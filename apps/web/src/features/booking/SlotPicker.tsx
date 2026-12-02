@@ -1,14 +1,14 @@
 import { useEffect } from 'react';
-import { clinic } from '../../data/clinic';
 import { formatTime } from '../../data/dates';
-import type { ClockTime, IsoDate } from '../../data/types';
+import { publicApi } from '../../data/endpoints';
+import type { ClockTime, IsoDate } from '../../data/model';
 import { useAsync } from '../../lib/useAsync';
 import { RadioChips } from '../../components/ui/Choice';
-import { LoadingState } from '../../components/ui/States';
+import { ErrorState, LoadingState } from '../../components/ui/States';
 
 /**
- * Shows a doctor's 30-minute slots for a date; booked slots are disabled.
- * Display only — the server re-checks the slot atomically at confirmation (Phase 3).
+ * A doctor's free 30-minute slots on a date, straight from the server. The server re-checks the slot
+ * atomically at confirmation, so a time taken meanwhile is reported as a conflict with alternatives.
  */
 export function SlotPicker({
   doctorId,
@@ -17,6 +17,7 @@ export function SlotPicker({
   onChange,
   ignoreAppointmentId,
   error,
+  refreshKey = 0,
 }: {
   doctorId: string;
   date: IsoDate;
@@ -24,33 +25,41 @@ export function SlotPicker({
   onChange: (time: ClockTime | '') => void;
   ignoreAppointmentId?: string;
   error?: string;
+  /** Change to force a reload (e.g. after a conflict). */
+  refreshKey?: number;
 }) {
-  const busy = useAsync(
-    () => (doctorId && date ? clinic.busyTimes(doctorId, date, ignoreAppointmentId) : Promise.resolve([])),
-    [doctorId, date, ignoreAppointmentId],
+  const slots = useAsync(
+    () => (doctorId && date ? publicApi.slots(doctorId, date, ignoreAppointmentId) : Promise.resolve({ date, times: [] as string[] })),
+    [doctorId, date, ignoreAppointmentId, refreshKey],
   );
-  const slots = clinic.slots();
 
-  // Clear a selection that became unavailable after changing doctor/date.
+  // Clear a selection that is no longer offered after changing doctor/date.
   useEffect(() => {
-    if (value && busy.data?.includes(value)) onChange('');
-  }, [busy.data, value, onChange]);
+    if (value && slots.data && !slots.data.times.includes(value)) onChange('');
+  }, [slots.data, value, onChange]);
 
-  if (!doctorId || !date) {
-    return <p className="field__hint">Choose a doctor and a date to see available times.</p>;
+  if (!doctorId || !date) return <p className="field__hint">Choose a doctor and a date to see available times.</p>;
+  if (slots.status === 'loading') return <LoadingState label="Loading available times" rows={1} />;
+  if (slots.status === 'error') return <ErrorState title="Could not load times" onRetry={slots.reload} />;
+
+  const times = slots.data.times;
+  if (!times.length) {
+    return (
+      <div className="field">
+        <span className="field__label">Available times</span>
+        <p className="field__hint">No free times on this day. Try another date.</p>
+        {error && <span className="field__error">{error}</span>}
+      </div>
+    );
   }
-  if (busy.status === 'loading') return <LoadingState label="Loading available times" rows={1} />;
-
-  const free = slots.length - (busy.data?.length ?? 0);
   return (
     <RadioChips
       label="Available times"
-      hint={free > 0 ? 'Crossed-out times are already booked.' : 'This doctor is fully booked on this day. Try another date.'}
-      options={slots}
+      hint="Only free times are shown."
+      options={times}
       value={value}
       onChange={onChange}
       variant="slot"
-      disabledOptions={busy.data ?? []}
       renderLabel={formatTime}
       error={error}
     />

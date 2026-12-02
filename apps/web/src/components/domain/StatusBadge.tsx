@@ -1,25 +1,23 @@
-import type { AppointmentStatus } from '../../data/types';
+import type { AppointmentStatus } from '../../data/model';
 import { Badge, type Tone } from '../ui/Display';
 
 /** Same wording everywhere. Status = label + colour + dot, never colour alone. */
 export const STATUS_LABEL: Record<AppointmentStatus, string> = {
-  scheduled: 'Scheduled',
-  confirmed: 'Confirmed',
-  checked_in: 'Checked in',
-  with_doctor: 'With doctor',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-  no_show: 'No-show',
+  Confirmed: 'Confirmed',
+  CheckedIn: 'Checked in',
+  WithDoctor: 'With doctor',
+  Completed: 'Completed',
+  Cancelled: 'Cancelled',
+  NoShow: 'No-show',
 };
 
 const TONE: Record<AppointmentStatus, Tone> = {
-  scheduled: 'neutral',
-  confirmed: 'info',
-  checked_in: 'teal',
-  with_doctor: 'sky',
-  completed: 'success',
-  cancelled: 'danger',
-  no_show: 'warning',
+  Confirmed: 'info',
+  CheckedIn: 'teal',
+  WithDoctor: 'sky',
+  Completed: 'success',
+  Cancelled: 'danger',
+  NoShow: 'warning',
 };
 
 export function StatusBadge({ status }: { status: AppointmentStatus }) {

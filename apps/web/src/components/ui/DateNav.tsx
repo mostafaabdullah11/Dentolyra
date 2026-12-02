@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { addDays, formatLongDate, todayIso } from '../../data/dates';
-import type { IsoDate } from '../../data/types';
+import type { IsoDate } from '../../data/model';
 import { Button } from './Button';
 import { Icon } from './Icon';
 
