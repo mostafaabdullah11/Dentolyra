@@ -1,0 +1,236 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ToothChart } from '../components/domain/ToothChart';
+import { RadioChips } from '../components/ui/Choice';
+import { Dialog } from '../components/ui/Dialog';
+import { TextField } from '../components/ui/Field';
+import { resetReferenceCache } from '../data/useReference';
+import { ADULT_TEETH, LAYOUT, placeTooth } from '../features/odontogram/layout';
+import { draftReducer, emptyDraft, finalizeBlockers } from '../features/visit/visitDraft';
+import { jsonResponse, fakeSession, renderApp } from './renderApp';
+import { appt, mockApi, visitDetail } from './mockApi';
+
+beforeEach(() => resetReferenceCache());
+
+describe('odontogram FDI layout (U08)', () => {
+  it('maps exactly the 32 adult FDI teeth with correct arch and side', () => {
+    expect(LAYOUT).toHaveLength(32);
+    expect(new Set(ADULT_TEETH).size).toBe(32);
+    for (const p of LAYOUT) {
+      expect(p.arch).toBe(p.quadrant <= 2 ? 'upper' : 'lower');
+      // Facing the patient: patient's right (Q1, Q4) is on the viewer's left (x < 0).
+      expect(Math.sign(p.x)).toBe(p.quadrant === 1 || p.quadrant === 4 ? -1 : 1);
+      expect(p.y > 0).toBe(p.arch === 'upper');
+    }
+    // Teeth run from the midline backwards: central incisor nearer the front than the third molar.
+    expect(placeTooth(11).z).toBeGreaterThan(placeTooth(18).z);
+    expect(Math.abs(placeTooth(36).x)).toBeGreaterThan(Math.abs(placeTooth(31).x));
+    expect(placeTooth(16).roots).toBe(3);
+    expect(placeTooth(46).roots).toBe(2);
+    expect(() => placeTooth(19)).toThrow();
+    expect(() => placeTooth(51)).toThrow();
+  });
+
+  it('2D chart: 32 buttons, one tab stop, arrows move along and across arches', async () => {
+    function Harness() {
+      const [sel, setSel] = useState(46);
+      return <ToothChart selected={sel} onSelect={setSel} findings={{ 36: 'Caries (observed)' }} />;
+    }
+    render(<Harness />);
+    const grid = screen.getByRole('grid', { name: /adult dental chart/i });
+    expect(within(grid).getAllByRole('button')).toHaveLength(32);
+    expect(within(grid).getAllByRole('button').filter((b) => b.tabIndex === 0)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /tooth 36 .*finding: caries/i })).toBeInTheDocument();
+    screen.getByRole('button', { name: /^tooth 46/i }).focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('button', { name: /^tooth 47/i })).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(screen.getByRole('button', { name: /^tooth 17/i })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /^tooth 17/i })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('visit draft rules (U07, U09, U11)', () => {
+  it('requires history review, a complaint and an assessment — never a prescription', () => {
+    let d = emptyDraft();
+    expect(finalizeBlockers(d).map((b) => b.step)).toEqual(['history', 'diagnosis', 'diagnosis']);
+    d = draftReducer(d, { type: 'set', patch: { historyReviewed: true, complaints: ['Tooth pain'], category: 'Dental caries' } });
+    expect(finalizeBlockers(d)).toEqual([]);
+    expect(d.prescriptions).toEqual([]);
+  });
+
+  it('keeps one finding per tooth and referrals toggle by destination', () => {
+    let d = emptyDraft();
+    d = draftReducer(d, { type: 'setToothFinding', tooth: 46, finding: 'Caries (observed)' });
+    d = draftReducer(d, { type: 'setToothFinding', tooth: 46, finding: 'Needs review' });
+    expect(d.toothFindings).toEqual([{ tooth: 46, finding: 'Needs review', note: '' }]);
+    d = draftReducer(d, { type: 'toggleReferral', destination: 'Orthodontics' });
+    expect(d.referrals[0]).toMatchObject({ destination: 'Orthodontics', shared: false });
+    d = draftReducer(d, { type: 'toggleReferral', destination: 'Orthodontics' });
+    expect(d.referrals).toEqual([]);
+  });
+});
+
+describe('doctor visit workspace', () => {
+  it('shows identity + allergy, autosaves drafts and signs only after confirmation', async () => {
+    const { calls } = mockApi({
+      'GET /api/visits/v1': visitDetail(),
+      'PUT /api/visits/v1/draft': { version: 8, updatedAt: '2026-12-02T07:01:00Z' },
+      'POST /api/visits/v1/sign': { status: 'Signed', signedAt: '2026-12-02T07:02:00Z' },
+    });
+    renderApp('/doctor/visits/v1/history', fakeSession('Doctor'));
+    const bar = await screen.findByRole('region', { name: 'Current patient' });
+    expect(within(bar).getByText('Maya Hassan')).toBeInTheDocument();
+    expect(within(bar).getByText(/P-1001/)).toBeInTheDocument();
+    expect(within(bar).getByText(/allergy: penicillin/i)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /reviewed the medical history/i }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true), { timeout: 4000 });
+    const put = calls.find((c) => c.method === 'PUT')!;
+    expect(put.body).toMatchObject({ version: 7, draft: { historyReviewed: true, tooth: null } });
+    expect(await within(bar).findByText(/draft saved/i)).toBeInTheDocument();
+
+    const steps = screen.getByRole('navigation', { name: 'Visit steps' });
+    await userEvent.click(within(steps).getByRole('link', { name: /^diagnosis/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tooth pain' }));
+    await userEvent.selectOptions(screen.getByLabelText('2. Clinical assessment'), 'Dental caries');
+    await userEvent.click(within(steps).getByRole('link', { name: /^review & sign/i }));
+    const sign = screen.getByRole('button', { name: /sign & finalize visit/i });
+    expect(sign).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: /entries belong to maya hassan/i }));
+    expect(sign).toBeEnabled();
+    await userEvent.click(sign);
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/visits/v1/sign')).toBe(true));
+    // Saves first, then signs with the latest version.
+    expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/visits/v1/sign')[0]!.body).toMatchObject({ confirmed: true });
+  });
+
+  it('a signed visit is read-only and offers amendments', async () => {
+    mockApi({ 'GET /api/visits/v1': visitDetail({ status: 'Signed', signedAt: '2026-12-02T08:00:00Z', signedBy: 'Dr. Layla Ahmed' }) });
+    renderApp('/doctor/visits/v1/diagnosis', fakeSession('Doctor'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Signed visit' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tooth pain' })).toBeDisabled();
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Visit steps' })).getByRole('link', { name: /^review & sign/i }));
+    expect(screen.getByRole('button', { name: /add dated amendment/i })).toBeInTheDocument();
+  });
+
+  it('unknown allergies are shown as unknown, never as none', async () => {
+    mockApi({ 'GET /api/visits/v1': visitDetail({ history: { allergyStatus: 'Unknown', allergies: [], conditions: [], notes: null, recordedAt: null, recordedBy: null } }) });
+    renderApp('/doctor/visits/v1/prescription', fakeSession('Doctor'));
+    expect((await screen.findAllByRole('note', { name: 'Allergy status unknown' })).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/no known allergies/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('public booking wizard (U02)', () => {
+  it('validates, uses server slots, sends the code and shows alternatives after a conflict', async () => {
+    const { calls } = mockApi({
+      'POST /api/public/booking/start': { bookingRequestId: 'br1', retryAfterSeconds: null, expiresAt: '' },
+      'POST /api/public/booking/confirm': (_u: URL, init: RequestInit & { body?: string }) =>
+        JSON.parse(init.body!).time
+          ? jsonResponse({ reference: 'A-XYZ123', date: '2026-12-04', time: '10:00', doctorName: 'Dr. Layla Ahmed', status: 'Confirmed' })
+          : jsonResponse({ title: 'This time is no longer available', detail: 'Someone else just booked this time.', alternatives: [{ date: '2026-12-04', time: '10:00' }], verified: true }, 409),
+    });
+    renderApp('/book?doctor=d1', null);
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByText('Choose an available time.')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('radio', { name: '9:30 AM' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(screen.getByText('Enter the full name.')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/full name/i), 'Test Booker');
+    await userEvent.type(screen.getByLabelText(/mobile number/i), '01012345678');
+    await userEvent.type(screen.getByLabelText(/email for verification/i), 'test@example.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await userEvent.type(await screen.findByLabelText(/6-digit code/i), '123456');
+    await userEvent.click(screen.getByRole('button', { name: /verify & confirm booking/i }));
+    expect(await screen.findByText('This time is no longer available')).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('group', { name: 'Alternative times' })).getByRole('button'));
+    expect(await screen.findByRole('heading', { name: 'Your appointment is confirmed' })).toBeInTheDocument();
+    expect(screen.getByText('A-XYZ123')).toBeInTheDocument();
+    expect(calls.find((c) => c.url === '/api/public/booking/start')!.body).toMatchObject({ doctorId: 'd1', time: '09:30', phone: '01012345678' });
+  });
+});
+
+describe('reception', () => {
+  it('shared phone needs explicit confirmation before registering', async () => {
+    let attempt = 0;
+    const { calls } = mockApi({
+      'POST /api/patients': () =>
+        ++attempt === 1
+          ? jsonResponse({ title: 'Possible existing patient', detail: 'Confirm this is a different person.', requiresConfirmation: true, candidates: [{ id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: '01000000101', email: null }] }, 409)
+          : jsonResponse({ id: 'p9', code: 'P-1009', fullName: 'New Person', dateOfBirth: null, phone: '01000000101', email: null }, 201),
+    });
+    renderApp('/reception/patients', fakeSession('Reception'));
+    await userEvent.click(await screen.findByRole('button', { name: /register patient/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Register a patient' });
+    await userEvent.type(within(dialog).getByLabelText(/full name/i), 'New Person');
+    await userEvent.type(within(dialog).getByLabelText(/mobile number/i), '01000000101');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Register patient' }));
+    expect(await within(dialog).findByText(/Maya Hassan \(P-1001/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Register patient' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('checkbox'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Register patient' }));
+    expect(await screen.findByText('New Person registered as P-1009')).toBeInTheDocument();
+    expect(calls.filter((c) => c.url === '/api/patients' && c.method === 'POST').map((c) => (c.body as { confirmDistinct: boolean }).confirmDistinct)).toEqual([false, true]);
+  });
+
+  it('online bookings must confirm identity before check-in', async () => {
+    mockApi({ 'GET /api/appointments': [appt({ patientId: null, patientName: null, patientCode: null, source: 'Online', contactName: 'Laila Hassan', contactPhone: '01000000199' })] });
+    renderApp('/reception/check-in', fakeSession('Reception'));
+    const row = await screen.findByRole('row', { name: /laila hassan/i });
+    await userEvent.click(within(row).getByRole('button', { name: 'Check in' }));
+    expect(await screen.findByRole('dialog', { name: 'Confirm identity' })).toBeInTheDocument();
+    expect(screen.getByText(/never choose a record because the phone or email matches/i)).toBeInTheDocument();
+  });
+});
+
+describe('shared components (U14)', () => {
+  it('TextField links hint and error for assistive technology', () => {
+    render(<TextField label="Email" hint="We send a code here" error="Enter a valid email" />);
+    const input = screen.getByLabelText('Email');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('We send a code here Enter a valid email');
+  });
+
+  it('RadioChips move with arrow keys and skip disabled options', async () => {
+    function Harness() {
+      const [v, setV] = useState<'A' | 'B' | 'C' | ''>('A');
+      return <RadioChips label="Pick" options={['A', 'B', 'C'] as const} value={v} onChange={setV} disabledOptions={['B']} />;
+    }
+    render(<Harness />);
+    screen.getByRole('radio', { name: 'A' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'C' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'C' })).toHaveFocus();
+  });
+
+  it('Dialog traps focus, closes on Escape and restores focus', async () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open</button>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Example" footer={<button>Done</button>}>
+            <input aria-label="First" />
+          </Dialog>
+        </>
+      );
+    }
+    render(<Harness />);
+    const opener = screen.getByRole('button', { name: 'Open' });
+    await userEvent.click(opener);
+    expect(screen.getByLabelText('First')).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+});

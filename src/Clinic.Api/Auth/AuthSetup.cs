@@ -97,13 +97,15 @@ public static class AuthSetup
         };
         if (extra is not null) claims.AddRange(extra);
         var identity = new ClaimsIdentity(claims, Scheme, ClinicClaims.Name, ClinicClaims.Role);
+        // The cookie handler and the DB session both run on the clinic clock (the DI TimeProvider).
+        // The browser times its own sign-out on the real clock, so it receives the real-time equivalent.
         await http.SignInAsync(Scheme, new ClaimsPrincipal(identity), new AuthenticationProperties
         {
             IsPersistent = false,
             ExpiresUtc = session.ExpiresAt,
             AllowRefresh = false,
         });
-        return session.ExpiresAt;
+        return DateTimeOffset.UtcNow.Add(lifetime);
     }
 }
 

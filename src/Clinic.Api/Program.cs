@@ -22,8 +22,15 @@ builder.Services.AddProblemDetails();
 builder.Services.AddClinicDatabase(connectionString);
 builder.Services.AddClinicAuth(config);
 builder.Services.Configure<OtpOptions>(config.GetSection(OtpOptions.Section));
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(sp => new ClinicTime(ClinicTime.FindZone(config["Clinic:TimeZone"] ?? "Africa/Cairo"), sp.GetRequiredService<TimeProvider>()));
+var zone = ClinicTime.FindZone(config["Clinic:TimeZone"] ?? "Africa/Cairo");
+if (config["Dev:ClockStartsAt"] is { Length: > 0 } clockStart)
+{
+    if (!builder.Environment.IsDevelopment())
+        throw new InvalidOperationException("Dev:ClockStartsAt is a development/E2E setting and is refused outside Development.");
+    builder.Services.AddSingleton<TimeProvider>(ShiftedTimeProvider.StartingAt(TimeOnly.Parse(clockStart), zone));
+}
+else builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(sp => new ClinicTime(zone, sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<OtpService>();
 builder.Services.AddScoped<Scheduling>();
 

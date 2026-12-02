@@ -5,7 +5,15 @@ import { pathAllowedFor, ROLES } from '../auth/roles';
 import { NAVIGATION } from '../components/layout/navigation';
 import { AuthProvider, useAuth } from '../auth/AuthContext';
 import { apiRequest } from '../lib/api';
+import { mockApi } from './mockApi';
+import { resetReferenceCache } from '../data/useReference';
 import { fakeSession, jsonResponse, renderApp } from './renderApp';
+import { beforeEach } from 'vitest';
+
+beforeEach(() => {
+  resetReferenceCache();
+  mockApi();
+});
 
 describe('roles', () => {
   it('has exactly Doctor, Reception and Patient', () => {
@@ -34,7 +42,7 @@ describe('public site', () => {
     renderApp('/');
     await userEvent.selectOptions(await screen.findByLabelText('Specialty'), 'Orthodontics');
     expect(screen.queryByRole('heading', { name: 'Dr. Layla Ahmed' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /see available times/i })).toHaveAttribute('href', '/book?doctor=D02');
+    expect(screen.getByRole('link', { name: /see available times/i })).toHaveAttribute('href', '/book?doctor=d2');
   });
 
   it('shows a friendly 404', () => {

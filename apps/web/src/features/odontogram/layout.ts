@@ -51,7 +51,7 @@ export function placeTooth(tooth: number): ToothPlacement {
   const sign = side === 'right' ? -1 : 1;
   const x = sign * a * Math.sin(angle);
   const z = -b * (1 - Math.cos(angle));
-  const y = arch === 'upper' ? 6 : -6;
+  const y = arch === 'upper' ? 7.5 : -7.5;
   const type = TYPES[position - 1]!;
   const roots = type.startsWith('molar') ? (arch === 'upper' ? 3 : 2) : type === 'premolar1' && arch === 'upper' ? 2 : 1;
   return { tooth, quadrant, position, type, arch, side, x, y, z, rotationY: sign * angle, width: widths[position - 1]!, roots };

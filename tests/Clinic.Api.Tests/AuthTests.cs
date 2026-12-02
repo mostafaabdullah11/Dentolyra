@@ -226,3 +226,47 @@ public sealed class ProductionModeTests : IClassFixture<ProductionFactory>
         Assert.NotEqual(HttpStatusCode.OK, (await api.Get("/dev/mailbox")).StatusCode);
     }
 }
+
+public sealed class ProductionClockFactory : ClinicApiFactory
+{
+    protected override bool Reset => false;
+    protected override string Environment => "Production";
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Dev:ClockStartsAt", "09:05");
+    }
+}
+
+[Collection("db")]
+public sealed class EnvironmentSafetyTests(ClinicApiFactory f)
+{
+    [Fact]
+    public void Development_clock_override_is_refused_outside_development()
+    {
+        using var factory = new ProductionClockFactory();
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("Dev:ClockStartsAt", ex.ToString());
+    }
+
+    [Fact]
+    public async Task Seeding_twice_never_duplicates_demo_data()
+    {
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+        var before = await db.Patients.CountAsync();
+        await Seeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<ClinicTime>());
+        Assert.Equal(before, await db.Patients.CountAsync());
+        Assert.Equal(1, await db.StaffUsers.CountAsync(u => u.Email == Demo.Sara));
+    }
+
+    [Fact]
+    public async Task Synthetic_seed_uses_reserved_test_domains_only()
+    {
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+        var emails = await db.Patients.Where(p => p.Email != null).Select(p => p.Email!).ToListAsync();
+        emails.AddRange(await db.StaffUsers.Select(u => u.Email).ToListAsync());
+        Assert.All(emails, e => Assert.True(e.EndsWith(".test"), $"{e} is not a reserved .test address"));
+    }
+}

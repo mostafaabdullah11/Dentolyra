@@ -111,11 +111,12 @@ public static class AuthEndpoints
             return Results.NoContent();
         }).AllowAnonymous();
 
-        app.MapGet("/api/auth/session", async (HttpContext http, ClinicDbContext db) =>
+        app.MapGet("/api/auth/session", async (HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
             var user = http.User;
             var s = await db.Sessions.AsNoTracking().FirstAsync(x => x.Id == user.SessionId());
-            return Results.Ok(SessionPayload(user.SubjectId(), user.Identity!.Name ?? "", user.RoleName(), s.ExpiresAt,
+            var expiresAt = DateTimeOffset.UtcNow + (s.ExpiresAt - time.UtcNow); // real-clock equivalent for the browser
+            return Results.Ok(SessionPayload(user.SubjectId(), user.Identity!.Name ?? "", user.RoleName(), expiresAt,
                 user.HasClaim(ClinicClaims.CanProvision, "true")));
         });
 

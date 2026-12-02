@@ -1,0 +1,103 @@
+import { expect, request as pwRequest, test } from '@playwright/test';
+import { API, LAYLA, SARA, STAFF_PASSWORD, expectNoHorizontalOverflow, patientSignIn, staffSignIn } from './helpers';
+
+/** E2E 6 / U08 / U14 — 3D odontogram, 2D fallback with the same findings, mobile layouts. */
+test.describe('odontogram', () => {
+  test('3D model renders and rotates; selection works with the tooth selector', async ({ page }) => {
+    await staffSignIn(page, LAYLA);
+    await page.goto('/doctor');
+    await page.getByRole('link', { name: 'Patients' }).click();
+    await page.getByRole('link', { name: /Open record for Maya Hassan/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Maya Hassan' })).toBeVisible();
+    // Open one of Maya's signed visits (read-only) to inspect the chart.
+    await page.getByRole('link', { name: /Open signed visit/ }).first().click();
+    await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Dental chart/ }).click();
+    await page.getByRole('group', { name: 'Chart view' }).getByRole('button', { name: '3D model' }).click();
+    const canvas = page.locator('.odo3d__canvas canvas');
+    await expect(canvas).toBeVisible({ timeout: 20_000 });
+    const box = (await canvas.boundingBox())!;
+    expect(box.width).toBeGreaterThan(300);
+    // Rotate by dragging, zoom, focus and reset — the view stays usable.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 30, { steps: 8 });
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await page.getByLabel('Selected tooth').selectOption('36');
+    await page.getByRole('button', { name: 'Focus tooth 36' }).click();
+    await page.getByRole('button', { name: 'Reset view' }).click();
+    await expect(page.getByText(/3D view stopped working|not available/)).toHaveCount(0);
+  });
+
+  test('without WebGL the 2D chart is used and keyboard selection works', async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      // @ts-expect-error test override
+      HTMLCanvasElement.prototype.getContext = function (type: string, ...rest: unknown[]) {
+        return type.startsWith('webgl') ? null : original.call(this, type as '2d', ...(rest as []));
+      };
+    });
+    await staffSignIn(page, LAYLA);
+    await page.getByRole('link', { name: 'Patients' }).click();
+    await page.getByRole('link', { name: /Open record for Maya Hassan/ }).click();
+    await page.getByRole('link', { name: /Open signed visit/ }).first().click();
+    await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Dental chart/ }).click();
+    await expect(page.getByText('3D is not available on this device')).toBeVisible();
+    const grid = page.getByRole('grid', { name: /Adult dental chart/ });
+    await expect(grid).toBeVisible();
+    await expect(grid.getByRole('button')).toHaveCount(32); // 32 adult FDI teeth
+    await grid.getByRole('button', { name: /^Tooth 46/ }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(grid.getByRole('button', { name: /^Tooth 45/ })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(grid.getByRole('button', { name: /^Tooth 15/ })).toBeFocused();
+  });
+});
+
+test.describe('mobile 390px', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('public pages, booking and sign-in fit the screen', async ({ page }) => {
+    for (const path of ['/', '/book', '/sign-in']) {
+      await page.goto(path);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Book Appointment' })).toBeVisible();
+  });
+
+  test('reception and doctor work through the drawer menu', async ({ page }) => {
+    await staffSignIn(page, SARA);
+    for (const label of ['Calendar', 'Patients', 'Check-in', 'Follow-ups', 'Today']) {
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      await page.getByRole('navigation', { name: 'Reception desk navigation' }).getByRole('link', { name: label }).click();
+      await expect(page.locator('main h1')).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await staffSignIn(page, LAYLA);
+    await expectNoHorizontalOverflow(page);
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.getByRole('navigation', { name: 'Doctor workspace navigation' }).getByRole('link', { name: 'Schedule' }).click();
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('patient portal fits the screen', async ({ page, request }) => {
+    // Reception links a fresh portal email to Nour Sameh (identity checked in person), then she signs in.
+    const email = `nour.${Date.now()}@example.test`;
+    const reception = await pwRequest.newContext();
+    const h = { 'X-Requested-With': 'DentalClinic' };
+    await reception.post(`${API}/api/auth/staff/login`, { headers: h, data: { email: SARA, password: STAFF_PASSWORD } });
+    const nour = (await (await reception.get(`${API}/api/patients?q=Nour`)).json())[0].patient.id;
+    expect((await reception.post(`${API}/api/patients/${nour}/portal-links`, { headers: h, data: { email, relationship: 'Self', identityConfirmed: true } })).status()).toBe(201);
+    await patientSignIn(page, request, email);
+    for (const label of ['Appointments', 'Care plan', 'Prescriptions', 'Profile']) {
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      await page.getByRole('navigation', { name: 'Patient portal navigation' }).getByRole('link', { name: label }).click();
+      await expect(page.locator('main h1')).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+  });
+});

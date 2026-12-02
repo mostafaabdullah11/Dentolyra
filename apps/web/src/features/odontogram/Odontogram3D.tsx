@@ -20,7 +20,7 @@ const COLORS = {
   hoverGlow: new THREE.Color('#3a6f86'),
 };
 
-const HOME = { position: new THREE.Vector3(0, 14, 92), target: new THREE.Vector3(0, 0, -18) };
+const HOME = { position: new THREE.Vector3(0, 62, 78), target: new THREE.Vector3(0, 0, -17) };
 
 function crownSize(p: ToothPlacement) {
   const depth = { central: 7, lateral: 6.4, canine: 8, premolar1: 9, premolar2: 9, molar1: 10.6, molar2: 10.2, molar3: 9.6 }[p.type];
@@ -53,10 +53,11 @@ function buildTooth(p: ToothPlacement, rootMaterial: THREE.Material) {
   }
 
   // Roots: tapered cones, length by tooth type.
-  const rootLength = { central: 13, lateral: 13, canine: 17, premolar1: 14, premolar2: 14, molar1: 13, molar2: 12, molar3: 11 }[p.type];
+  const rootLength = { central: 9, lateral: 8.5, canine: 11, premolar1: 9, premolar2: 9, molar1: 8.5, molar2: 8, molar3: 7.5 }[p.type];
   for (let i = 0; i < p.roots; i++) {
     const radius = p.roots === 1 ? Math.min(w, d) * 0.3 : Math.min(w, d) * 0.2;
-    const root = new THREE.Mesh(new THREE.ConeGeometry(radius, rootLength, 14), rootMaterial);
+    // Blunt, tapered root (apex radius > 0) reads as anatomy rather than a spike.
+    const root = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.35, radius, rootLength, 14), rootMaterial);
     root.rotation.x = dir > 0 ? Math.PI : 0; // apex away from the crown
     const spread = p.roots === 1 ? 0 : 1;
     const ox = p.roots === 3 ? [-0.25, 0.25, 0][i]! * w : p.roots === 2 ? (i ? 0.22 : -0.22) * w : 0;
@@ -83,8 +84,9 @@ function buildTooth(p: ToothPlacement, rootMaterial: THREE.Material) {
     ctx.fillText(String(p.tooth), 32, 34);
   }
   const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false }));
-  label.scale.set(4.2, 4.2, 1);
-  label.position.set(0, -dir * (h / 2 + 4), 3);
+  label.scale.set(3.6, 3.6, 1);
+  // On the outer (cheek/lip) side of the crown so neighbouring labels do not overlap.
+  label.position.set(0, -dir * (h * 0.15), d / 2 + 3.2);
   label.userData.tooth = p.tooth;
   label.userData.isLabel = true;
   group.add(label);
@@ -146,7 +148,7 @@ export default function Odontogram3D({
     rim.position.set(-50, -20, -60);
     scene.add(rim);
 
-    const rootMaterial = new THREE.MeshStandardMaterial({ color: COLORS.root, roughness: 0.6 });
+    const rootMaterial = new THREE.MeshStandardMaterial({ color: COLORS.root, roughness: 0.85, transparent: true, opacity: 0.55 });
     const teeth = new Map<number, { group: THREE.Group; crownMaterial: THREE.MeshStandardMaterial }>();
     for (const p of LAYOUT) {
       const t = buildTooth(p, rootMaterial);

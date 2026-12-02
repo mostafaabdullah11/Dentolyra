@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { routes } from '../App';
 import { AuthProvider, type Session } from '../auth/AuthContext';
 import type { Role } from '../auth/roles';
+import { ToastProvider } from '../components/ui/Toast';
 
 const NAMES: Record<Role, string> = { Doctor: 'Dr. Layla Ahmed', Reception: 'Sara Ahmed', Patient: 'maya@example.test' };
 
@@ -18,7 +19,9 @@ export function renderApp(path: string, session?: Session | null) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const utils = render(
     <AuthProvider initialSession={session}>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </AuthProvider>,
   );
   return { ...utils, router };

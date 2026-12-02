@@ -2,27 +2,44 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
 
 permissions:
   contents: read
 
+# All jobs use a throwaway PostgreSQL service and synthetic data only.
+env:
+  PG_SETUP: |
+    psql -h localhost -U postgres -c "CREATE ROLE dental_clinic WITH LOGIN CREATEDB PASSWORD 'dental_clinic_dev_only';"
+    psql -h localhost -U postgres -c "CREATE DATABASE dental_clinic_test OWNER dental_clinic;"
+
 jobs:
   api:
-    name: API (build + tests)
+    name: API (build + integration tests on PostgreSQL)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PGPASSWORD: postgres
+      Clinic__TimeZone: Africa/Cairo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - run: bash -c "$PG_SETUP"
       - run: dotnet restore DentalClinic.slnx
       - run: dotnet build DentalClinic.slnx --no-restore -c Release
       - run: dotnet test DentalClinic.slnx --no-build -c Release --logger "console;verbosity=normal"
 
   web:
-    name: Web (typecheck + tests + build)
+    name: Web (typecheck + unit tests + build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -38,3 +55,40 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  e2e:
+    name: Browser end-to-end (real API + PostgreSQL)
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PGPASSWORD: postgres
+      PW_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: bash -c "$PG_SETUP"
+      - run: npm ci
+        working-directory: apps/web
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npm run e2e
+        working-directory: apps/web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: apps/web/test-results

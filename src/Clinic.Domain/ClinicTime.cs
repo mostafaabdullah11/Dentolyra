@@ -35,3 +35,21 @@ public sealed class ClinicTime(TimeZoneInfo zone, TimeProvider clock)
     public (DateTimeOffset Start, DateTimeOffset End) DayRange(DateOnly date) =>
         (ToUtc(date, TimeOnly.MinValue), ToUtc(date.AddDays(1), TimeOnly.MinValue));
 }
+
+/// <summary>
+/// Development/E2E only: a clock that starts at a fixed clinic-local time today and then advances in real time,
+/// so browser tests can rely on same-day appointment slots whatever time they run.
+/// </summary>
+public sealed class ShiftedTimeProvider(TimeSpan offset) : TimeProvider
+{
+    public TimeSpan Offset { get; } = offset;
+    public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + Offset;
+
+    public static ShiftedTimeProvider StartingAt(TimeOnly localStart, TimeZoneInfo zone)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var localToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        var target = TimeZoneInfo.ConvertTimeToUtc(localToday.ToDateTime(localStart, DateTimeKind.Unspecified), zone);
+        return new ShiftedTimeProvider(new DateTimeOffset(target, TimeSpan.Zero) - now);
+    }
+}

@@ -36,3 +36,7 @@ Thumbs.db
 test-results/
 playwright-report/
 blob-report/
+
+# Demo launcher state
+.demo/
+dist-e2e/
