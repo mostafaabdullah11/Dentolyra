@@ -1,8 +1,8 @@
 /**
- * Visit draft model. UI label is "Diagnosis"; the structured fields map to chief complaint,
- * objective findings, clinician assessment and plan for course alignment (see 00_PRODUCT_SCOPE).
- * Persistence (save draft / finalize / amendments) is Phase 4.
+ * Visit draft model (mirrors the API's DraftPayload). UI label "Diagnosis" maps to chief complaint (S),
+ * findings (O), assessment/severity (A) and treatment/prescription/referral (P).
  */
+import type { DraftPayload } from '../../data/endpoints';
 
 /** DEMONSTRATIVE catalogs — require dentist review before real-world use. */
 export const CATALOG = {
@@ -13,25 +13,11 @@ export const CATALOG = {
   toothFindings: ['Caries (observed)', 'Restoration present', 'Fracture suspected', 'Missing tooth', 'Needs review'],
   procedures: ['Composite restoration', 'Cleaning / scaling', 'Root canal evaluation', 'Crown planning', 'Extraction assessment', 'Preventive follow-up', 'Other'],
   referrals: ['Orthodontics', 'Oral surgery', 'Imaging review', 'Periodontics', 'General medical review'],
+  allergies: ['Penicillin', 'Latex', 'Local anaesthetic', 'NSAIDs', 'Chlorhexidine', 'Iodine'],
+  conditions: ['Diabetes', 'Hypertension', 'Heart condition', 'Asthma', 'Bleeding disorder', 'Anticoagulant therapy', 'Pregnancy'],
 } as const;
 
-export type Severity = (typeof CATALOG.severity)[number];
-
-export interface VisitDraft {
-  historyReviewed: boolean;
-  complaints: string[];
-  category: string;
-  severity: Severity | '';
-  /** FDI number as string, '' = not tooth-specific. */
-  tooth: string;
-  findings: string[];
-  notes: string;
-  toothFindings: Record<number, string>;
-  plan: { procedure: string; tooth: string }[];
-  prescriptions: { medication: string; instructions: string }[];
-  referrals: string[];
-  reviewConfirmed: boolean;
-}
+export type VisitDraft = DraftPayload;
 
 export const emptyDraft = (): VisitDraft => ({
   historyReviewed: false,
@@ -41,51 +27,63 @@ export const emptyDraft = (): VisitDraft => ({
   tooth: '',
   findings: [],
   notes: '',
-  toothFindings: {},
+  toothFindings: [],
   plan: [],
   prescriptions: [],
   referrals: [],
-  reviewConfirmed: false,
 });
 
 export type DraftAction =
+  | { type: 'load'; draft: VisitDraft }
   | { type: 'set'; patch: Partial<VisitDraft> }
   | { type: 'setToothFinding'; tooth: number; finding: string }
   | { type: 'clearToothFinding'; tooth: number }
   | { type: 'addPlan'; item: VisitDraft['plan'][number] }
+  | { type: 'updatePlan'; index: number; patch: Partial<VisitDraft['plan'][number]> }
   | { type: 'removePlan'; index: number }
   | { type: 'addPrescription'; item: VisitDraft['prescriptions'][number] }
-  | { type: 'removePrescription'; index: number };
+  | { type: 'updatePrescription'; index: number; patch: Partial<VisitDraft['prescriptions'][number]> }
+  | { type: 'removePrescription'; index: number }
+  | { type: 'toggleReferral'; destination: string }
+  | { type: 'updateReferral'; index: number; patch: Partial<VisitDraft['referrals'][number]> };
+
+const update = <T,>(list: T[], index: number, patch: Partial<T>) => list.map((x, i) => (i === index ? { ...x, ...patch } : x));
 
 export function draftReducer(state: VisitDraft, action: DraftAction): VisitDraft {
-  // Any clinical change invalidates a previous review confirmation.
-  const touched = (next: VisitDraft): VisitDraft => ({ ...next, reviewConfirmed: false });
   switch (action.type) {
+    case 'load':
+      return action.draft;
     case 'set':
-      return 'reviewConfirmed' in action.patch ? { ...state, ...action.patch } : touched({ ...state, ...action.patch });
+      return { ...state, ...action.patch };
     case 'setToothFinding':
-      return touched({ ...state, toothFindings: { ...state.toothFindings, [action.tooth]: action.finding } });
-    case 'clearToothFinding': {
-      const next = { ...state.toothFindings };
-      delete next[action.tooth];
-      return touched({ ...state, toothFindings: next });
-    }
+      return {
+        ...state,
+        toothFindings: [...state.toothFindings.filter((f) => f.tooth !== action.tooth), { tooth: action.tooth, finding: action.finding, note: '' }],
+      };
+    case 'clearToothFinding':
+      return { ...state, toothFindings: state.toothFindings.filter((f) => f.tooth !== action.tooth) };
     case 'addPlan':
-      return touched({ ...state, plan: [...state.plan, action.item] });
+      return { ...state, plan: [...state.plan, action.item] };
+    case 'updatePlan':
+      return { ...state, plan: update(state.plan, action.index, action.patch) };
     case 'removePlan':
-      return touched({ ...state, plan: state.plan.filter((_, i) => i !== action.index) });
+      return { ...state, plan: state.plan.filter((_, i) => i !== action.index) };
     case 'addPrescription':
-      return touched({ ...state, prescriptions: [...state.prescriptions, action.item] });
+      return { ...state, prescriptions: [...state.prescriptions, action.item] };
+    case 'updatePrescription':
+      return { ...state, prescriptions: update(state.prescriptions, action.index, action.patch) };
     case 'removePrescription':
-      return touched({ ...state, prescriptions: state.prescriptions.filter((_, i) => i !== action.index) });
+      return { ...state, prescriptions: state.prescriptions.filter((_, i) => i !== action.index) };
+    case 'toggleReferral':
+      return state.referrals.some((r) => r.destination === action.destination)
+        ? { ...state, referrals: state.referrals.filter((r) => r.destination !== action.destination) }
+        : { ...state, referrals: [...state.referrals, { destination: action.destination, reason: '', shared: false }] };
+    case 'updateReferral':
+      return { ...state, referrals: update(state.referrals, action.index, action.patch) };
   }
 }
 
-export function isDirty(draft: VisitDraft) {
-  return JSON.stringify(draft) !== JSON.stringify(emptyDraft());
-}
-
-/** What must be completed before a visit can be finalized. No prescription/procedure/referral is required. */
+/** What must be completed before a visit can be signed. No prescription/procedure/referral is required. */
 export function finalizeBlockers(draft: VisitDraft) {
   const blockers: { step: StepId; message: string }[] = [];
   if (!draft.historyReviewed) blockers.push({ step: 'history', message: 'Confirm the medical history review.' });
@@ -100,7 +98,7 @@ export const STEPS = [
   { id: 'chart', label: 'Dental chart' },
   { id: 'treatment', label: 'Treatment' },
   { id: 'prescription', label: 'Prescription' },
-  { id: 'review', label: 'Review & finalize' },
+  { id: 'review', label: 'Review & sign' },
 ] as const;
 
 export type StepId = (typeof STEPS)[number]['id'];
@@ -116,7 +114,7 @@ export function stepComplete(id: StepId, d: VisitDraft) {
     case 'diagnosis':
       return d.complaints.length > 0 && d.category !== '';
     case 'chart':
-      return Object.keys(d.toothFindings).length > 0;
+      return d.toothFindings.length > 0;
     case 'treatment':
       return d.plan.length > 0;
     case 'prescription':

@@ -1,71 +1,61 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
-import { clinic, doctorData } from '../../data/clinic';
-import { ageFrom, formatLongDate, formatTime, greeting, todayIso } from '../../data/dates';
-import type { Appointment, AppointmentStatus } from '../../data/types';
+import { formatLongDate, formatTime, greeting, todayIso } from '../../data/dates';
+import { doctorApi } from '../../data/endpoints';
+import type { Appointment, AppointmentStatus } from '../../data/model';
 import { useAsync } from '../../lib/useAsync';
+import { useInterval } from '../../lib/useInterval';
 import { StatusBadge } from '../../components/domain/StatusBadge';
 import { Segmented } from '../../components/ui/Choice';
 import { Alert, Card, PageHeader, Person, StatCard } from '../../components/ui/Display';
 import { SearchField } from '../../components/ui/Field';
-import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
-import { buttonClass } from '../../components/ui/Button';
 import { DoctorAppointmentAction } from './doctorShared';
 
 type Filter = 'all' | 'ready' | 'upcoming' | 'done';
 const FILTER_STATUSES: Record<Filter, AppointmentStatus[] | null> = {
   all: null,
-  ready: ['checked_in', 'with_doctor'],
-  upcoming: ['scheduled', 'confirmed'],
-  done: ['completed', 'cancelled', 'no_show'],
+  ready: ['CheckedIn', 'WithDoctor'],
+  upcoming: ['Confirmed'],
+  done: ['Completed', 'Cancelled', 'NoShow'],
 };
 
 export function DoctorTodayPage() {
   const { session } = useAuth();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-
-  const state = useAsync(async () => {
-    const [queue, patients] = await Promise.all([doctorData.todayQueue(), clinic.listPatients()]);
-    const ids = [...new Set(queue.map((a) => a.patientId))];
-    const summaries = await Promise.all(ids.map((id) => doctorData.clinicalSummary(id)));
-    return { queue, patients: new Map(patients.map((p) => [p.id, p])), summaries };
-  }, []);
+  // Poll gently so handoffs from Reception appear without a manual refresh.
+  const [tick, setTick] = useState(0);
+  const state = useAsync(() => doctorApi.queue(), [tick], { keepPrevious: true });
+  useInterval(() => setTick((t) => t + 1), 20000);
 
   const lastName = session?.user.displayName.replace(/^Dr\.?\s+/i, '').split(' ').slice(-1)[0];
 
   return (
     <>
-      <PageHeader
-        eyebrow={formatLongDate(todayIso())}
-        title={`${greeting()}, Dr. ${lastName ?? ''}`.trim()}
-        subtitle="Your day at a glance. Start with the next patient who is ready."
-      />
+      <PageHeader eyebrow={formatLongDate(todayIso())} title={`${greeting()}, Dr. ${lastName ?? ''}`.trim()} subtitle="Your day at a glance. Start with the patient Reception has sent to you." />
       <Async state={state} loadingLabel="Loading today's queue" rows={4}>
-        {({ queue, patients, summaries }) => {
-          const active = queue.filter((a) => a.status !== 'cancelled');
-          const ready = active.filter((a) => a.status === 'checked_in');
-          const inVisit = active.filter((a) => a.status === 'with_doctor');
-          const upcoming = active.filter((a) => a.status === 'scheduled' || a.status === 'confirmed');
-          const next = inVisit[0] ?? ready[0];
+        {({ appointments, safety }) => {
+          const active = appointments.filter((a) => a.status !== 'Cancelled');
+          const ready = active.filter((a) => a.status === 'WithDoctor' && a.visitStatus !== 'Signed');
+          const waiting = active.filter((a) => a.status === 'CheckedIn');
+          const upcoming = active.filter((a) => a.status === 'Confirmed');
+          const next = ready.find((a) => a.visitStatus === 'Draft') ?? ready[0];
           const q = query.trim().toLowerCase();
-          const rows = queue.filter((a) => {
-            const p = patients.get(a.patientId);
+          const rows = appointments.filter((a) => {
             const statuses = FILTER_STATUSES[filter];
-            return (!statuses || statuses.includes(a.status)) && (!q || [p?.fullName, p?.id, a.reason].join(' ').toLowerCase().includes(q));
+            return (!statuses || statuses.includes(a.status)) && (!q || [a.patientName, a.patientCode, a.reason].join(' ').toLowerCase().includes(q));
           });
-          const allergyAlerts = summaries.filter((s) => s.allergies.length);
-          const incomplete = summaries.filter((s) => !s.historyComplete);
+          const allergyAlerts = active.filter((a) => a.patientId && safety[a.patientId]?.allergyStatus === 'Known');
+          const unknown = active.filter((a) => a.patientId && safety[a.patientId]?.allergyStatus === 'Unknown' && a.status !== 'Completed');
 
           return (
             <>
               <div className="stats">
                 <StatCard label="Today's patients" value={active.length} hint="Excluding cancellations" icon="users" />
-                <StatCard label="Ready for you" value={ready.length} hint="Checked in by reception" icon="check" />
-                <StatCard label="In visit" value={inVisit.length} hint="Currently being seen" icon="stethoscope" />
+                <StatCard label="Ready for you" value={ready.length} hint="Sent by reception" icon="stethoscope" />
+                <StatCard label="In the waiting room" value={waiting.length} hint="Checked in" icon="check" />
                 <StatCard label="Upcoming" value={upcoming.length} hint="Not arrived yet" icon="clock" />
               </div>
 
@@ -79,7 +69,7 @@ export function DoctorTodayPage() {
                       onChange={setFilter}
                       options={[
                         { value: 'all', label: 'All' },
-                        { value: 'ready', label: 'Ready' },
+                        { value: 'ready', label: 'Arrived' },
                         { value: 'upcoming', label: 'Upcoming' },
                         { value: 'done', label: 'Done' },
                       ]}
@@ -89,21 +79,21 @@ export function DoctorTodayPage() {
                     caption="Today's queue"
                     rows={rows}
                     rowKey={(a) => a.id}
-                    empty={<EmptyState compact bare icon="search" title="No patients match" body="Try another name or status filter." />}
+                    empty={<EmptyState compact bare icon="search" title={appointments.length ? 'No patients match' : 'No appointments today'} body={appointments.length ? 'Try another name or status filter.' : 'Enjoy the quiet day.'} />}
                     columns={[
                       { key: 'time', header: 'Time', kind: 'time', render: (a) => formatTime(a.time) },
                       {
                         key: 'patient',
                         header: 'Patient',
                         kind: 'primary',
-                        render: (a) => {
-                          const p = patients.get(a.patientId);
-                          const age = ageFrom(p?.dateOfBirth);
-                          return <Person name={p?.fullName ?? 'Unknown'} meta={`${a.patientId}${age !== undefined ? ` · ${age} yrs` : ''}`} />;
-                        },
+                        render: (a) => <Person name={a.patientName ?? 'Unknown'} meta={a.patientCode ?? ''} />,
                       },
-                      { key: 'reason', header: 'Reason', render: (a) => a.reason ?? '—' },
-                      { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
+                      { key: 'reason', header: 'Reason', render: (a) => a.reason ?? a.serviceName },
+                      {
+                        key: 'status',
+                        header: 'Status',
+                        render: (a) => (a.status === 'WithDoctor' && a.visitStatus === 'Draft' ? <span className="badge badge--warning">In visit</span> : <StatusBadge status={a.status} />),
+                      },
                       { key: 'action', header: 'Action', kind: 'actions', render: (a) => <DoctorAppointmentAction appointment={a} /> },
                     ]}
                   />
@@ -114,40 +104,34 @@ export function DoctorTodayPage() {
                     <div className="eyebrow eyebrow--light">Next patient</div>
                     {next ? (
                       <>
-                        <h2 id="next-title">{patients.get(next.patientId)?.fullName}</h2>
+                        <h2 id="next-title">{next.patientName}</h2>
                         <p>
-                          {formatTime(next.time)} · {next.reason ?? 'Visit'}
+                          {formatTime(next.time)} · {next.reason ?? next.serviceName}
                         </p>
-                        <Link className={buttonClass('primary', 'md', true)} to={`/doctor/visits/${next.id}`}>
-                          {next.status === 'with_doctor' ? 'Continue visit' : 'Start visit'} <Icon name="arrow" size={18} />
-                        </Link>
+                        <DoctorAppointmentAction appointment={next} size="md" block />
                       </>
                     ) : (
                       <>
-                        <h2 id="next-title">No one is waiting</h2>
-                        <p>Patients appear here when reception checks them in.</p>
+                        <h2 id="next-title">No one is waiting for you</h2>
+                        <p>Patients appear here when Reception sends them to you.</p>
                       </>
                     )}
                   </section>
 
                   <Card title="Clinical reminders" headingLevel={2}>
                     <div className="stack stack--sm">
-                      {allergyAlerts.map((s) => (
-                        <Alert key={s.patientId} tone="error" title={`Allergy · ${patients.get(s.patientId)?.fullName}`}>
-                          {s.allergies.join(', ')}. Review before prescribing.
+                      {allergyAlerts.map((a) => (
+                        <Alert key={a.id} tone="error" title={`Allergy · ${a.patientName}`}>
+                          {safety[a.patientId!]!.allergies.join(', ')}. Review before prescribing.
                         </Alert>
                       ))}
-                      {incomplete.map((s) => (
-                        <Alert key={s.patientId} tone="warning" title={`Incomplete history · ${patients.get(s.patientId)?.fullName}`}>
-                          Medical history needs review at this visit.
+                      {unknown.map((a) => (
+                        <Alert key={a.id} tone="warning" title={`Allergies unknown · ${a.patientName}`}>
+                          Ask and record at this visit.
                         </Alert>
                       ))}
-                      {!allergyAlerts.length && !incomplete.length && <p className="muted">No reminders for today.</p>}
+                      {!allergyAlerts.length && !unknown.length && <p className="muted">No reminders for today.</p>}
                     </div>
-                  </Card>
-
-                  <Card title="Drafts to sign">
-                    <EmptyState compact bare icon="file" title="No unsigned drafts" body="Visits you save as drafts appear here for review and sign-off (Phase 4)." />
                   </Card>
                 </div>
               </div>
@@ -158,3 +142,4 @@ export function DoctorTodayPage() {
     </>
   );
 }
+

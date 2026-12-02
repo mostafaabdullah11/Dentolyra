@@ -1,93 +1,92 @@
-import { useCallback, useReducer } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Link, useBeforeUnload, useBlocker, useNavigate, useParams } from 'react-router';
-import { clinic, doctorData } from '../../data/clinic';
 import { formatDate, formatTime } from '../../data/dates';
-import type { Appointment, ClinicalSummary, Patient } from '../../data/types';
-import { useReference } from '../../data/useReference';
+import { clinicalApi, type VisitDetail } from '../../data/endpoints';
+import type { MedicalHistory } from '../../data/model';
+import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
-import { AllergyBanner, PatientIdentity } from '../../components/domain/Clinical';
+import { AllergyBadge, AllergyBanner, PatientIdentity } from '../../components/domain/Clinical';
 import { StatusBadge } from '../../components/domain/StatusBadge';
-import { Button, cx, PendingButton, PHASE_FOR } from '../../components/ui/Button';
-import { Badge, Timeline } from '../../components/ui/Display';
+import { Button, buttonClass, cx } from '../../components/ui/Button';
+import { Alert, Badge, Timeline } from '../../components/ui/Display';
 import { Dialog } from '../../components/ui/Dialog';
+import { TextareaField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
-import { buttonClass } from '../../components/ui/Button';
-import { draftReducer, emptyDraft, isDirty, isStepId, STEPS, stepComplete, type StepId } from './visitDraft';
-import { ChartStep, DiagnosisStep, HistoryStep, PrescriptionStep, ReviewStep, TreatmentStep, type StepProps } from './VisitSteps';
+import { useToast } from '../../components/ui/Toast';
+import { draftReducer, emptyDraft, isStepId, STEPS, stepComplete, type StepId, type VisitDraft } from './visitDraft';
+import { ChartStep, DiagnosisStep, HistoryStep, PrescriptionStep, ReviewStep, TreatmentStep } from './VisitSteps';
 
-const STEP_VIEW: Record<StepId, (p: StepProps) => React.JSX.Element> = {
-  history: HistoryStep,
-  diagnosis: DiagnosisStep,
-  chart: ChartStep,
-  treatment: TreatmentStep,
-  prescription: PrescriptionStep,
-  review: ReviewStep,
-};
-
-/** Only patients who have arrived can have a visit documented. */
-const OPENABLE = new Set(['checked_in', 'with_doctor']);
+const AUTOSAVE_MS = 1500;
 
 export function VisitWorkspacePage() {
-  const { appointmentId = '', step } = useParams();
-  const ref = useReference();
-  const state = useAsync(async (): Promise<VisitData | null> => {
-    const appointment = await clinic.getAppointment(appointmentId);
-    if (!appointment || appointment.doctorId !== doctorData.currentDoctorId) return null;
-    const [patient, clinical] = await Promise.all([clinic.getPatient(appointment.patientId), doctorData.clinicalSummary(appointment.patientId)]);
-    return patient ? { appointment, patient, clinical } : null;
-  }, [appointmentId]);
-
+  const { visitId = '', step } = useParams();
+  const [reloadKey, setReloadKey] = useState(0);
+  const state = useAsync(() => clinicalApi.visit(visitId), [visitId, reloadKey]);
   return (
     <Async state={state} loadingLabel="Opening visit" rows={4}>
-      {(data) =>
-        !data ? (
-          <EmptyState
-            icon="search"
-            title="Visit not found"
-            body="This appointment does not exist or is not assigned to you."
-            action={
-              <Link className={buttonClass('primary')} to="/doctor">
-                Back to Today
-              </Link>
-            }
-          />
-        ) : !OPENABLE.has(data.appointment.status) ? (
-          <EmptyState
-            icon="clock"
-            title={`${data.patient.fullName} has not checked in`}
-            body="Reception checks the patient in first; the visit opens from your queue once they arrive."
-            action={
-              <Link className={buttonClass('secondary')} to={`/doctor/patients/${data.patient.id}`}>
-                View patient record
-              </Link>
-            }
-          />
-        ) : (
-          <Visit key={data.appointment.id} data={data} step={isStepId(step) ? step : 'history'} serviceName={ref.data?.service(data.appointment.serviceId)?.name} />
-        )
-      }
+      {(visit) => <Visit key={`${visit.id}-${visit.status}-${reloadKey}`} visit={visit} step={isStepId(step) ? step : visit.status === 'Signed' ? 'review' : 'history'} reload={() => setReloadKey((k) => k + 1)} />}
     </Async>
   );
 }
 
-interface VisitData {
-  appointment: Appointment;
-  patient: Patient;
-  clinical: ClinicalSummary;
-}
+type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
 
-function Visit({ data, step, serviceName }: { data: VisitData; step: StepId; serviceName?: string }) {
-  const { appointment, patient, clinical } = data;
+function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; reload: () => void }) {
   const navigate = useNavigate();
-  const [draft, dispatch] = useReducer(draftReducer, undefined, emptyDraft);
-  const dirty = isDirty(draft);
-  const base = `/doctor/visits/${appointment.id}`;
+  const toast = useToast();
+  const readOnly = visit.status === 'Signed' || !visit.isAuthor;
+  const [draft, dispatch] = useReducer(draftReducer, visit.draft, (d: VisitDraft) => ({ ...emptyDraft(), ...d }));
+  const [history, setHistory] = useState<MedicalHistory>(visit.history);
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [savedAt, setSavedAt] = useState<string | null>(visit.updatedAt);
+  const [confirmed, setConfirmed] = useState(false);
+  const [signing, setSigning] = useState(false);
+  const version = useRef(visit.version);
+  const savedJson = useRef(JSON.stringify(draft));
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  const base = `/doctor/visits/${visit.id}`;
   const stepHref = useCallback((s: StepId) => `${base}/${s}`, [base]);
   const index = STEPS.findIndex((s) => s.id === step);
+  const json = JSON.stringify(draft);
+  const dirty = !readOnly && json !== savedJson.current;
 
-  // Never lose entries silently: warn before leaving the visit (in-app and browser).
-  const blocker = useBlocker(({ nextLocation }) => dirty && !nextLocation.pathname.startsWith(base));
+  // Any edit invalidates a previous "I confirm" tick.
+  useEffect(() => setConfirmed(false), [json]);
+
+  const save = useCallback(async (): Promise<boolean> => {
+    if (readOnly) return true;
+    if (inFlight.current) await inFlight.current;
+    const body = JSON.stringify(draft);
+    if (body === savedJson.current) return true;
+    const run = (async () => {
+      setSaveState('saving');
+      try {
+        const res = await clinicalApi.saveDraft(visit.id, version.current, draft);
+        version.current = res.version;
+        savedJson.current = body;
+        setSavedAt(res.updatedAt);
+        setSaveState('saved');
+        return true;
+      } catch (err) {
+        setSaveState(err instanceof ApiError && err.isConflict ? 'conflict' : 'error');
+        return false;
+      } finally {
+        inFlight.current = null;
+      }
+    })();
+    inFlight.current = run;
+    return run;
+  }, [draft, readOnly, visit.id]);
+
+  // Debounced autosave: a draft is never more than a moment from the server.
+  useEffect(() => {
+    if (!dirty || saveState === 'conflict') return;
+    const t = window.setTimeout(() => void save(), AUTOSAVE_MS);
+    return () => window.clearTimeout(t);
+  }, [json, dirty, save, saveState]);
+
+  const blocker = useBlocker(({ nextLocation }) => (dirty || saveState === 'saving') && !nextLocation.pathname.startsWith(base));
   useBeforeUnload(
     useCallback(
       (e: BeforeUnloadEvent) => {
@@ -97,28 +96,36 @@ function Visit({ data, step, serviceName }: { data: VisitData; step: StepId; ser
     ),
   );
 
-  const View = STEP_VIEW[step];
+  async function sign() {
+    setSigning(true);
+    try {
+      if (!(await save())) throw new Error('Save the draft before signing.');
+      await clinicalApi.sign(visit.id, version.current);
+      savedJson.current = JSON.stringify(draft);
+      toast(`Visit signed for ${visit.patient.fullName}`);
+      reload();
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : (err as Error).message, 'error');
+      if (err instanceof ApiError && err.isConflict) setSaveState('conflict');
+    } finally {
+      setSigning(false);
+    }
+  }
+
+  const props = { draft, dispatch, visit, history, onHistorySaved: setHistory, stepHref, readOnly };
   const go = (i: number) => navigate(stepHref(STEPS[i]!.id));
 
   return (
     <div className="visit">
       <div className="visit-bar" role="region" aria-label="Current patient">
         <div className="visit-bar__who">
-          <strong>{patient.fullName}</strong>
+          <strong>{visit.patient.fullName}</strong>
           <span>
-            {patient.id} · {formatTime(appointment.time)}
+            {visit.patient.code} · {formatTime(visit.appointment.time)}
           </span>
         </div>
-        {clinical.allergies.length ? (
-          <Badge tone="danger">Allergy: {clinical.allergies.join(', ')}</Badge>
-        ) : clinical.historyComplete ? (
-          <Badge tone="success">No known allergies</Badge>
-        ) : (
-          <Badge tone="warning">Allergies not reviewed</Badge>
-        )}
-        <Badge tone="warning" dot={false}>
-          Draft · not saved
-        </Badge>
+        <AllergyBadge history={history} />
+        <SaveIndicator readOnly={readOnly} signed={visit.status === 'Signed'} state={saveState} dirty={dirty} savedAt={savedAt} onRetry={() => void save()} onReload={reload} />
       </div>
 
       <div className="page-header">
@@ -126,60 +133,63 @@ function Visit({ data, step, serviceName }: { data: VisitData; step: StepId; ser
           <Link to="/doctor" className="back-link">
             <Icon name="back" size={16} /> Today's queue
           </Link>
-          <h1 className="page-header__title">Patient visit</h1>
-          <p className="page-header__subtitle">{appointment.reason ?? serviceName ?? 'Visit'}</p>
+          <h1 className="page-header__title">{visit.status === 'Signed' ? 'Signed visit' : 'Patient visit'}</h1>
+          <p className="page-header__subtitle">
+            {visit.appointment.reason ?? visit.appointment.serviceName} · {formatDate(visit.appointment.date)}
+          </p>
         </div>
         <div className="page-header__actions">
-          <PendingButton phase={PHASE_FOR.clinical} variant="secondary" icon={<Icon name="file" size={18} />}>
-            Save draft
-          </PendingButton>
+          {!readOnly && (
+            <Button variant="secondary" icon={<Icon name="file" size={18} />} loading={saveState === 'saving'} loadingLabel="Saving" disabled={!dirty && saveState !== 'error'} onClick={() => void save()}>
+              Save draft
+            </Button>
+          )}
           {step !== 'review' && (
             <Link className={buttonClass('primary')} to={stepHref('review')}>
-              Review & finalize <Icon name="arrow" size={18} />
+              {readOnly ? 'Summary' : 'Review & sign'} <Icon name="arrow" size={18} />
             </Link>
           )}
         </div>
       </div>
 
+      {!visit.isAuthor && <Alert tone="info">You are viewing a visit signed by {visit.signedBy}. It is read-only.</Alert>}
+
       <div className="visit-layout">
         <aside className="visit-context" aria-label="Patient context">
           <section className="card card--pad stack">
-            <PatientIdentity patient={patient} />
+            <PatientIdentity patient={visit.patient} />
             <dl className="pairs">
               <div>
                 <dt>Visit time</dt>
-                <dd>{formatTime(appointment.time)}</dd>
+                <dd>{formatTime(visit.appointment.time)}</dd>
               </div>
               <div>
                 <dt>Status</dt>
                 <dd>
-                  <StatusBadge status={appointment.status} />
+                  <StatusBadge status={visit.appointment.status} />
                 </dd>
               </div>
               <div>
                 <dt>Reason</dt>
-                <dd>{appointment.reason ?? '—'}</dd>
+                <dd>{visit.appointment.reason ?? '—'}</dd>
               </div>
             </dl>
-            <AllergyBanner summary={clinical} />
-            <Link to={stepHref('history')} className={buttonClass('secondary', 'sm', true)}>
-              <Icon name="file" size={16} /> Medical history
+            <AllergyBanner history={history} />
+            <Link to={`/doctor/patients/${visit.patient.id}`} className={buttonClass('secondary', 'sm', true)}>
+              <Icon name="file" size={16} /> Full patient record
             </Link>
           </section>
           <section className="card card--pad">
             <h2 className="card__title" style={{ fontSize: 'var(--fs-md)' }}>
               Recent history
             </h2>
-            {clinical.encounters.length ? (
-              <Timeline items={clinical.encounters.slice(0, 3).map((e) => ({ key: e.date + e.title, title: e.title, meta: formatDate(e.date) }))} />
+            {visit.encounters.length ? (
+              <Timeline items={visit.encounters.slice(0, 3).map((e) => ({ key: e.date + e.title, title: e.title, meta: `${formatDate(e.date)} · ${e.doctor}` }))} />
             ) : (
               <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>
-                No previous encounters.
+                No previous signed visits.
               </p>
             )}
-            <Link to={`/doctor/patients/${patient.id}`} className="btn btn--link btn--sm">
-              Full record <Icon name="arrow" size={14} />
-            </Link>
           </section>
         </aside>
 
@@ -190,11 +200,7 @@ function Visit({ data, step, serviceName }: { data: VisitData; step: StepId; ser
                 const done = stepComplete(s.id, draft);
                 return (
                   <li key={s.id}>
-                    <Link
-                      to={stepHref(s.id)}
-                      className={cx('visit-step', s.id === step && 'is-current', done && 'is-done')}
-                      aria-current={s.id === step ? 'step' : undefined}
-                    >
+                    <Link to={stepHref(s.id)} className={cx('visit-step', s.id === step && 'is-current', done && 'is-done')} aria-current={s.id === step ? 'step' : undefined}>
                       <span className="visit-step__num" aria-hidden="true">
                         {done ? <Icon name="check" size={12} /> : i + 1}
                       </span>
@@ -207,11 +213,21 @@ function Visit({ data, step, serviceName }: { data: VisitData; step: StepId; ser
             </ol>
           </nav>
           <div className="visit-body">
-            <View draft={draft} dispatch={dispatch} patient={patient} clinical={clinical} stepHref={stepHref} />
+            {step === 'history' && <HistoryStep {...props} />}
+            {step === 'diagnosis' && <DiagnosisStep {...props} />}
+            {step === 'chart' && <ChartStep {...props} />}
+            {step === 'treatment' && <TreatmentStep {...props} />}
+            {step === 'prescription' && <PrescriptionStep {...props} />}
+            {step === 'review' && (
+              <>
+                <ReviewStep {...props} confirmed={confirmed} setConfirmed={setConfirmed} signing={signing} onSign={() => void sign()} />
+                {visit.status === 'Signed' && <Amendments visit={visit} onAdded={reload} />}
+              </>
+            )}
           </div>
           <footer className="visit-foot">
             <span className="muted" style={{ fontSize: 'var(--fs-xs)' }}>
-              {dirty ? 'Unsaved entries — saving drafts arrives in Phase 4.' : 'No entries yet.'}
+              {readOnly ? 'Read-only signed record.' : 'Changes save automatically as a private draft.'}
             </span>
             <div className="row">
               <Button variant="secondary" size="sm" disabled={index === 0} onClick={() => go(index - 1)} icon={<Icon name="back" size={16} />}>
@@ -230,21 +246,111 @@ function Visit({ data, step, serviceName }: { data: VisitData; step: StepId; ser
       <Dialog
         open={blocker.state === 'blocked'}
         onClose={() => blocker.reset?.()}
-        title="Leave this visit?"
-        description={`Your entries for ${patient.fullName} are not saved.`}
+        title="Save before leaving?"
+        description={`Some changes for ${visit.patient.fullName} are not saved yet.`}
         footer={
           <>
             <Button variant="secondary" onClick={() => blocker.reset?.()}>
               Stay on visit
             </Button>
             <Button variant="danger" onClick={() => blocker.proceed?.()}>
-              Leave and discard
+              Leave without saving
+            </Button>
+            <Button
+              onClick={async () => {
+                if (await save()) blocker.proceed?.();
+                else blocker.reset?.();
+              }}
+            >
+              Save and leave
             </Button>
           </>
         }
       >
-        <p>Saving visit drafts connects to the clinic server in Phase 4. If you leave now, the entries on this visit will be lost.</p>
+        <p>Your draft is saved automatically every few seconds; the latest changes have not reached the server yet.</p>
       </Dialog>
     </div>
+  );
+}
+
+function SaveIndicator({ readOnly, signed, state, dirty, savedAt, onRetry, onReload }: { readOnly: boolean; signed: boolean; state: SaveState; dirty: boolean; savedAt: string | null; onRetry: () => void; onReload: () => void }) {
+  if (signed) return <Badge tone="success">Signed · locked</Badge>;
+  if (readOnly) return <Badge tone="neutral">Read-only</Badge>;
+  if (state === 'conflict')
+    return (
+      <span className="row" role="alert">
+        <Badge tone="danger">Changed elsewhere</Badge>
+        <Button variant="link" size="sm" onClick={onReload}>
+          Reload
+        </Button>
+      </span>
+    );
+  if (state === 'error')
+    return (
+      <span className="row" role="alert">
+        <Badge tone="danger">Not saved</Badge>
+        <Button variant="link" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      </span>
+    );
+  if (state === 'saving') return <Badge tone="info">Saving…</Badge>;
+  if (dirty) return <Badge tone="warning">Unsaved changes</Badge>;
+  return (
+    <Badge tone="teal">
+      Draft saved{savedAt ? ` · ${new Date(savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}
+    </Badge>
+  );
+}
+
+function Amendments({ visit, onAdded }: { visit: VisitDetail; onAdded: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  async function add() {
+    if (!reason.trim() || !text.trim()) {
+      setError('Both a reason and the amendment text are required.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await clinicalApi.amend(visit.id, reason.trim(), text.trim());
+      toast('Amendment added');
+      onAdded();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="subcard stack" style={{ marginTop: 'var(--sp-5)' }} aria-labelledby="amend-title">
+      <h3 id="amend-title">Amendments</h3>
+      {visit.amendments.length ? (
+        <Timeline
+          items={visit.amendments.map((a) => ({
+            key: a.id,
+            title: (
+              <>
+                {a.reason} — <span style={{ fontWeight: 400 }}>{a.text}</span>
+              </>
+            ),
+            meta: `${a.author} · ${new Date(a.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`,
+          }))}
+        />
+      ) : (
+        <EmptyState compact bare icon="file" title="No amendments" body="The signed record is unchanged." />
+      )}
+      <TextField label="Reason for amendment" value={reason} onChange={(e) => setReason(e.target.value)} hint="For example: late entry, correction." />
+      <TextareaField label="Amendment" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+      {error && <span className="field__error">{error}</span>}
+      <div>
+        <Button variant="secondary" loading={busy} onClick={() => void add()}>
+          Add dated amendment
+        </Button>
+      </div>
+    </section>
   );
 }

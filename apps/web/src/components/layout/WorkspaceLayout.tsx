@@ -22,7 +22,9 @@ export function WorkspaceLayout({ role }: { role: Role }) {
   const navigate = useNavigate();
   const location = useLocation();
   const matches = useMatches();
-  const nav = NAVIGATION[role];
+  const base = NAVIGATION[role];
+  // Staff provisioning is a permission of the primary doctor, not a role: show its page only then.
+  const nav = role === 'Doctor' && session?.user.canProvisionStaff ? { ...base, items: [...base.items, { to: '/doctor/team', label: 'Clinic team', icon: 'users' as const }] } : base;
   const name = session?.user.displayName ?? '';
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -127,7 +129,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
               size="sm"
               icon={<Icon name="logout" size={18} />}
               onClick={() => {
-                signOut('user');
+                void signOut('user');
                 navigate('/sign-in', { replace: true });
               }}
             >
