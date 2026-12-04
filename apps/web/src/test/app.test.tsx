@@ -94,8 +94,7 @@ describe('route guards', () => {
 
 describe('sign-in', () => {
   it('signs staff in with email and password and sends the CSRF header', async () => {
-    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => (url === '/api/auth/staff/login' ? jsonResponse(fakeSession('Doctor')) : jsonResponse([])));
-    vi.stubGlobal('fetch', fetchMock);
+    const { fetchMock } = mockApi({ 'POST /api/auth/staff/login': fakeSession('Doctor') });
     renderApp('/sign-in', null);
     await userEvent.type(screen.getByLabelText(/work email/i), 'layla.ahmed@dentalclinic.test');
     await userEvent.type(screen.getByLabelText(/password/i), 'secret-password-1');
@@ -122,7 +121,8 @@ describe('sign-in', () => {
       vi.fn(async (url: string) => {
         if (url === '/api/auth/patient/request-code') return jsonResponse({ message: 'If this address can receive email, a 6-digit code is on its way.', retryAfterSeconds: null }, 202);
         if (url === '/api/auth/patient/verify') return jsonResponse(fakeSession('Patient'));
-        return jsonResponse({ email: 'maya@example.test', links: [], preferences: {} });
+        if (url === '/api/portal/me') return jsonResponse({ email: 'maya@example.test', links: [], preferences: {} });
+        return jsonResponse(url.startsWith('/api/public/clinic') ? { today: '2026-12-04', now: new Date().toISOString(), timeZone: 'Africa/Cairo' } : []);
       }),
     );
     renderApp('/sign-in?as=patient', null);

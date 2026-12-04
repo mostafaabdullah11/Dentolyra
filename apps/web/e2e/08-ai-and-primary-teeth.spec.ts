@@ -1,0 +1,72 @@
+import { expect, request as pwRequest, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { API, LAYLA, SARA, STAFF_PASSWORD, staffSignIn } from './helpers';
+
+const H = { 'X-Requested-With': 'DentalClinic' };
+const here = path.dirname(fileURLToPath(import.meta.url));
+const MODEL = path.resolve(here, '../../../models/qwen2.5-1.5b-instruct-q4_k_m.gguf');
+
+/** Reception hands a seeded patient (booked today with Dr. Layla Ahmed) to the doctor. */
+async function handToDoctor(patientName: string) {
+  const reception = await pwRequest.newContext();
+  await reception.post(`${API}/api/auth/staff/login`, { headers: H, data: { email: SARA, password: STAFF_PASSWORD } });
+  const { today } = await (await reception.get(`${API}/api/public/clinic`)).json();
+  let a = (await (await reception.get(`${API}/api/appointments?date=${today}`)).json()).find((x: { patientName: string }) => x.patientName === patientName);
+  if (a.status === 'Confirmed') a = await (await reception.post(`${API}/api/appointments/${a.id}/check-in`, { headers: H, data: { version: a.version } })).json();
+  if (a.status === 'CheckedIn') await reception.post(`${API}/api/appointments/${a.id}/send-to-doctor`, { headers: H, data: { version: a.version } });
+}
+
+test('AI clinical assistant: generate with the real local model, edit, approve and save', async ({ page }) => {
+  test.skip(!fs.existsSync(MODEL), 'Local AI model not installed (run setup-ai-model.ps1) — the assistant correctly reports "not available".');
+  test.setTimeout(300_000);
+  await handToDoctor('Maya Hassan');
+  await staffSignIn(page, LAYLA);
+  await page.getByRole('row', { name: /Maya Hassan/ }).locator('a, button').filter({ hasText: /Start visit|Continue visit/ }).click();
+  const bar = page.getByRole('region', { name: 'Current patient' });
+  await expect(bar.getByText('Allergy: Penicillin')).toBeVisible();
+
+  // Document a little first: the assistant only reorganises what is recorded.
+  const steps = page.getByRole('navigation', { name: 'Visit steps' });
+  await steps.getByRole('link', { name: /Diagnosis/ }).click();
+  await page.getByRole('button', { name: 'Tooth pain' }).click();
+  await page.getByRole('button', { name: 'Sensitivity', exact: true }).click();
+  await page.getByRole('button', { name: 'Visible cavity' }).click();
+
+  await page.getByRole('button', { name: 'AI assistant' }).click();
+  const dialog = page.getByRole('dialog', { name: 'AI clinical assistant' });
+  await expect(dialog.getByText(/Qwen2\.5-1\.5B-Instruct.*runs on this clinic server/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Generate' }).click();
+  const summary = dialog.getByLabel('Patient summary');
+  await expect(summary).toBeVisible({ timeout: 240_000 });
+  expect((await summary.inputValue()).length).toBeGreaterThan(20);
+  await expect(dialog.getByRole('region', { name: 'Suggested examination questions' })).toBeVisible();
+  await expect(dialog.getByRole('region', { name: 'Missing information' })).toBeVisible();
+
+  // The doctor edits before approving.
+  await summary.fill(`${await summary.inputValue()} Reviewed with patient.`);
+  await dialog.getByRole('button', { name: 'Approve & save' }).click();
+  await expect(page.getByText('AI-assisted note approved and saved')).toBeVisible();
+  await expect(dialog.getByText(/Approved by Dr\. Layla Ahmed · edited/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).first().click();
+
+  await steps.getByRole('link', { name: /Review & sign/ }).click();
+  await expect(page.getByRole('region', { name: 'Approved AI-assisted note' })).toContainText('Reviewed with patient.');
+});
+
+test('primary (child) dentition: 20 FDI teeth, finding saved on tooth 84', async ({ page }) => {
+  await handToDoctor('Youssef Adel');
+  await staffSignIn(page, LAYLA);
+  await page.getByRole('row', { name: /Youssef Adel/ }).locator('a, button').filter({ hasText: /Start visit|Continue visit/ }).click();
+  await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Dental chart/ }).click();
+  await page.getByRole('group', { name: 'Dentition' }).getByRole('button', { name: 'Primary (child)' }).click();
+  const grid = page.getByRole('grid', { name: /Primary \(child\) dental chart/ });
+  await expect(grid.getByRole('button')).toHaveCount(20);
+  await grid.getByRole('button', { name: /^Tooth 84/ }).click();
+  await page.getByLabel('Finding', { exact: true }).selectOption('Caries (observed)');
+  await page.getByRole('button', { name: 'Record finding' }).click();
+  await expect(page.getByRole('region', { name: 'Current patient' }).getByText(/Draft saved/)).toBeVisible({ timeout: 15_000 });
+  await page.reload();
+  await expect(page.getByRole('grid', { name: /Primary \(child\) dental chart/ }).getByRole('button', { name: /Tooth 84 .*finding: Caries/ })).toBeVisible();
+});

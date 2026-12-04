@@ -12,6 +12,7 @@ import { Alert, Card, initials, Summary } from '../../components/ui/Display';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async } from '../../components/ui/States';
+import { DevMailboxHint } from '../../components/ui/DevMailboxHint';
 import { SlotPicker } from './SlotPicker';
 
 const PUBLIC_STEPS = ['Dentist & visit', 'Date & time', 'Your details', 'Verify email'] as const;
@@ -365,6 +366,7 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                   hint={`We sent it to ${contact.email}. It expires in 10 minutes.`}
                 />
+                <DevMailboxHint />
                 <div>
                   <Button variant="link" size="sm" disabled={cooldown > 0} onClick={() => void resend()}>
                     {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}

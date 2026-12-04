@@ -1,4 +1,4 @@
-# UX ideas (optional, not scheduled)
+                                                                                                                                                                                                                                                                                                                                # UX ideas (optional, not scheduled)
 
 These are suggestions only. None of them are in Phase 0–7 scope unless an acceptance criterion needs them.
 

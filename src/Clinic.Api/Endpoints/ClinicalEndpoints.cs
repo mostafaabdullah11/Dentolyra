@@ -377,11 +377,11 @@ public static class Clinical
         if ((d.Complaints?.Length ?? 0) > 20 || (d.Findings?.Length ?? 0) > 20) e["complaints"] = ["Too many selections."];
         if ((d.Notes?.Length ?? 0) > 800) e["notes"] = ["Notes are limited to 800 characters."];
         if (d.Severity is { Length: > 0 } s && s is not ("Mild" or "Moderate" or "Severe" or "Uncertain")) e["severity"] = ["Choose Mild, Moderate, Severe or Uncertain."];
-        if (d.Tooth is { } t && !Fdi.IsValidAdult(t)) e["tooth"] = ["Use an adult FDI tooth number (11–48)."];
+        if (d.Tooth is { } t && !Fdi.IsValid(t)) e["tooth"] = ["Use an FDI tooth number (permanent 11–48 or primary 51–85)."];
         foreach (var f in d.ToothFindings ?? [])
-            if (!Fdi.IsValidAdult(f.Tooth) || string.IsNullOrWhiteSpace(f.Finding)) { e["toothFindings"] = ["Each finding needs an adult FDI tooth (11–48) and a finding."]; break; }
+            if (!Fdi.IsValid(f.Tooth) || string.IsNullOrWhiteSpace(f.Finding)) { e["toothFindings"] = ["Each finding needs an FDI tooth (11–48 or 51–85) and a finding."]; break; }
         foreach (var p in d.Plan ?? [])
-            if (string.IsNullOrWhiteSpace(p.Procedure) || (p.Tooth is { } pt && !Fdi.IsValidAdult(pt)) || p.Status is not (null or "Planned" or "Completed")) { e["plan"] = ["Each step needs a procedure and a valid tooth."]; break; }
+            if (string.IsNullOrWhiteSpace(p.Procedure) || (p.Tooth is { } pt && !Fdi.IsValid(pt)) || p.Status is not (null or "Planned" or "Completed")) { e["plan"] = ["Each step needs a procedure and a valid tooth."]; break; }
         foreach (var rx in d.Prescriptions ?? [])
             if (string.IsNullOrWhiteSpace(rx.Medication) || string.IsNullOrWhiteSpace(rx.Instructions) || rx.Medication.Length > 200 || rx.Instructions.Length > 400) { e["prescriptions"] = ["Each prescription needs a medication and instructions."]; break; }
         foreach (var r in d.Referrals ?? [])

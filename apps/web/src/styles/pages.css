@@ -271,3 +271,20 @@ h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 .board__event--Cancelled { background: #f9eef0; border-left-color: #c05a6b; opacity: 0.85; }
 .board__event--Cancelled strong { text-decoration: line-through; }
 .doctor-option small { white-space: normal; }
+
+/* ---------- AI clinical assistant ---------- */
+.ai-card { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: 14px; border: 1px solid #cfe7ee; background: linear-gradient(120deg, #f2fafb, #eef6fb); }
+.ai-card p { font-size: var(--fs-sm); color: var(--c-muted); margin-top: 2px; }
+.ai-card > div { flex: 1; min-width: 0; }
+.ai-card__icon { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--c-surface); color: var(--c-teal); border: 1px solid #cfe7ee; }
+@media (max-width: 560px) { .ai-card { flex-wrap: wrap; } }
+.ai-list--warning h3::before { content: '! '; color: var(--c-warning); }
+.ai-approved { border-color: #c5e8de; background: #fbfefd; }
+.odo__grid--primary .odo__row { grid-template-columns: repeat(10, minmax(40px, 1fr)); min-width: 400px; max-width: 640px; margin: 0 auto; width: 100%; }
+.odo__grid--primary .odo__divider { min-width: 400px; max-width: 640px; margin: 0 auto; width: 100%; }
+
+/* ---------- Final polish ---------- */
+.visit-steps ol { gap: 2px; }
+.visit-step { padding: 0 10px; gap: 6px; min-height: 38px; }
+@media (min-width: 1280px) { .visit-steps ol { flex-wrap: nowrap; } }
+.page-header__actions .btn { white-space: nowrap; }

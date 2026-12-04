@@ -1,100 +1,119 @@
 # Dental Clinic
 
 Dental Clinic is a university dental clinic system with exactly three roles: **Doctor**, **Reception** and **Patient**.
-It uses **synthetic data only** and runs as a separate project with its own database, sharing nothing with the old DAWOOD system.
+It uses **synthetic data only**. It runs as a separate project with its own database and shares nothing with the old DAWOOD system.
 
-Every workflow works end to end through the browser, the ASP.NET Core API and PostgreSQL:
+Every workflow runs end to end through the browser, an ASP.NET Core API and PostgreSQL:
 
-1. A patient books online and confirms with a code sent by email.
-2. Reception confirms the patient's identity and checks them in.
-3. Reception sends the patient to the doctor, who sees them in their queue.
-4. The doctor completes the visit:
-   - reviews the medical history and allergies
+1. **Booking:** a patient books online and confirms with an emailed code.
+2. **Reception:** confirms the patient's identity, checks them in and sends them to the doctor.
+3. **Doctor:**
+   - reviews medical history and allergies
+   - uses the **AI clinical assistant**, a local model that drafts content for the doctor to approve
    - records a Diagnosis
    - marks findings on the 3D or 2D tooth chart
-   - adds a treatment plan
-   - optionally adds a prescription or referral
-5. The doctor signs the visit, and corrections are added as amendments.
-6. The patient sees in their portal only the items the doctor chose to share.
+   - adds a treatment plan and, if needed, a prescription or referral
+   - signs the visit, after which corrections are added as amendments
+4. **Patient portal:** shows only the items the doctor chose to share.
 
-## Start the demo (Windows)
+## Start the demo (Windows, one click)
 
-Double-click **`start-demo.cmd`** or run **`.\start-demo.ps1`**. The script:
+1. *(Optional, one time, about 1.1 GB.)* Run `.\setup-ai-model.ps1` to download and verify the local AI model.
+2. Double-click **`start-demo.cmd`** or run `.\start-demo.ps1 -Fresh`. `-Fresh` reloads the demo data dated today; leave it out to keep your data.
+3. The browser opens http://localhost:5273. To stop, run `.\stop-demo.ps1`, which stops only the processes the demo started.
 
-- creates the database if needed, applies migrations and loads fictional demo data
-- builds and starts both apps
-- opens the browser
+Requirements: .NET SDK 10, Node 24, and a local PostgreSQL 16+ on port 5432. The script creates its own role and databases using your saved `psql` credentials.
 
 | What | Where |
 |---|---|
 | App | http://localhost:5273 |
-| API | http://localhost:5080 (`/api/health`, `/api/health/db`) |
-| Development mailbox (one-time codes) | http://localhost:5080/dev/mailbox |
-
-- `.\start-demo.ps1 -Fresh` reloads fresh demo data dated today, which is useful before each demonstration.
-- Without `-Fresh`, all your data is kept between runs.
-- `.\stop-demo.ps1` stops only the processes the demo script started. Other programs are never touched.
-
-Requirements: .NET SDK 10, Node 24, and a local PostgreSQL 16+ on port 5432. The script creates the role and databases using your saved `psql` credentials. To do it by hand, run `psql -U postgres -f deploy/init-local-db.sql`.
+| API | http://localhost:5080 (`/api/health/db`) |
+| Development mailbox (one-time codes, local demo only) | http://localhost:5080/dev/mailbox |
 
 ### Demo sign-in (synthetic accounts)
 | Role | Email | Password |
 |---|---|---|
 | Doctor (primary, can add staff) | layla.ahmed@dentalclinic.test | Demo#Clinic2026 |
-| Doctor | omar.ali@dentalclinic.test | Demo#Clinic2026 |
-| Doctor | nada.karim@dentalclinic.test | Demo#Clinic2026 |
+| Doctor | omar.ali@dentalclinic.test / nada.karim@dentalclinic.test | Demo#Clinic2026 |
 | Reception | sara.ahmed@dentalclinic.test | Demo#Clinic2026 |
-| Patient | maya@example.test | code from the development mailbox |
+| Patient | maya@example.test, or the email used when booking | code from the development mailbox |
 
-The demo data includes a deliberate family-sharing case. Maya and her daughter Hana share a phone number and email address, but the account is linked only to Maya. Hana's chart can never be reached with that login.
+## Demonstration sequence (about 10 minutes)
+Screenshots of every step are in [`docs/presentation/`](docs/presentation). To regenerate them, run `cd apps/web; npx playwright test -c playwright.presentation.config.ts`.
 
-### Suggested 10-minute demonstration
-1. **Patient (public site):** Book Appointment → choose Dr. Layla Ahmed → pick a time today → enter your details → read the code in the mailbox → see the booking confirmed.
-2. **Reception (Sara):** Today → **Check in** the online booking → confirm identity (register as a new patient) → **Send to doctor**. On the patient's profile, link their portal email after checking ID.
-3. **Doctor (Layla):** Today → **Start visit** → record allergies → Diagnosis by selection → Dental chart (3D or 2D) → treatment, shared with the patient → optional prescription → Review & sign → add an amendment.
-4. **Reception:** the appointment now shows **Completed**.
-5. **Patient:** sign in with the email and code. The Care plan and Prescriptions pages show only the shared items.
+1. **Online booking:** Book Appointment → Dr. Layla Ahmed → a time today → name, mobile number and email → **Send code**.
+2. **Code:** open the development mailbox (linked on screen in demo mode), copy the 6-digit code, then **Verify & confirm**. You get a booking reference.
+3. **Reception (Sara):**
+   - **Check in** the online booking and confirm identity by registering the patient.
+   - Open **Patients → View**, then link the patient's portal email after checking their ID.
+   - Go back to Today and click **Send to doctor**.
+4. **Doctor consultation (Layla):** Today → **Start visit** → record allergies and conditions → tick the history review.
+5. **AI assistance:**
+   - Click **AI assistant → Generate**. The local model drafts a summary, S/O/A/P notes, missing-information alerts and examination questions.
+   - Edit the draft, then **Approve & save**.
+6. **Diagnosis:** select complaints, findings, an assessment, a severity and a tooth (chips and dropdowns, minimal typing).
+7. **Dental chart:**
+   - Rotate and zoom the 3D model, and record a finding on tooth 46.
+   - Show the 2D chart and the primary (child) teeth.
+8. **Treatment:** add a composite restoration on 46 and turn on **Shared with patient**. Add a second step and leave it private.
+9. **Prescription** (optional): the allergy banner stays visible. Then go to **Review & sign** → confirm → **Sign & finalize**. Optionally add an amendment.
+10. **Patient portal:** sign in with the booking email and code. The Care plan and Prescriptions show only the shared items.
 
-## Architecture
-```text
-apps/web/                  React 19 + TypeScript (Vite), react-router data router, three.js (3D chart, lazy-loaded)
-  src/data/endpoints.ts    Typed API client (public, reception, doctor/clinical, portal, staff)
-  src/features/            Booking wizard, visit workspace, 3D/2D odontogram, reception dialogs
-  e2e/                     Playwright browser tests against the real stack
-src/Clinic.Api/            ASP.NET Core 10 minimal API: cookie sessions, policies, endpoints
-src/Clinic.Domain/         Entities and rules (roles, appointment states, FDI teeth, clinic time zone)
-src/Clinic.Infrastructure/ EF Core + PostgreSQL (migrations, synthetic seed, password hashing)
-tests/Clinic.Api.Tests/    xUnit integration tests on a real PostgreSQL test database
-```
-Databases: `dental_clinic_dev` (demo), `dental_clinic_test` (integration tests), `dental_clinic_e2e` (browser tests). The test and E2E databases are reset automatically.
+## AI clinical assistant
+- **Model:** Qwen2.5-1.5B-Instruct, a free open-weights model (Apache-2.0, GGUF Q4_K_M quantisation). It runs **inside the API on this computer's CPU** using llama.cpp (LLamaSharp). There's no API key, no paid service and no internet access at run time.
+- **Inputs:** documented facts only, with no identifiers:
+  - medical history and allergy status
+  - reason for visit and complaints
+  - findings, tooth chart, planned steps and the doctor's notes
+  - previous signed visits
+
+  Names, phone numbers, emails, dates of birth and patient codes are never sent to the model.
+- **Outputs:** a concise summary, structured S/O/A/P notes, missing-information alerts and suggested examination questions.
+- **Workflow:** Generate → **Edit** → **Approve & save**, or Discard. Nothing enters the record without approval, and the model's original answer is kept for audit.
+- **Guardrails:**
+  - The instructions forbid inventing findings, diagnosing or prescribing.
+  - Decoding is grammar-constrained, so the answer is always the expected JSON shape. If it can't be read, nothing is saved.
+  - The prompt separates **documented** from **not yet documented** facts.
+  - The answer is then checked against the visit's own data. These checks are transparent, rule-based and labelled as such, not AI:
+    - Missing-information items that refer to documented fields are dropped.
+    - Plan or assessment text the doctor never entered is flagged.
+    - Medication or diagnostic wording is flagged.
+    - Flags are shown to the doctor. Nothing else is changed silently.
+  - The assistant is available only to the visit's author and only on drafts. Reception and patients never see it.
+- **If the model file is not installed**, the assistant says "not available" and generates nothing. There is no simulated output.
+- **Limits:** a 1.5B model is small. Expect occasional imprecise wording, and generation takes roughly 15–60 seconds on a laptop CPU. It is a documentation aid, not clinical decision support, and the doctor remains responsible for every word.
+
+## Development (demo) features vs production
+| Feature | In this demo | In production |
+|---|---|---|
+| Email one-time codes | **Simulated delivery:** shown in the local development mailbox, with an on-screen "Development mode" label | Needs a real email provider (not configured). The mailbox and its links don't exist outside Development. |
+| Data | Synthetic people with reserved `.test` addresses | Real data needs a separate security and privacy assessment |
+| AI assistant | Real local model (optional download) | Same local model; its output always needs doctor approval |
+| E2E clock (`Dev:ClockStartsAt`) | Used only by the automated test stack | Refused outside Development |
+| Cookies | HTTP on localhost | HTTPS only (`Secure`) |
 
 ## Tests
 ```bash
-dotnet test DentalClinic.slnx                                 # 42 API integration tests (PostgreSQL)
-cd apps/web && npm run typecheck && npm test && npm run build # 42 unit/component tests
-cd apps/web && npm run e2e                                     # 17 browser tests (Edge; isolated stack on :5180/:5373)
+dotnet test DentalClinic.slnx                                  # API integration tests on PostgreSQL (incl. AI workflow)
+cd apps/web && npm run typecheck && npm test && npm run build  # web unit/component tests
+cd apps/web && npm run e2e                                      # browser E2E (Edge) on an isolated stack :5180/:5373
 ```
-See [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) for how the tests map to U01–U15.
+[`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) maps the results to U01–U15.
 
-## Security model
-- **Sessions:** HttpOnly, SameSite=Strict cookies backed by a session row in the database, so sign-out and expiry take effect on the server. Requests that change data must carry a CSRF header.
-- **Abuse limits:** sign-in and one-time code requests are rate-limited, and an account locks after repeated failed staff sign-ins.
-- **One-time codes:** stored only as a keyed hash. Each code works once, expires after 10 minutes, allows 5 attempts and has a 60-second resend cooldown. Responses never reveal whether an email is registered.
-- **Roles:** Doctor, Reception and Patient are enforced by server policies and query scoping.
-  - Reception never receives clinical fields.
-  - A doctor sees only patients they have an appointment with, and their own drafts.
-  - A patient sees only the charts staff have linked to their account after an in-person identity check, and only the items a doctor shared.
-- **Clinical records:** signed visits can't be changed. Corrections are dated, attributed amendments. Medical history is append-only, and an unknown allergy status is never shown as "None".
-- **Double booking:** a partial unique index (one active appointment per doctor per slot) plus server-side checks of working hours.
-- **Production mode:**
-  - The development mailbox and development clock are disabled.
-  - Cookies require HTTPS.
-  - The API refuses to start without `Otp__HashKey`.
-  - A real email provider must be configured before patients can sign in with a code.
+## Architecture
+```text
+apps/web/                  React 19 + TypeScript (Vite), three.js (3D chart, lazy-loaded)
+src/Clinic.Api/            ASP.NET Core 10 minimal API: cookie sessions, policies, AI assistant (LLamaSharp)
+src/Clinic.Domain/         Entities and rules (roles, appointment states, FDI permanent + primary teeth)
+src/Clinic.Infrastructure/ EF Core + PostgreSQL (migrations, synthetic seed)
+tests/Clinic.Api.Tests/    xUnit integration tests (real PostgreSQL)
+models/                    Local AI model file (downloaded by setup-ai-model.ps1; not committed)
+```
 
-## Not in this version (by design)
-- No finance, payroll, sales, manager or moderator features, and no real AI.
-- No SMS or WhatsApp.
-- No outbound email apart from the development mailbox.
+## Security in brief
+- **Sessions:** HttpOnly, SameSite=Strict cookies backed by a server session row, plus a CSRF header check and rate limits.
+- **One-time codes:** stored hashed, single-use, expiring and limited to a few attempts.
+- **Roles:** enforced by server policies. Reception never receives clinical data, and patients see only staff-verified charts and shared items.
+- **Records:** signed visits can't be changed (amendments only). A partial unique index prevents double booking.
 
-The clinical catalogues (complaints, findings, procedures) and the procedural 3D tooth model are demonstration content and need review by a dentist before real use.
+The clinical catalogues and the procedural 3D tooth model are demonstration content and need review by a dentist before real use.

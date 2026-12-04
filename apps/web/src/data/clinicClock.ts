@@ -7,12 +7,19 @@ import { publicApi } from './endpoints';
 let offsetMs = 0;
 let timeZone: string | undefined;
 let started: Promise<void> | null = null;
+let devMailbox = false;
+
+/** True only when the API runs with the development mailbox (local demo). */
+export function hasDevMailbox() {
+  return devMailbox;
+}
 
 export function initClinicClock(): Promise<void> {
   started ??= publicApi
     .clinic()
     .then((c) => {
       offsetMs = Date.parse(c.now) - Date.now();
+      devMailbox = c.devMailbox === true;
       try {
         new Intl.DateTimeFormat('en-CA', { timeZone: c.timeZone }).format(new Date());
         timeZone = c.timeZone;

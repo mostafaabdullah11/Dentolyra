@@ -350,7 +350,43 @@ public sealed class AuditEntry
     public string? Detail { get; set; }
 }
 
-/// <summary>Adult FDI (ISO 3950) permanent dentition: 11–18, 21–28, 31–38, 41–48.</summary>
+// ============================================================================
+// AI clinical assistant (local model; every output needs the doctor's approval)
+// ============================================================================
+
+public enum AssistantNoteStatus { Generated, Approved, Discarded }
+
+/// <summary>
+/// Output of the local AI assistant for one visit. The model's original answer is kept unchanged for audit;
+/// the approved fields hold what the doctor edited and approved. Never shown to patients or Reception.
+/// </summary>
+public sealed class AssistantNote
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid VisitId { get; set; }
+    public Guid PatientId { get; set; }
+    public Guid RequestedBy { get; set; }
+    public AssistantNoteStatus Status { get; set; } = AssistantNoteStatus.Generated;
+    public string Model { get; set; } = "";
+    public DateTimeOffset GeneratedAt { get; set; } = DateTimeOffset.UtcNow;
+    public int GenerationMs { get; set; }
+    /// <summary>The model's raw answer, unchanged (audit trail).</summary>
+    public string GeneratedJson { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Subjective { get; set; } = "";
+    public string Objective { get; set; } = "";
+    public string Assessment { get; set; } = "";
+    public string Plan { get; set; } = "";
+    public string[] MissingInformation { get; set; } = [];
+    public string[] SuggestedQuestions { get; set; } = [];
+    public string[] SafetyWarnings { get; set; } = [];
+    public bool EditedByDoctor { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+    public Guid? ApprovedBy { get; set; }
+    public DateTimeOffset? DiscardedAt { get; set; }
+}
+
+/// <summary>FDI (ISO 3950) tooth numbering: permanent 11–48 and primary (deciduous) 51–85.</summary>
 public static class Fdi
 {
     public static readonly int[] Adult =
@@ -360,4 +396,9 @@ public static class Fdi
     ];
 
     public static bool IsValidAdult(int tooth) => tooth / 10 is >= 1 and <= 4 && tooth % 10 is >= 1 and <= 8;
+
+    /// <summary>Primary teeth: quadrants 5–8, positions 1–5 (51–55, 61–65, 71–75, 81–85).</summary>
+    public static bool IsValidPrimary(int tooth) => tooth / 10 is >= 5 and <= 8 && tooth % 10 is >= 1 and <= 5;
+
+    public static bool IsValid(int tooth) => IsValidAdult(tooth) || IsValidPrimary(tooth);
 }

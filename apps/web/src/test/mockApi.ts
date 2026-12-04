@@ -77,5 +77,6 @@ function defaults(method: string, path: string): unknown {
   if (path === '/api/portal/care') return { steps: [], referrals: [] };
   if (path === '/api/portal/profile') return { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: '01000000101', email: 'maya@example.test' };
   if (path.startsWith('/api/staff')) return [];
+  if (path.startsWith('/api/visits/') && path.endsWith('/assistant')) return { available: false, model: 'Local model', notes: [] };
   return [];
 }

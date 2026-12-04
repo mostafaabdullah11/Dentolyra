@@ -147,6 +147,92 @@ namespace Clinic.Infrastructure.Migrations
                     b.ToTable("AppointmentEvents", "clinic");
                 });
 
+            modelBuilder.Entity("Clinic.Domain.AssistantNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ApprovedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Assessment")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DiscardedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("EditedByDoctor")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GeneratedJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("GenerationMs")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<string[]>("MissingInformation")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Objective")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("SafetyWarnings")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<string>("Subjective")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("SuggestedQuestions")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VisitId");
+
+                    b.ToTable("AssistantNotes", "clinic");
+                });
+
             modelBuilder.Entity("Clinic.Domain.AuditEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -739,7 +825,7 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.ToTable("ToothFindings", "clinic", t =>
                         {
-                            t.HasCheckConstraint("ck_tooth_fdi_adult", "\"Tooth\" / 10 BETWEEN 1 AND 4 AND \"Tooth\" % 10 BETWEEN 1 AND 8");
+                            t.HasCheckConstraint("ck_tooth_fdi", "(\"Tooth\" / 10 BETWEEN 1 AND 4 AND \"Tooth\" % 10 BETWEEN 1 AND 8) OR (\"Tooth\" / 10 BETWEEN 5 AND 8 AND \"Tooth\" % 10 BETWEEN 1 AND 5)");
                         });
                 });
 
@@ -915,6 +1001,15 @@ namespace Clinic.Infrastructure.Migrations
                     b.HasOne("Clinic.Domain.Appointment", null)
                         .WithMany()
                         .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clinic.Domain.AssistantNote", b =>
+                {
+                    b.HasOne("Clinic.Domain.Visit", null)
+                        .WithMany()
+                        .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

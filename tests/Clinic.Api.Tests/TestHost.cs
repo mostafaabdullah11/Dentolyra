@@ -12,6 +12,20 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Clinic.Api.Tests;
 
+/// <summary>TEST DOUBLE of the language model: records the prompt and returns a scripted answer.</summary>
+public sealed class FakeAssistantModel : Clinic.Api.Services.Assistant.IAssistantModel
+{
+    public string Name => "test-double";
+    public bool IsAvailable { get; set; } = true;
+    public string NextAnswer { get; set; } = "{}";
+    public string? LastPrompt { get; private set; }
+    public Task<string> CompleteAsync(string system, string user, CancellationToken ct)
+    {
+        LastPrompt = system + Environment.NewLine + user;
+        return Task.FromResult(NextAnswer);
+    }
+}
+
 /// <summary>Captures emails so tests can read one-time codes (no real email).</summary>
 public sealed class CapturingEmailSender : IEmailSender
 {
@@ -34,6 +48,8 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
 {
     public const string TestConnection = "Host=localhost;Port=5432;Database=dental_clinic_test;Username=dental_clinic;Password=dental_clinic_dev_only;Include Error Detail=true";
     public CapturingEmailSender Email { get; } = new();
+    /// <summary>TEST DOUBLE ONLY: the product itself uses the real local model or reports "not available".</summary>
+    public FakeAssistantModel Assistant { get; } = new();
     protected virtual bool Reset => true;
     protected virtual string Environment => "Testing";
     protected virtual int AuthPerMinute => 1000;
@@ -56,6 +72,8 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
         {
             s.RemoveAll<IEmailSender>();
             s.AddSingleton<IEmailSender>(Email);
+            s.RemoveAll<Clinic.Api.Services.Assistant.IAssistantModel>();
+            s.AddSingleton<Clinic.Api.Services.Assistant.IAssistantModel>(Assistant);
         });
     }
 

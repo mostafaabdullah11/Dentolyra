@@ -16,6 +16,8 @@ import { Async, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { draftReducer, emptyDraft, isStepId, STEPS, stepComplete, type StepId, type VisitDraft } from './visitDraft';
 import { ChartStep, DiagnosisStep, HistoryStep, PrescriptionStep, ReviewStep, TreatmentStep } from './VisitSteps';
+import { ApprovedNote, AssistantPanel } from './AssistantPanel';
+import { assistantApi } from '../../data/endpoints';
 
 const AUTOSAVE_MS = 1500;
 
@@ -42,6 +44,7 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
   const [savedAt, setSavedAt] = useState<string | null>(visit.updatedAt);
   const [confirmed, setConfirmed] = useState(false);
   const [signing, setSigning] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const version = useRef(visit.version);
   const savedJson = useRef(JSON.stringify(draft));
   const inFlight = useRef<Promise<boolean> | null>(null);
@@ -112,7 +115,12 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
     }
   }
 
-  const props = { draft, dispatch, visit, history, onHistorySaved: setHistory, stepHref, readOnly };
+  // The assistant reads what is saved on the server, so save the draft first.
+  const openAssistant = async () => {
+    await save();
+    setAssistantOpen(true);
+  };
+  const props = { draft, dispatch, visit, history, onHistorySaved: setHistory, stepHref, readOnly, onOpenAssistant: () => void openAssistant() };
   const go = (i: number) => navigate(stepHref(STEPS[i]!.id));
 
   return (
@@ -139,6 +147,9 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
           </p>
         </div>
         <div className="page-header__actions">
+          <Button variant="soft" icon={<Icon name="activity" size={18} />} onClick={() => void openAssistant()}>
+            AI assistant
+          </Button>
           {!readOnly && (
             <Button variant="secondary" icon={<Icon name="file" size={18} />} loading={saveState === 'saving'} loadingLabel="Saving" disabled={!dirty && saveState !== 'error'} onClick={() => void save()}>
               Save draft
@@ -221,6 +232,7 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
             {step === 'review' && (
               <>
                 <ReviewStep {...props} confirmed={confirmed} setConfirmed={setConfirmed} signing={signing} onSign={() => void sign()} />
+                <ApprovedAssistantInline visitId={visit.id} />
                 {visit.status === 'Signed' && <Amendments visit={visit} onAdded={reload} />}
               </>
             )}
@@ -242,6 +254,8 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
           </footer>
         </section>
       </div>
+
+      <AssistantPanel visitId={visit.id} open={assistantOpen} onClose={() => setAssistantOpen(false)} readOnly={readOnly} />
 
       <Dialog
         open={blocker.state === 'blocked'}
@@ -353,4 +367,11 @@ function Amendments({ visit, onAdded }: { visit: VisitDetail; onAdded: () => voi
       </div>
     </section>
   );
+}
+
+/** Shows the approved AI-assisted note (if any) on the Review step. */
+function ApprovedAssistantInline({ visitId }: { visitId: string }) {
+  const state = useAsync(() => assistantApi.status(visitId), [visitId]);
+  const approved = state.data?.notes?.find((n) => n.status === 'Approved');
+  return approved ? <div style={{ marginTop: 'var(--sp-5)' }}><ApprovedNote note={approved} /></div> : null;
 }

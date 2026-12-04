@@ -101,6 +101,11 @@ Wait-Url "http://localhost:$webPort" 'The web app'
 
 # ---- Ready -------------------------------------------------------------------------------------
 Write-Host "`nDental Clinic is running." -ForegroundColor Green
+if (Test-Path (Join-Path $root 'models\qwen2.5-1.5b-instruct-q4_k_m.gguf')) {
+    Write-Host '  AI clinical assistant: local model installed (runs on this computer, no internet needed).'
+} else {
+    Write-Host '  AI clinical assistant: model not installed - optional, run .\setup-ai-model.ps1 once (~1.1 GB download).' -ForegroundColor Yellow
+}
 Write-Host @"
 
   App:                 http://localhost:5273

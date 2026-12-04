@@ -234,3 +234,71 @@ describe('shared components (U14)', () => {
     expect(opener).toHaveFocus();
   });
 });
+
+describe('AI clinical assistant (doctor approval required)', () => {
+  const note = {
+    id: 'n1', status: 'Generated', model: 'Qwen2.5-1.5B-Instruct (Q4_K_M, local)', generatedAt: '2026-12-04T07:00:00Z', generationMs: 21000,
+    summary: 'Adult with lower-right tooth pain; penicillin allergy documented.', subjective: 'Tooth pain.', objective: 'Not recorded',
+    assessment: 'Not recorded', plan: 'Not recorded', missingInformation: ['Pain duration'], suggestedQuestions: ['How long have you had the pain?'],
+    safetyWarnings: ['Contains medication or prescription wording. The assistant may not prescribe — remove it unless you entered it yourself.'],
+    editedByDoctor: false, approvedAt: null, approvedBy: null,
+  };
+
+  it('generate → edit → approve & save sends the doctor-edited content', async () => {
+    let generated = false;
+    const { calls } = mockApi({
+      'GET /api/visits/v1': visitDetail(),
+      'GET /api/visits/v1/assistant': () => jsonResponse({ available: true, model: note.model, notes: generated ? [note] : [] }),
+      'POST /api/visits/v1/assistant/generate': () => {
+        generated = true;
+        return jsonResponse(note);
+      },
+      'PUT /api/visits/v1/assistant/n1/approve': { ...note, status: 'Approved', editedByDoctor: true, approvedBy: 'Dr. Layla Ahmed', approvedAt: '2026-12-04T07:01:00Z' },
+    });
+    renderApp('/doctor/visits/v1/history', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI assistant' }));
+    const dialog = await screen.findByRole('dialog', { name: 'AI clinical assistant' });
+    expect(within(dialog).getByText(/AI draft · needs your approval/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/never sent to the model/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Generate' }));
+
+    const summary = await within(dialog).findByLabelText('Patient summary');
+    expect(summary).toHaveValue(note.summary);
+    expect(within(dialog).getByText(/may not prescribe/)).toBeInTheDocument();
+    expect(within(dialog).getByText('How long have you had the pain?')).toBeInTheDocument();
+    await userEvent.clear(summary);
+    await userEvent.type(summary, 'Edited by doctor.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove: Pain duration' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve & save' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/approve'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('/approve'))!.body).toMatchObject({ summary: 'Edited by doctor.', missingInformation: [] });
+  });
+
+  it('says so plainly when the local model is not installed (nothing simulated)', async () => {
+    mockApi({ 'GET /api/visits/v1': visitDetail() });
+    renderApp('/doctor/visits/v1/history', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI assistant' }));
+    const dialog = await screen.findByRole('dialog', { name: 'AI clinical assistant' });
+    expect(await within(dialog).findByText('AI assistant not available')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Generate' })).not.toBeInTheDocument();
+  });
+});
+
+describe('primary dentition chart', () => {
+  it('shows the 20 primary FDI teeth with keyboard navigation', async () => {
+    function Harness() {
+      const [sel, setSel] = useState(84);
+      return <ToothChart selected={sel} onSelect={setSel} findings={{}} dentition="primary" />;
+    }
+    render(<Harness />);
+    const grid = screen.getByRole('grid', { name: /primary \(child\) dental chart/i });
+    const teeth = within(grid).getAllByRole('button');
+    expect(teeth).toHaveLength(20);
+    expect(teeth.map((t) => Number(t.textContent))).toEqual([55, 54, 53, 52, 51, 61, 62, 63, 64, 65, 85, 84, 83, 82, 81, 71, 72, 73, 74, 75]);
+    screen.getByRole('button', { name: /^tooth 84 · lower right primary molar/i }).focus();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(screen.getByRole('button', { name: /^tooth 54/i })).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(screen.getByRole('button', { name: /^tooth 65 · upper left primary molar/i })).toHaveFocus();
+  });
+});

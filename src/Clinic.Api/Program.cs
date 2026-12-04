@@ -33,6 +33,9 @@ else builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(sp => new ClinicTime(zone, sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<OtpService>();
 builder.Services.AddScoped<Scheduling>();
+// AI clinical assistant: local open-weights model only (no external API, no paid service).
+builder.Services.Configure<Clinic.Api.Services.Assistant.AssistantOptions>(config.GetSection(Clinic.Api.Services.Assistant.AssistantOptions.Section));
+builder.Services.AddSingleton<Clinic.Api.Services.Assistant.IAssistantModel, Clinic.Api.Services.Assistant.LocalLlamaModel>();
 
 // Session cookies survive an API restart because the encryption keys are persisted locally.
 builder.Services.AddDataProtection()
@@ -96,6 +99,7 @@ app.MapAppointmentEndpoints();
 app.MapDoctorEndpoints();
 app.MapClinicalEndpoints();
 app.MapPortalEndpoints();
+app.MapAssistantEndpoints();
 if (devMailbox) app.MapDevMailbox();
 
 app.Run();

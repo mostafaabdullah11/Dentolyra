@@ -5,7 +5,8 @@ import { clinicalApi, type VisitDetail } from '../../data/endpoints';
 import type { AllergyStatus, MedicalHistory } from '../../data/model';
 import { errorMessage } from '../../lib/api';
 import { AllergyBanner } from '../../components/domain/Clinical';
-import { ALL_TEETH, toothName, ToothChart } from '../../components/domain/ToothChart';
+import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName, ToothChart, type Dentition } from '../../components/domain/ToothChart';
+import { ageFrom } from '../../data/dates';
 import { Button } from '../../components/ui/Button';
 import { ChipMultiSelect, RadioChips, Segmented } from '../../components/ui/Choice';
 import { Alert, Badge, Summary } from '../../components/ui/Display';
@@ -26,9 +27,13 @@ export interface StepProps {
   onHistorySaved: (h: MedicalHistory) => void;
   stepHref: (step: StepId) => string;
   readOnly: boolean;
+  onOpenAssistant?: () => void;
 }
 
-const TOOTH_OPTIONS = ALL_TEETH.map((n) => ({ value: String(n), label: toothName(n) }));
+const PERMANENT_OPTIONS = ALL_TEETH.map((n) => ({ value: String(n), label: toothName(n) }));
+const PRIMARY_OPTIONS = ALL_PRIMARY_TEETH.map((n) => ({ value: String(n), label: toothName(n) }));
+/** Diagnosis/treatment selectors: permanent teeth first, then primary (child) teeth. */
+const TOOTH_OPTIONS = [...PERMANENT_OPTIONS, ...PRIMARY_OPTIONS];
 
 function StepIntro({ title, children, n }: { title: string; children: ReactNode; n: number }) {
   return (
@@ -125,7 +130,7 @@ function HistoryEditor({ patientId, history, onSaved, onCancel }: { patientId: s
   );
 }
 
-export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, readOnly }: StepProps) {
+export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, readOnly, onOpenAssistant }: StepProps) {
   const [editing, setEditing] = useState(false);
   return (
     <div className="stack">
@@ -133,6 +138,20 @@ export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, r
         Safety first. Confirm allergies and relevant conditions before clinical decisions or prescriptions.
       </StepIntro>
       <AllergyBanner history={history} />
+      {!readOnly && onOpenAssistant && (
+        <section className="ai-card">
+          <span className="ai-card__icon" aria-hidden="true">
+            <Icon name="activity" size={20} />
+          </span>
+          <div>
+            <strong>AI clinical assistant</strong>
+            <p>Summarise history and previous visits, list missing information and suggest questions. You approve everything.</p>
+          </div>
+          <Button variant="soft" size="sm" onClick={onOpenAssistant}>
+            Open assistant
+          </Button>
+        </section>
+      )}
       <div className="grid-2">
         <section className="subcard">
           <h3>Conditions</h3>
@@ -256,7 +275,10 @@ export function DiagnosisStep({ draft, dispatch, stepHref, readOnly }: StepProps
 
 /* ---------------- 3. Dental chart ---------------- */
 export function ChartStep({ draft, dispatch, visit, readOnly }: StepProps) {
-  const [selected, setSelected] = useState<number>(Number(draft.tooth) || 46);
+  const age = ageFrom(visit.patient.dateOfBirth ?? undefined);
+  const hasPrimaryFindings = draft.toothFindings.some((f) => f.tooth >= 51);
+  const [dentition, setDentition] = useState<Dentition>(hasPrimaryFindings || (age !== undefined && age < 6) || Number(draft.tooth) >= 51 ? 'primary' : 'permanent');
+  const [selected, setSelected] = useState<number>(Number(draft.tooth) || (dentition === 'primary' ? 84 : 46));
   const current = draft.toothFindings.find((f) => f.tooth === selected)?.finding ?? '';
   const [finding, setFinding] = useState(current);
   const has3d = useMemo(() => webglAvailable(), []);
@@ -276,9 +298,22 @@ export function ChartStep({ draft, dispatch, visit, readOnly }: StepProps) {
   return (
     <div className="stack">
       <StepIntro n={3} title="Dental chart">
-        Select a tooth, then record a finding. Both views use the same adult FDI numbering and the same saved findings.
+        Select a tooth, then record a finding. The 3D and 2D views share FDI numbering and the same saved findings.
       </StepIntro>
       <div className="row row--between" style={{ alignItems: 'center' }}>
+        <Segmented
+          label="Dentition"
+          value={dentition}
+          onChange={(d) => {
+            setDentition(d);
+            select(d === 'primary' ? 84 : 46);
+          }}
+          options={[
+            { value: 'permanent', label: 'Permanent (adult)' },
+            { value: 'primary', label: 'Primary (child)' },
+          ]}
+        />
+        {dentition === 'permanent' && (
         <Segmented
           label="Chart view"
           value={view}
@@ -292,25 +327,27 @@ export function ChartStep({ draft, dispatch, visit, readOnly }: StepProps) {
             { value: '2d', label: '2D chart' },
           ]}
         />
-        {!has3d && <span className="field__hint">3D is not available on this device; the 2D chart is fully equivalent.</span>}
+        )}
+        {dentition === 'primary' && <span className="field__hint">Primary teeth use the 2D chart (the 3D model shows permanent teeth).</span>}
+        {dentition === 'permanent' && !has3d && <span className="field__hint">3D is not available on this device; the 2D chart is fully equivalent.</span>}
       </div>
       {failure && <Alert tone="warning">{failure} Showing the 2D chart instead — your findings are unchanged.</Alert>}
       <div className="chart-layout">
         <div className="subcard">
-          {view === '3d' ? (
+          {view === '3d' && dentition === 'permanent' ? (
             <Suspense fallback={<LoadingState label="Loading 3D model" rows={2} />}>
               <Odontogram3D selected={selected} onSelect={select} findings={findingsMap} onError={onError} />
             </Suspense>
           ) : (
-            <ToothChart selected={selected} onSelect={select} findings={findingsMap} />
+            <ToothChart selected={selected} onSelect={select} findings={findingsMap} dentition={dentition} />
           )}
           <p className="field__hint" style={{ textAlign: 'center' }}>
-            Adult FDI numbering (11–48). Simplified anatomy for documentation, not a diagnostic image.
+            FDI numbering: permanent 11–48, primary 51–85. Simplified anatomy for documentation, not a diagnostic image.
           </p>
         </div>
         <div className="stack">
           <section className="subcard" aria-live="polite">
-            <SelectField label="Selected tooth" value={String(selected)} onChange={(e) => select(Number(e.target.value))} options={TOOTH_OPTIONS} />
+            <SelectField label="Selected tooth" value={String(selected)} onChange={(e) => select(Number(e.target.value))} options={dentition === 'primary' ? PRIMARY_OPTIONS : PERMANENT_OPTIONS} />
             <div className="stack stack--sm" style={{ marginTop: 'var(--sp-3)' }}>
               <SelectField
                 label="Finding"

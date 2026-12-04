@@ -16,8 +16,9 @@ public static class PublicEndpoints
     {
         var pub = app.MapGroup("/api/public").AllowAnonymous().RequireRateLimiting("public");
 
-        pub.MapGet("/clinic", (ClinicTime time) =>
-            Results.Ok(new { today = time.Today.ToString("yyyy-MM-dd"), now = time.UtcNow, timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes }));
+        // devMailbox tells the web app to label the development-only email mailbox (never true in production).
+        pub.MapGet("/clinic", (ClinicTime time, IServiceProvider sp) =>
+            Results.Ok(new { today = time.Today.ToString("yyyy-MM-dd"), now = time.UtcNow, timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes, devMailbox = sp.GetService<Clinic.Api.Services.DevMailbox>() is not null }));
 
         pub.MapGet("/doctors", async (ClinicDbContext db) =>
             Results.Ok(await db.Doctors.AsNoTracking().Include(d => d.User).Where(d => d.Active && d.User.Active)

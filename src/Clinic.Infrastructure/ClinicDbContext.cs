@@ -26,6 +26,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<VisitAmendment> Amendments => Set<VisitAmendment>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
+    public DbSet<AssistantNote> AssistantNotes => Set<AssistantNote>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -136,7 +137,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
         b.Entity<ToothFinding>(e =>
         {
             e.HasIndex(x => x.PatientId);
-            e.ToTable(t => t.HasCheckConstraint("ck_tooth_fdi_adult", "\"Tooth\" / 10 BETWEEN 1 AND 4 AND \"Tooth\" % 10 BETWEEN 1 AND 8"));
+            e.ToTable(t => t.HasCheckConstraint("ck_tooth_fdi", "(\"Tooth\" / 10 BETWEEN 1 AND 4 AND \"Tooth\" % 10 BETWEEN 1 AND 8) OR (\"Tooth\" / 10 BETWEEN 5 AND 8 AND \"Tooth\" % 10 BETWEEN 1 AND 5)"));
         });
         b.Entity<TreatmentStep>(e =>
         {
@@ -151,6 +152,14 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
         });
 
         b.Entity<AuditEntry>(e => e.HasIndex(x => x.At));
+
+        b.Entity<AssistantNote>(e =>
+        {
+            e.HasIndex(x => x.VisitId);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Model).HasMaxLength(120);
+            e.HasOne<Visit>().WithMany().HasForeignKey(x => x.VisitId);
+        });
     }
 }
 

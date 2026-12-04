@@ -24,7 +24,7 @@ const q = (params: Record<string, string | undefined>) => {
 };
 
 export const publicApi = {
-  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number }>('/api/public/clinic'),
+  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; devMailbox?: boolean }>('/api/public/clinic'),
   doctors: () => api.get<Doctor[]>('/api/public/doctors'),
   services: () => api.get<Service[]>('/api/public/services'),
   slots: (doctorId: string, date: IsoDate, ignore?: string) => api.get<{ date: IsoDate; times: ClockTime[] }>(`/api/public/slots${q({ doctorId, date, ignore })}`),
@@ -183,4 +183,33 @@ export const clinicalApi = {
   saveDraft: (id: string, version: number, draft: DraftPayload) => api.put<{ version: number; updatedAt: string }>(`/api/visits/${id}/draft`, { version, draft: toServerDraft(draft) }),
   sign: (id: string, version: number) => api.post<{ status: string; signedAt: string }>(`/api/visits/${id}/sign`, { version, confirmed: true }),
   amend: (id: string, reason: string, text: string) => api.post<{ id: string }>(`/api/visits/${id}/amendments`, { reason, text }),
+};
+
+export interface AssistantNote {
+  id: string;
+  status: 'Generated' | 'Approved' | 'Discarded';
+  model: string;
+  generatedAt: string;
+  generationMs: number;
+  summary: string;
+  subjective: string;
+  objective: string;
+  assessment: string;
+  plan: string;
+  missingInformation: string[];
+  suggestedQuestions: string[];
+  safetyWarnings: string[];
+  editedByDoctor: boolean;
+  approvedAt: string | null;
+  approvedBy: string | null;
+}
+
+export type AssistantEdit = Pick<AssistantNote, 'summary' | 'subjective' | 'objective' | 'assessment' | 'plan' | 'missingInformation' | 'suggestedQuestions'>;
+
+/** Local AI clinical assistant (doctor only; output needs the doctor's approval). */
+export const assistantApi = {
+  status: (visitId: string) => api.get<{ available: boolean; model: string; notes: AssistantNote[] }>(`/api/visits/${visitId}/assistant`),
+  generate: (visitId: string) => api.post<AssistantNote>(`/api/visits/${visitId}/assistant/generate`),
+  approve: (visitId: string, noteId: string, edit: AssistantEdit) => api.put<AssistantNote>(`/api/visits/${visitId}/assistant/${noteId}/approve`, edit),
+  discard: (visitId: string, noteId: string) => api.post<void>(`/api/visits/${visitId}/assistant/${noteId}/discard`),
 };

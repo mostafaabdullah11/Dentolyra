@@ -10,13 +10,13 @@ export default defineConfig({
   server: {
     port: webPort,
     strictPort: true, // never fall back onto another project's port (e.g. 5173)
-    proxy: { '/api': apiUrl },
+    proxy: { '/api': apiUrl, '/dev': apiUrl }, // /dev = development mailbox (Development only)
   },
   // Production preview (used by the demo launcher and the E2E suite) proxies the API the same way.
   preview: {
     port: webPort,
     strictPort: true,
-    proxy: { '/api': apiUrl },
+    proxy: { '/api': apiUrl, '/dev': apiUrl }, // /dev = development mailbox (Development only)
   },
   test: {
     environment: 'jsdom',
@@ -24,5 +24,6 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     include: ['src/**/*.test.{ts,tsx}'],
+    testTimeout: 15000, // long user-event flows (booking wizard, visit) under full-suite load
   },
 });

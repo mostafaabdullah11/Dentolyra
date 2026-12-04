@@ -8,6 +8,7 @@ import { Alert, Card } from '../components/ui/Display';
 import { TextField } from '../components/ui/Field';
 import { Icon } from '../components/ui/Icon';
 import { Logo } from '../components/ui/Logo';
+import { DevMailboxHint } from '../components/ui/DevMailboxHint';
 import { ApiError, errorMessage } from '../lib/api';
 import { isEmail } from '../lib/validation';
 
@@ -187,6 +188,7 @@ function PatientForm({ onDone }: { onDone: () => void }) {
         autoFocus
       />
       {error && <Alert tone="error">{error}</Alert>}
+      <DevMailboxHint />
       <Button type="submit" block loading={busy} loadingLabel="Verifying">
         Verify and sign in
       </Button>
