@@ -86,4 +86,15 @@ test('phase 2 screenshots', async ({ page }) => {
   await page.goto(`/doctor/patients/${patient.id}`);
   await expect(page.getByRole('region', { name: 'Medical safety checks' })).toBeVisible();
   await shot(page, 'patient-record-medicines-and-safety', true);
+
+  // Unified timeline: everything in one place, then filtered to medical-history changes.
+  const timeline = page.getByRole('list', { name: 'Patient timeline' });
+  await expect(timeline.getByText('Safety alert acknowledged: Bleeding risk')).toBeVisible();
+  await page.getByRole('heading', { name: 'Patient timeline' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot(page, 'unified-patient-timeline');
+  const filters = page.getByRole('group', { name: 'Show event types' });
+  await filters.getByRole('button', { name: /Medical history/ }).click();
+  await filters.getByRole('button', { name: /Safety/ }).click();
+  await page.getByRole('heading', { name: 'Patient timeline' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot(page, 'timeline-filtered-history-and-safety');
 });

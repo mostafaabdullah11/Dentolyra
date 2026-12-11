@@ -158,6 +158,21 @@ public static class DoctorEndpoints
             });
         });
 
+        g.MapGet("/patients/{id:guid}/timeline", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
+            if (!await db.Patients.AnyAsync(p => p.Id == id)) return Results.NotFound();
+            var (events, truncated) = await PatientTimeline.BuildAsync(db, id, http.User.SubjectId(), time);
+            AuditLog.Add(db, http.User, "PatientTimelineViewed", "Patient", id);
+            await db.SaveChangesAsync();
+            return Results.Ok(new
+            {
+                events,
+                truncated,
+                counts = TimelineTypes.All.ToDictionary(t => t, t => events.Count(e => e.Type == t)),
+            });
+        });
+
         g.MapPut("/patients/{id:guid}/history", async (Guid id, HistoryRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
             if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
@@ -386,7 +401,7 @@ public static class ClinicalEndpoints
                 rx.PublishedAt = rx.SharedWithPatient ? now : null;
             }
             if (v.Appointment.Status == AppointmentStatus.WithDoctor)
-                AppointmentTransitions.Apply(db, v.Appointment, AppointmentStatus.Completed, http.User, "Visit signed");
+                AppointmentTransitions.Apply(db, v.Appointment, AppointmentStatus.Completed, http.User, now, "Visit signed");
             AuditLog.Add(db, http.User, "VisitSigned", "Visit", v.Id);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException)

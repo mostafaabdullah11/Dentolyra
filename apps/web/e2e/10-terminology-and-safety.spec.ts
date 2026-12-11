@@ -60,5 +60,16 @@ test('terminology edits reach the visit, and high safety alerts need a documente
   await expect(page.getByRole('heading', { level: 1, name: 'Signed visit' })).toBeVisible();
   const kept = page.getByRole('region', { name: 'Safety alerts acknowledged at signing' });
   await expect(kept.getByText('Reason: INR 2.1 checked today; local haemostasis used (synthetic)')).toBeVisible();
+
+  // The unified timeline on the record shows the visit, what it contained, the override and the history change.
+  await page.getByRole('link', { name: 'Full patient record' }).click();
+  const timeline = page.getByRole('list', { name: 'Patient timeline' });
+  await expect(timeline.getByText('Prescribed: Amoxicillin 500 mg')).toBeVisible();
+  await expect(timeline.getByText('Performed: Simple extraction (tooth 48)')).toBeVisible();
+  await expect(timeline.getByText('Safety alert acknowledged: Bleeding risk')).toBeVisible();
+  await expect(timeline.getByText('Medicines: Warfarin · 3 mg · Once daily')).toBeVisible();
+  await page.getByRole('group', { name: 'Show event types' }).getByRole('button', { name: /Appointments/ }).click();
+  await expect(timeline.getByText('Checked in')).toBeVisible();
+  await expect(timeline.getByText('Prescribed: Amoxicillin 500 mg')).toHaveCount(0);
   await signOut(page);
 });

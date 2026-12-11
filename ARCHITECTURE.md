@@ -44,6 +44,9 @@ Separate processes are used only where a mature external tool is clearly better,
 - **Terminology:** `clinic."Catalog"` holds the lists used in visits (complaints, findings, assessments, tooth findings, procedures, referrals, allergies, conditions, medications). Each entry can carry risk flags (bleeding, antiresorptive, immunosuppression, diabetes, cardiac, pregnancy, asthma, radiotherapy), a drug/allergy group, and an invasive marker for procedures. Labels are unique per kind, case-insensitive (expression index). Entries are hidden, never deleted, so signed records keep their text.
 - **Safety rules** (`Services/ClinicalSafety.cs`) are deterministic code, not AI. They evaluate the latest medical history against the catalogue and the visit's procedures and prescriptions. High alerts must be acknowledged with a reason when signing; acknowledgements are stored as jsonb on the visit and become immutable with it.
 
+## Patient timeline (Phase 2)
+`Services/PatientTimeline.cs` builds the timeline on request from the source tables (visits and their children, completions, medical-history versions, appointment events, follow-up contacts, identity changes, emergency-access grants, approved AI notes). There is no separate event table to keep in sync. Visibility mirrors the record: signed content from every doctor and only the viewer's own drafts. Events sharing a timestamp are ordered so a signed visit precedes what it contains. Capped at 1,000 events per response.
+
 ## Security model
 - **Sessions:** HttpOnly SameSite=Strict cookie containing a session ID. Each request is validated against `Sessions` (revocable, expiring). The CSRF header is required on unsafe methods. No CORS.
 - **Authorization:** named policies (DoctorOnly, ReceptionOnly, PatientOnly, Staff, StaffProvisioning). Resource checks live in the endpoint layer and are covered by tests:

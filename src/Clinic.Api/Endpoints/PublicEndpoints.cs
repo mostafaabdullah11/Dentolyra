@@ -127,7 +127,7 @@ public static class PublicEndpoints
                 // PatientId stays null: an online booking never attaches itself to an existing chart.
             };
             db.Appointments.Add(appointment);
-            db.AppointmentEvents.Add(new AppointmentEvent { AppointmentId = appointment.Id, ActorType = "Public", Action = "Created", ToStatus = "Confirmed", ToStart = appointment.StartsAt });
+            db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = appointment.Id, ActorType = "Public", Action = "Created", ToStatus = "Confirmed", ToStart = appointment.StartsAt });
             req.AppointmentId = appointment.Id;
             AuditLog.Add(db, null, "OnlineBookingConfirmed", "Appointment", appointment.Id);
             try

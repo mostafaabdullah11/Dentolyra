@@ -86,7 +86,7 @@ public static class PortalEndpoints
                 (a.ContactName, a.ContactPhone) = (name, phone);
             }
             db.Appointments.Add(a);
-            db.AppointmentEvents.Add(new AppointmentEvent { AppointmentId = a.Id, ActorType = Roles.Patient, ActorId = account.Id, Action = "Created", ToStatus = "Confirmed", ToStart = a.StartsAt });
+            db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Patient, ActorId = account.Id, Action = "Created", ToStatus = "Confirmed", ToStart = a.StartsAt });
             AuditLog.Add(db, http.User, "PortalBookingCreated", "Appointment", a.Id);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (Scheduling.IsSlotConflict(ex))
@@ -118,7 +118,7 @@ public static class PortalEndpoints
             if (string.IsNullOrWhiteSpace(body.Reason)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["Choose a reason."] });
             if (a.Status != AppointmentStatus.Confirmed || a.StartsAt <= time.UtcNow)
                 return Results.Problem("Only upcoming confirmed appointments can be cancelled online. Please call the clinic.", statusCode: 409, title: "Cannot cancel");
-            AppointmentTransitions.Apply(db, a, AppointmentStatus.Cancelled, http.User, body.Reason!.Trim());
+            AppointmentTransitions.Apply(db, a, AppointmentStatus.Cancelled, http.User, time.UtcNow, body.Reason!.Trim());
             a.CancelReason = body.Reason!.Trim();
             AuditLog.Add(db, http.User, "PortalBookingCancelled", "Appointment", a.Id);
             await db.SaveChangesAsync();

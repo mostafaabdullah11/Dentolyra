@@ -10,7 +10,7 @@ test.describe('odontogram', () => {
     await page.getByRole('link', { name: /Open record for Maya Hassan/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Maya Hassan' })).toBeVisible();
     // Open one of Maya's signed visits (read-only) to inspect the chart.
-    await page.getByRole('link', { name: /Open signed visit/ }).first().click();
+    await page.getByRole('list', { name: 'Patient timeline' }).getByRole('link', { name: 'Open visit', exact: true }).first().click();
     await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Dental chart/ }).click();
     await page.getByRole('group', { name: 'Chart view' }).getByRole('button', { name: '3D model' }).click();
     const canvas = page.locator('.odo3d__canvas canvas');
@@ -40,7 +40,7 @@ test.describe('odontogram', () => {
     await staffSignIn(page, LAYLA);
     await page.getByRole('link', { name: 'Patients' }).click();
     await page.getByRole('link', { name: /Open record for Maya Hassan/ }).click();
-    await page.getByRole('link', { name: /Open signed visit/ }).first().click();
+    await page.getByRole('list', { name: 'Patient timeline' }).getByRole('link', { name: 'Open visit', exact: true }).first().click();
     await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Dental chart/ }).click();
     await expect(page.getByText('3D is not available on this device')).toBeVisible();
     const grid = page.getByRole('grid', { name: /Adult dental chart/ });

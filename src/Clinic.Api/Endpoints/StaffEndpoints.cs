@@ -243,7 +243,7 @@ public static class AppointmentEndpoints
             };
             a.EndsAt = a.StartsAt.AddMinutes(AppointmentRules.SlotMinutes);
             db.Appointments.Add(a);
-            db.AppointmentEvents.Add(new AppointmentEvent { AppointmentId = a.Id, ActorType = Roles.Reception, ActorId = http.User.SubjectId(), Action = "Created", ToStatus = "Confirmed", ToStart = a.StartsAt });
+            db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Reception, ActorId = http.User.SubjectId(), Action = "Created", ToStatus = "Confirmed", ToStart = a.StartsAt });
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (Scheduling.IsSlotConflict(ex))
             {
@@ -357,7 +357,7 @@ public static class AppointmentEndpoints
         try
         {
             before?.Invoke(a);
-            AppointmentTransitions.Apply(db, a, to, user, reason);
+            AppointmentTransitions.Apply(db, a, to, user, time.UtcNow, reason);
             AuditLog.Add(db, user, $"Appointment{to}", "Appointment", a.Id);
             await db.SaveChangesAsync();
         }
@@ -375,7 +375,7 @@ public static class AppointmentEndpoints
         a.StartsAt = to;
         a.EndsAt = to.AddMinutes(AppointmentRules.SlotMinutes);
         // "Rescheduled" is an audit event, not a status.
-        db.AppointmentEvents.Add(new AppointmentEvent { AppointmentId = a.Id, ActorType = user.RoleName(), ActorId = user.SubjectId(), Action = "Rescheduled", FromStart = from, ToStart = to, Reason = reason.Trim() });
+        db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = user.RoleName(), ActorId = user.SubjectId(), Action = "Rescheduled", FromStart = from, ToStart = to, Reason = reason.Trim() });
         AuditLog.Add(db, user, "AppointmentRescheduled", "Appointment", a.Id);
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateConcurrencyException) { return StaleResult(); }

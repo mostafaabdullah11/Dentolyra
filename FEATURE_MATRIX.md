@@ -65,7 +65,7 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Medical history with allergy Known/None/Unknown, versioned | All | Implemented | — |
 | Current medications list | All | Implemented (name, dose, frequency in the versioned medical history; catalogue suggestions; free text allowed) | 2 |
 | Medical risk alerts (anticoagulants, pregnancy, bisphosphonates, etc.) | Dentrix, CareStack | Implemented (rule-based, labelled "not AI"): allergy-group conflicts, unknown allergies, bleeding, antiresorptive/MRONJ, radiotherapy, healing, cardiac, pregnancy, NSAID-asthma; high alerts need a reason at signing, frozen with the visit and audited. Catalogue needs dentist review; no licensed drug-interaction data | 2 |
-| Unified patient timeline | CareStack, Dentally | Missing | 2 |
+| Unified patient timeline | CareStack, Dentally | Implemented: one newest-first timeline built from the record itself (signed visits and their plan, prescriptions, referrals, safety overrides, amendments, approved AI notes; medical-history versions with what changed; appointment events; identity corrections; emergency access), filter by type, word search, paging; same access rules as the record, audited | 2 |
 | Structured examination (extra-oral, intra-oral, soft tissue) | Open Dental, Dentrix | Missing | 2 |
 | Diagnosis-first workflow, SOAP notes | CareStack | Partial (guided diagnosis exists) | 2 |
 | Configurable terminology and note templates | CareStack, Dentrix | Partial: terminology implemented (9 lists managed by the clinical lead in the database, with safety flags, drug groups and invasive procedures; audited, optimistic concurrency). Note templates pending | 2 |

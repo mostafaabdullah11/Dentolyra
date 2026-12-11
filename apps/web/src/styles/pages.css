@@ -317,3 +317,29 @@ h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 .med-list { display: grid; gap: var(--sp-2, 8px); }
 .ack { display: grid; gap: var(--sp-2, 8px); border-left: 3px solid #c8414f; padding-left: var(--sp-3, 12px); }
 .safety--compact .safety__head { flex-direction: column; align-items: flex-start; gap: 2px; }
+
+/* ---------- Unified patient timeline (Phase 2) ---------- */
+.timeline-u { display: grid; gap: var(--sp-3); }
+.timeline-u__filters { display: grid; gap: var(--sp-3); }
+.chip__count { font-size: var(--fs-xs); color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.chip[aria-pressed='true'] .chip__count { color: inherit; }
+.timeline-u__days, .timeline-u__events, .timeline-u__items { list-style: none; margin: 0; padding: 0; }
+.timeline-u__days { display: grid; gap: var(--sp-4); }
+.timeline-u__date { font-size: var(--fs-sm); color: var(--c-muted); margin: 0 0 var(--sp-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.timeline-u__events { display: grid; gap: var(--sp-2); border-inline-start: 2px solid var(--c-border); margin-inline-start: 13px; padding-inline-start: var(--sp-4); }
+.timeline-u__event { position: relative; display: flex; gap: var(--sp-3); }
+.timeline-u__icon {
+  position: absolute; inset-inline-start: calc(-1 * var(--sp-4) - 15px); top: 2px;
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--c-surface); border: 2px solid var(--c-border); color: var(--c-muted);
+}
+.timeline-u__event--success .timeline-u__icon { border-color: var(--c-success); color: var(--c-success); }
+.timeline-u__event--warning .timeline-u__icon { border-color: var(--c-warning); color: var(--c-warning); }
+.timeline-u__event--danger .timeline-u__icon { border-color: var(--c-error); color: var(--c-error); }
+.timeline-u__event--sky .timeline-u__icon { border-color: var(--c-sky); color: var(--c-sky); }
+.timeline-u__body { display: grid; gap: 2px; min-width: 0; padding-inline-start: var(--sp-2); }
+.timeline-u__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
+.timeline-u__detail { margin: 0; color: var(--c-text); overflow-wrap: anywhere; }
+.timeline-u__items { display: grid; gap: 2px; font-size: var(--fs-sm); color: var(--c-muted); }
+.timeline-u__items li::before { content: '– '; }
+.timeline-u__body .field__hint { margin: 0; }

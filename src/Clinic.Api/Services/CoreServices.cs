@@ -255,12 +255,12 @@ public static class AppointmentTransitions
         _ => false,
     };
 
-    public static void Apply(ClinicDbContext db, Appointment a, AppointmentStatus to, ClaimsPrincipal actor, string? reason = null)
+    public static void Apply(ClinicDbContext db, Appointment a, AppointmentStatus to, ClaimsPrincipal actor, DateTimeOffset at, string? reason = null)
     {
         if (!Allowed(a.Status, to)) throw new InvalidOperationException($"Cannot change an appointment from {a.Status} to {to}.");
         db.AppointmentEvents.Add(new AppointmentEvent
         {
-            AppointmentId = a.Id, ActorType = actor.RoleName(), ActorId = actor.SubjectId(), Action = "StatusChanged",
+            At = at, AppointmentId = a.Id, ActorType = actor.RoleName(), ActorId = actor.SubjectId(), Action = "StatusChanged",
             FromStatus = a.Status.ToString(), ToStatus = to.ToString(), Reason = reason,
         });
         a.Status = to;

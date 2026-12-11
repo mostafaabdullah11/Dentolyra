@@ -329,6 +329,27 @@ const toServerDraft = (d: DraftPayload) => ({
   plan: d.plan.map((p) => ({ ...p, tooth: p.tooth ? Number(p.tooth) : null })),
 });
 
+export type TimelineType = 'visit' | 'appointment' | 'treatment' | 'prescription' | 'referral' | 'history' | 'amendment' | 'safety' | 'ai' | 'admin';
+export interface TimelineEvent {
+  id: string;
+  at: string;
+  /** Clinic-local date (yyyy-MM-dd) and time (HH:mm). */
+  date: string;
+  time: string;
+  type: TimelineType;
+  title: string;
+  detail: string | null;
+  actor: string | null;
+  visitId: string | null;
+  tone: 'success' | 'warning' | 'danger' | 'sky' | null;
+  items: string[];
+}
+export interface PatientTimelineData {
+  events: TimelineEvent[];
+  truncated: boolean;
+  counts: Record<TimelineType, number>;
+}
+
 export const clinicalApi = {
   patients: (search = '') =>
     api.get<{ patient: PatientSummary; lastVisit: string | null; nextAppointment: string | null; emergencyAccessUntil: string | null }[]>(`/api/doctor/patients${q({ q: search })}`),
@@ -342,6 +363,7 @@ export const clinicalApi = {
       appointments: Appointment[];
       identityCorrections: IdentityCorrection[];
     }>(`/api/doctor/patients/${patientId}/record`),
+  timeline: (patientId: string) => api.get<PatientTimelineData>(`/api/doctor/patients/${patientId}/timeline`),
   lookup: (code: string) => api.get<{ id: string; code: string; fullName: string; hasAccess: boolean }>(`/api/doctor/patients/lookup${q({ code })}`),
   emergencyAccess: (patientId: string, reason: string) => api.post<{ id: string; expiresAt: string }>(`/api/doctor/patients/${patientId}/emergency-access`, { reason }),
   saveHistory: (patientId: string, h: { allergyStatus: MedicalHistory['allergyStatus']; allergies: string[]; conditions: string[]; medications?: Medication[]; notes?: string }) =>

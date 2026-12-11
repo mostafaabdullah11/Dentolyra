@@ -8,7 +8,7 @@ import { useAsync } from '../../lib/useAsync';
 import { AllergyBanner, PatientIdentity, SafetyAlerts } from '../../components/domain/Clinical';
 import { StatusBadge } from '../../components/domain/StatusBadge';
 import { Button, buttonClass } from '../../components/ui/Button';
-import { ChipMultiSelect } from '../../components/ui/Choice';
+import { ChipMultiSelect, Segmented } from '../../components/ui/Choice';
 import { Alert, Badge, Card, PageHeader, Person } from '../../components/ui/Display';
 import { DateNav } from '../../components/ui/DateNav';
 import { SearchField, SelectField, TextareaField, TextField } from '../../components/ui/Field';
@@ -16,6 +16,7 @@ import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
+import { PatientTimeline } from '../../features/timeline/PatientTimeline';
 import { DoctorAppointmentAction } from './doctorShared';
 
 /* ---------------- Patients directory ---------------- */
@@ -175,6 +176,8 @@ export function DoctorPatientRecordPage() {
   const { patientId = '' } = useParams();
   const [attempt, setAttempt] = useState(0);
   const state = useAsync(() => clinicalApi.record(patientId), [patientId, attempt]);
+  const timeline = useAsync(() => clinicalApi.timeline(patientId), [patientId, attempt]);
+  const [view, setView] = useState<'timeline' | 'visits'>('timeline');
 
   if (state.status === 'error' && state.error instanceof ApiError && state.error.isForbidden)
     return (
@@ -206,8 +209,30 @@ export function DoctorPatientRecordPage() {
               <div className="stack">
                 <AllergyBanner history={history} />
                 <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
-                <Card title="Clinical timeline" subtitle="Signed visits from every doctor, newest first. Your unsigned drafts are marked.">
-                  {visits.length ? (
+                <Card
+                  title={view === 'timeline' ? 'Patient timeline' : 'Visit details'}
+                  subtitle={
+                    view === 'timeline'
+                      ? 'Visits, treatment, prescriptions, history changes, appointments and record access, newest first. Built from the record itself.'
+                      : 'Signed visits from every doctor, newest first. Your unsigned drafts are marked.'
+                  }
+                  actions={
+                    <Segmented
+                      label="Record view"
+                      value={view}
+                      onChange={setView}
+                      options={[
+                        { value: 'timeline', label: 'Timeline' },
+                        { value: 'visits', label: 'Visit details' },
+                      ]}
+                    />
+                  }
+                >
+                  {view === 'timeline' ? (
+                    <Async state={timeline} loadingLabel="Loading timeline" rows={3}>
+                      {(data) => <PatientTimeline data={data} />}
+                    </Async>
+                  ) : visits.length ? (
                     <ol className="record-timeline">
                       {visits.map((v) => (
                         <VisitEntry key={v.id} v={v} />
