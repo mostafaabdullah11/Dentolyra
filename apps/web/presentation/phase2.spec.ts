@@ -12,6 +12,7 @@ import { LAYLA, STAFF_PASSWORD, patientWithDoctorToday } from '../e2e/helpers';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(here, '../../../docs/screenshots/phase-2');
 let n = 0;
+let planUrl = "";
 
 async function shot(page: Page, name: string, fullPage = false) {
   await page.waitForTimeout(400);
@@ -193,6 +194,8 @@ test('phase 2 treatment plan screenshots', async ({ page }) => {
   await page.getByRole('button', { name: 'Treatment plans' }).click();
   await page.getByLabel('New treatment plan').fill('Lower left first molar');
   await page.getByRole('button', { name: 'Create plan' }).click();
+  await page.waitForURL(/\/doctor\/plans\//);
+  planUrl = new URL(page.url()).pathname;
   await page.getByLabel('Explanation for the patient (optional)').fill('The lower left first molar has deep decay close to the nerve. There are two reasonable ways to treat it.');
 
   const fill = async (region: string, title: string, benefits: string, risks: string, items: [string, string, string, string][]) => {
@@ -249,4 +252,75 @@ test('phase 2 treatment plan screenshots', async ({ page }) => {
   await page.getByRole('region', { name: 'Accepted treatment plan' }).getByRole('checkbox', { name: /Cleaning \/ scaling/ }).check();
   await expect(page.getByText('from the accepted treatment plan')).toBeVisible();
   await shot(page, 'visit-carries-out-accepted-plan-items');
+});
+
+test('phase 2 printing and verification screenshots', async ({ page, browser }) => {
+  test.setTimeout(300_000);
+  // Finishes Yara's visit from the plan scenario (it already carries out an accepted plan item).
+  const patient = { fullName: 'Yara Nabil' };
+  await page.goto('/sign-in');
+  await page.getByLabel('Work email').fill(LAYLA);
+  await page.getByLabel('Password').fill(STAFF_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL(/\/doctor/);
+
+  await page.getByRole('row', { name: new RegExp(patient.fullName) }).getByRole('link', { name: 'Continue visit' }).click();
+  await page.getByRole('button', { name: 'Update allergies, conditions & medicines' }).click();
+  await page.getByRole('radio', { name: 'No known allergies' }).click();
+  await page.getByRole('button', { name: 'Save history' }).click();
+  await page.getByRole('checkbox', { name: /reviewed the medical history/ }).check();
+  const steps = page.getByRole('navigation', { name: 'Visit steps' });
+  await steps.getByRole('link', { name: /Diagnosis/ }).click();
+  await page.getByRole('button', { name: 'Tooth pain' }).click();
+  await page.getByLabel('2. Clinical assessment').selectOption('Pulpal condition');
+  await steps.getByRole('link', { name: /Treatment/ }).click();
+  await page.getByRole('region', { name: 'Accepted treatment plan' }).getByRole('checkbox', { name: /Cleaning \/ scaling/ }).check();
+  await steps.getByRole('link', { name: /Prescription/ }).click();
+  for (const [med, how] of [
+    ['Ibuprofen 400 mg (sample)', 'One tablet after meals three times a day for 3 days'],
+    ['Paracetamol 500 mg (sample)', 'One or two tablets every 6 hours if needed, at most 8 a day'],
+  ]) {
+    await page.getByLabel('Medication').fill(med);
+    await page.getByLabel('Instructions').fill(how);
+    await page.getByRole('button', { name: 'Add to prescription' }).click();
+  }
+  await steps.getByRole('link', { name: /Review & sign/ }).click();
+  await page.getByRole('checkbox', { name: /I confirm these entries belong to/ }).check();
+  await page.getByRole('button', { name: 'Sign & finalize visit' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Signed visit' })).toBeVisible();
+  await shot(page, 'signed-visit-print-actions');
+
+  await page.getByRole('link', { name: 'Print prescription' }).click();
+  await expect(page.getByRole('img', { name: /Verification QR code/ })).toBeVisible();
+  const rxCode = (await page.locator('.print-code').textContent())!.trim();
+  await shot(page, 'printable-bilingual-prescription-with-qr', true);
+
+  await page.getByRole('link', { name: 'Back' }).click();
+  await page.getByRole('link', { name: 'Print summary' }).click();
+  await expect(page.getByRole('region', { name: 'SOAP note' })).toBeVisible();
+  const summaryCode = (await page.locator('.print-code').textContent())!.trim();
+  await shot(page, 'printable-visit-summary', true);
+
+  const anon = await browser.newContext({ viewport: page.viewportSize()! });
+  const pharmacy = await anon.newPage();
+  await pharmacy.goto(`/verify/${rxCode}`);
+  await expect(pharmacy.getByText('Matches the clinic’s record')).toBeVisible();
+  await shot(pharmacy, 'public-check-matches-record');
+
+  await page.getByRole('link', { name: 'Back' }).click();
+  await page.getByLabel('Reason for amendment').fill('Late entry');
+  await page.getByLabel('Amendment', { exact: true }).fill('Pain wakes the patient at night; reassess pulp vitality at review.');
+  await page.getByRole('button', { name: 'Add dated amendment' }).click();
+  await expect(page.getByText(/Late entry — Pain wakes/)).toBeVisible();
+  await pharmacy.goto(`/verify/${summaryCode}`);
+  await expect(pharmacy.getByText('The record has changed since printing')).toBeVisible();
+  await shot(pharmacy, 'public-check-record-changed');
+  await anon.close();
+
+  if (planUrl) {
+    await page.goto(planUrl);
+    await page.getByRole('link', { name: 'Print plan' }).click();
+    await expect(page.getByRole('img', { name: /Signature of/ })).toBeVisible();
+    await shot(page, 'printable-treatment-plan-with-consent', true);
+  }
 });

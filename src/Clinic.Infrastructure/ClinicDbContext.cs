@@ -55,6 +55,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<TreatmentPlanOption> TreatmentPlanOptions => Set<TreatmentPlanOption>();
     public DbSet<TreatmentPlanItem> TreatmentPlanItems => Set<TreatmentPlanItem>();
     public DbSet<TreatmentConsent> TreatmentConsents => Set<TreatmentConsent>();
+    public DbSet<IssuedDocument> IssuedDocuments => Set<IssuedDocument>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -184,6 +185,15 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Priority).HasMaxLength(10);
             e.Property(x => x.Procedure).HasMaxLength(200);
             e.Property(x => x.Note).HasMaxLength(300);
+        });
+        b.Entity<IssuedDocument>(e =>
+        {
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.Code).HasMaxLength(16);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.HasIndex(x => x.Code).IsUnique();
+            // Printing the same content again reuses its code; changed content gets a new one.
+            e.HasIndex(x => new { x.Kind, x.EntityId, x.ContentHash }).IsUnique();
         });
         b.Entity<TreatmentConsent>(e =>
         {

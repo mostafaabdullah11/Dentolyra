@@ -21,7 +21,7 @@ import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { SafetyAlerts } from '../../components/domain/Clinical';
 import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName } from '../../components/domain/ToothChart';
-import { Button, cx } from '../../components/ui/Button';
+import { Button, buttonClass, cx } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Choice';
 import { Alert, Badge, Card, type Tone } from '../../components/ui/Display';
 import { Dialog } from '../../components/ui/Dialog';
@@ -91,6 +91,11 @@ function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: C
           </p>
         </div>
         <div className="page-header__actions">
+          {plan.status !== 'Draft' && (
+            <Link className={buttonClass('soft')} to={`/print/plan/${plan.id}`}>
+              <Icon name="printer" size={18} /> Print plan
+            </Link>
+          )}
           {plan.status === 'Presented' && (
             <>
               {plan.canEdit && (

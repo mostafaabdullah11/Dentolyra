@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router';
+import { Outlet, type RouteObject } from 'react-router';
 import { RequireRole } from './auth/RequireRole';
 import type { Role } from './auth/roles';
 import { PublicLayout } from './components/layout/PublicLayout';
@@ -8,6 +8,8 @@ import { DoctorAuditPage, DoctorTeamPage } from './pages/doctor/AdminPages';
 import { DoctorTerminologyPage } from './pages/doctor/TerminologyPage';
 import { DoctorTemplatesPage } from './pages/doctor/TemplatesPage';
 import { PlanPage } from './features/plans/PlanPage';
+import { PlanPrintPage, PrescriptionPrintPage, VisitSummaryPrintPage } from './features/print/PrintPages';
+import { VerifyPage } from './pages/public/VerifyPage';
 import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
 import { AccountPage } from './pages/AccountPages';
 import { DoctorTodayPage } from './pages/doctor/DoctorToday';
@@ -55,11 +57,26 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <LandingPage /> },
           { path: 'book', element: <BookPage /> },
+          { path: 'verify', element: <VerifyPage /> },
+          { path: 'verify/:code', element: <VerifyPage /> },
           { path: 'forbidden', element: <ForbiddenPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
       { path: 'sign-in', element: <SignInPage /> },
+      {
+        path: 'print',
+        element: (
+          <RequireRole role="Doctor">
+            <Outlet />
+          </RequireRole>
+        ),
+        children: [
+          { path: 'prescription/:visitId', element: <PrescriptionPrintPage /> },
+          { path: 'visit/:visitId', element: <VisitSummaryPrintPage /> },
+          { path: 'plan/:planId', element: <PlanPrintPage /> },
+        ],
+      },
 
       workspace('Doctor', 'doctor', [
         { index: true, element: <DoctorTodayPage /> },

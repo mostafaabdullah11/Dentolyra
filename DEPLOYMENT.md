@@ -66,6 +66,8 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 | `Housekeeping__Enabled`, `Housekeeping__IntervalMinutes` | Background cleanup of expired OTP challenges, unconfirmed booking requests and old sessions (enabled by default) |
 | `Assistant__ModelPath`, `Assistant__MaxConcurrent`, `Assistant__QueueTimeoutSeconds` | Local AI model (optional; mounted read-only at `/models`) |
 
+**Printed QR codes (Phase 2f).** The QR code on a printout points to `/verify/{code}` at the address the doctor's browser used to open the app. Doctors must therefore use the clinic's real address (not `localhost` or an internal IP) when printing, or patients and pharmacists can't open the check. The `/verify` page and `GET /api/public/verify/{code}` are anonymous and use the `public` rate limit. No extra setting is needed.
+
 **Single instance.** Rate limits and the AI model queue are held in memory per process. Data-protection keys (cookie encryption) are stored in PostgreSQL, so restarts and restored backups keep sessions valid. Run one API instance until Phase 10 adds distributed rate limiting.
 
 ## Backups (`clinic-ops`)

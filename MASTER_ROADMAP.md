@@ -46,3 +46,14 @@
 | F11 | Data-protection keys stored in PostgreSQL. AI concurrency configurable. Single-instance limits documented |
 | F12 | `Clinic.Ops` CLI: pg_dump → AES-256-GCM encrypted backup → restore into a scratch DB with row-count verification. The API serves the built SPA. Dockerfile and staging compose with Caddy TLS. Background cleanup job. `DEPLOYMENT.md` |
 | Audit viewer | Clinical-lead page with filters (actor, action, date) |
+
+## Phase 2 detailed scope (done 2026-12-11; see `IMPLEMENTATION_STATUS.md` for the verified result and known limits)
+
+| Slice | Implementation |
+|---|---|
+| 2a | Configurable terminology with safety flags (clinical lead); current medicines in the medical history; rule-based safety checks labelled "not AI"; high alerts need a recorded reason before signing |
+| 2b | Unified patient timeline built from the record itself, with filters, search and paging |
+| 2c | Structured examination (vital signs, extra-oral, soft tissues, oral hygiene, BPE); SOAP view; history-at-signing |
+| 2d | Visit templates (personal and clinic-wide) that merge into a draft without overwriting; management page; request time limits |
+| 2e | Multi-visit treatment plans with phases, priorities and up to 3 alternatives; side-by-side comparison with per-option safety checks; on-screen signed consent with a verified hash; progress read from signed visits; portal view |
+| 2f | Printable A5 bilingual prescription, A4 visit summary and treatment plan with consent; QR verification codes (same content → same code); anonymous `/verify` page reporting "matches" or "changed" with minimal disclosure |

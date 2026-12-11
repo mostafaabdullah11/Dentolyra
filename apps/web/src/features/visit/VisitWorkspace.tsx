@@ -187,6 +187,18 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
               Templates
             </Button>
           )}
+          {visit.status === 'Signed' && (
+            <>
+              {draft.prescriptions.length > 0 && (
+                <Link className={buttonClass('soft')} to={`/print/prescription/${visit.id}`}>
+                  <Icon name="printer" size={18} /> Print prescription
+                </Link>
+              )}
+              <Link className={buttonClass('soft')} to={`/print/visit/${visit.id}`}>
+                <Icon name="printer" size={18} /> Print summary
+              </Link>
+            </>
+          )}
           <Button variant="soft" icon={<Icon name="activity" size={18} />} onClick={() => void openAssistant()}>
             AI assistant
           </Button>

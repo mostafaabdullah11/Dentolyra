@@ -646,3 +646,31 @@ export function fillConsent(template: string, signer: string, relationship: stri
     .replaceAll('{doctor}', doctor)
     .replaceAll('{option}', option ?? '');
 }
+
+/* ---------------- Printed documents and verification (Phase 2f) ---------------- */
+export type DocumentKind = 'prescription' | 'visit-summary' | 'plan';
+export interface IssuedDocument {
+  code: string;
+  issuedAt: string;
+  issuedBy: string | null;
+  verifyPath: string;
+}
+export interface DocumentCheck {
+  kind: DocumentKind;
+  status: 'valid' | 'changed';
+  issuedOn: IsoDate;
+  issuedBy: string | null;
+  clinic: string;
+  patient: string;
+  birthYear: number | null;
+  title: string | null;
+  documentDate: IsoDate | null;
+  doctor: string | null;
+  lines: string[];
+}
+export const documentApi = {
+  issue: (kind: DocumentKind, entityId: string) => api.post<IssuedDocument>('/api/documents/issue', { kind, entityId }),
+  verify: (code: string) => api.get<DocumentCheck>(`/api/public/verify/${encodeURIComponent(code)}`),
+};
+/** Shows a 12-character code in readable groups: ABCD-EFGH-JKMN. */
+export const formatCode = (code: string) => code.replace(/(.{4})(?=.)/g, '$1-');

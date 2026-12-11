@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 2: Clinical information system** — slices 2a (terminology, medicines, safety checks) 2b (unified timeline), 2c (examination, SOAP), 2d (visit templates) and 2e (treatment plans, consent) done |
-| Last verified commit | Phase 2e commit on `platform-upgrade` (see `git log`) — 123 API / 88 web / 26 E2E passing |
+| Current phase | **Phase 2: Clinical information system — done** (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Next: **Phase 3 charting and visualization** |
+| Last verified commit | Phase 2f commit on `platform-upgrade` (see `git log`) — 126 API / 98 web / 27 E2E passing |
 
 ## Phase checklist
 
@@ -15,7 +15,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 0 | Done | `3b9d7d6`…`e98a202` | Original university scope. See `CURRENT_SYSTEM_AUDIT.md` |
 | Planning | Done | (this commit) | `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md` |
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
-| 2 Clinical information system | In progress | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e on `platform-upgrade` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent done; screenshots in `docs/screenshots/phase-2/` |
+| 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f on `platform-upgrade` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | 3 Charting and visualization | Not started | — | |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
@@ -57,7 +57,13 @@ Update this file at the end of every work session and phase. Future sessions res
 - [x] 2c Structured examination (new visit step 2 of 7; jsonb on the visit, validated against fixed vocabularies and ranges, immutable once signed; half-typed values pause autosave instead of failing) and a SOAP view in review/signed visits; rule-based blood-pressure prompt. Fixed on the way: a signed visit now shows the medical history version it was signed with (it showed the current one) and says when the history has changed since
 - [x] 2d Visit templates — personal or clinic-wide (clinic-wide only by the clinical lead); a template can pre-fill complaints, findings, assessment, severity, notes, treatment steps ("on the visit tooth" instead of a stored tooth), prescriptions, referrals and examination defaults. Applying it *merges* into the draft and never overwrites what the doctor entered; the dialog previews exactly what will be added, what is kept and what still needs doing (choose a tooth, check medicines against allergies). Nothing is signed: every safety rule still runs. "Save this visit as a template" in one step; management page `/doctor/templates` with a builder, archive/restore, usage ranking (atomic counter) and audit (`VisitTemplateCreated/Changed/Applied`). Also: client request time limits (30 s reads, 60 s writes, none for local-AI generation) so a stalled request becomes a retryable error instead of an endless spinner
 - [x] 2e Multi-visit treatment plans — tables `TreatmentPlans` / `TreatmentPlanOptions` / `TreatmentPlanItems` / `TreatmentConsents`; Draft → Presented → Accepted/Declined (→ Superseded by a revision; Withdrawn). Up to 3 alternatives compared side by side (items, estimated visits, teeth, invasive flag, rule-based safety checks per option). Chair-side decision with on-screen signature (pointer events; mouse, finger or stylus), consent wording filled identically on client and server, stored append-only with the plan snapshot and a SHA-256 hash verified on every view. Accepted items are ticked in the visit's Treatment step (server takes procedure and tooth from the item; one visit per item by unique index; signing re-checks the plan is still accepted). Timeline events, patient-portal view with progress, audit (`TreatmentPlanCreated/Changed/Presented/Accepted/Declined/Revised/Withdrawn/Viewed`). DB triggers freeze presented content and decided plans
-- [ ] 2f Printable prescriptions and clinical reports
+- [x] 2f Printable documents — `/print/prescription/:visitId` (A5, English · Arabic labels, allergy line, medicines with instructions), `/print/visit/:visitId` (A4 SOAP summary with amendments) and `/print/plan/:planId` (A4; the accepted option only once decided, with progress, consent text and signature). Print buttons on signed visits and non-draft plans; the browser prints or saves as PDF. Each printout gets a 12-character verification code (table `IssuedDocuments`, append-only by trigger; same content → same code) and a QR code drawn as SVG (`qrcode-generator`, MIT). Public `/verify/{code}` (anonymous, rate-limited, audited `DocumentVerified`) recomputes the content hash from the live record: "Matches the clinic's record" or "The record has changed since printing" (after an amendment or plan revision). It shows initials, birth year, date, doctor and, for prescriptions, medicine names; no full name, diagnosis, notes, dosing or plan title. Demo printouts say "Not valid for dispensing or treatment". Audit `DocumentPrinted`. Fixed on the way: print pages explain why a document cannot be printed yet instead of a generic load error
+
+### Phase 2f known limits (honest)
+- The verification code proves the printout matches the clinic's record; it is not a qualified electronic signature or an e-prescription, and no regulatory compliance is claimed.
+- Arabic covers the printed labels only; medicine names and instructions print as the doctor typed them. Full Arabic UI is Phase 9.
+- Printing uses the browser's print dialog; page layout was checked in Edge's print media emulation, not on a physical printer.
+- The QR code points to the address the doctor's browser uses (`localhost` in this demo); a real deployment needs a public address for patients and pharmacists to reach.
 
 ### Phase 2e known limits (honest)
 - The on-screen signature is an image captured at the chair, witnessed by the recording doctor. It is evidence of the decision, not a qualified electronic signature, and no legal compliance is claimed.

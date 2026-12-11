@@ -421,3 +421,55 @@ h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 .signature__pad { width: 100%; height: 180px; touch-action: none; background: #fff; border: 1px solid var(--c-border); border-radius: var(--r-control); cursor: crosshair; }
 @media (max-width: 560px) { .plan-edit-item, .plan-facts { grid-template-columns: 1fr; } }
 .consent-record .checklist li::before { content: '✓'; color: var(--c-teal); font-weight: 700; }
+
+/* ---- Printable documents (Phase 2f) ---- */
+.print-page { min-height: 100vh; background: var(--c-canvas); padding: var(--sp-5) var(--sp-4) var(--sp-7); }
+.print-toolbar { max-width: 210mm; margin: 0 auto var(--sp-4); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.print-doc { margin: 0 auto; background: #fff; color: #111; box-shadow: 0 2px 16px rgba(21, 52, 72, 0.12); padding: 14mm 14mm 12mm; display: flex; flex-direction: column; gap: 5mm; font-size: 10.5pt; line-height: 1.45; }
+.print-page--a4 .print-doc { width: 210mm; min-height: 297mm; page: doc-a4; }
+.print-page--a5 .print-doc { width: 148mm; min-height: 210mm; padding: 10mm; page: doc-a5; }
+.print-doc h1 { margin: 0; font-size: 15pt; text-align: end; }
+.print-doc h2 { margin: 0 0 2mm; font-size: 12pt; }
+.print-doc p { margin: 0 0 2mm; }
+.print-doc__head { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-bottom: 3mm; border-bottom: 2px solid var(--c-teal); }
+.print-doc__brand { font-weight: 800; font-size: 14pt; color: var(--c-navy); }
+.print-doc__sub, .print-muted { color: #555; font-size: 9pt; }
+.print-ar { font-family: 'Segoe UI', Tahoma, 'Noto Naskh Arabic', sans-serif; unicode-bidi: isolate; }
+.print-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2mm 6mm; margin: 0; }
+.print-field dt { font-size: 8.5pt; color: #555; }
+.print-field dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.print-allergy { padding: 2mm 3mm; border: 1px solid #c9a227; background: #fff8e1; border-radius: 2mm; }
+.print-rx { margin: 0; padding-inline-start: 6mm; display: grid; gap: 3mm; align-content: start; flex: 1; }
+.print-rx li { display: grid; gap: 0.5mm; }
+.print-rx li strong { font-size: 11.5pt; }
+.print-section { break-inside: avoid-page; }
+.print-section ul { margin: 0; padding-inline-start: 5mm; }
+.print-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+.print-table th, .print-table td { border: 1px solid #cfd8dc; padding: 1.2mm 2mm; text-align: start; vertical-align: top; }
+.print-table th { background: #eef5f4; }
+.print-table tr { break-inside: avoid; }
+.print-signature { display: block; max-width: 70mm; height: auto; border-bottom: 1px solid #999; margin: 1mm 0; }
+.print-doc__foot { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-top: 3mm; border-top: 1px solid #cfd8dc; break-inside: avoid; }
+.print-doc__sign { flex: 1; min-width: 0; }
+.print-doc__verify { display: flex; align-items: center; gap: 3mm; }
+.print-doc__verify .qr { width: 26mm; height: 26mm; }
+.print-code { display: block; font-family: ui-monospace, Consolas, monospace; font-size: 11pt; letter-spacing: 0.05em; }
+.print-url { overflow-wrap: anywhere; max-width: 48mm; }
+.print-demo { margin-top: 2mm; padding: 1.5mm 2mm; border: 1.5px dashed #b3261e; color: #b3261e; font-weight: 700; font-size: 8.5pt; }
+.print-doc .soap { font-size: 10pt; }
+.verify-lines { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+@page doc-a4 { size: A4; margin: 0; }
+@page doc-a5 { size: A5; margin: 0; }
+@media (max-width: 820px) {
+  .print-page { padding: var(--sp-3) 0; }
+  .print-page--a4 .print-doc, .print-page--a5 .print-doc { width: auto; min-height: 0; }
+}
+@media print {
+  .print-toolbar, .skip-link, .toasts { display: none !important; }
+  .print-page { padding: 0; background: #fff; min-height: 0; }
+  .print-doc { box-shadow: none; margin: 0; }
+  .print-page--a4 .print-doc { min-height: 296mm; }
+  .print-page--a5 .print-doc { min-height: 209mm; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.print-toolbar--stack { flex-direction: column; align-items: flex-start; }

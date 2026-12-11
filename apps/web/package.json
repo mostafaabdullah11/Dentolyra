@@ -13,6 +13,7 @@
     "e2e": "dotnet build ../../src/Clinic.Api -v q && playwright test"
   },
   "dependencies": {
+    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3",

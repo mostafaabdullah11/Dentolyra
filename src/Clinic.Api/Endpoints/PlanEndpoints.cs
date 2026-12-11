@@ -123,7 +123,7 @@ public static class PlanEndpoints
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    static string Snapshot(TreatmentPlan p) => JsonSerializer.Serialize(new
+    public static string Snapshot(TreatmentPlan p) => JsonSerializer.Serialize(new
     {
         p.Id, p.Title, p.Notes, p.PresentedAt,
         options = p.Options.OrderBy(o => o.SortOrder).Select(o => new

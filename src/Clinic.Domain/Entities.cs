@@ -679,3 +679,21 @@ public static class PlanOptions
     public static readonly string[] Priorities = ["Urgent", "High", "Routine", "Elective"];
     public static readonly string[] SignerRelationships = ["Patient", "Parent", "Guardian", "Representative"];
 }
+
+/* ---------------- Printed documents (Phase 2f) ---------------- */
+
+/// <summary>
+/// One issued printout (prescription, visit summary or treatment plan) with an unguessable verification code and a
+/// SHA-256 hash of its content at issue time. Anyone holding the paper can check it against the record; append-only.
+/// </summary>
+public sealed class IssuedDocument
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Kind { get; set; } = "";
+    public Guid EntityId { get; set; }
+    public Guid PatientId { get; set; }
+    public string Code { get; set; } = "";
+    public string ContentHash { get; set; } = "";
+    public Guid IssuedBy { get; set; }
+    public DateTimeOffset IssuedAt { get; set; }
+}

@@ -16,6 +16,8 @@ Legend: ●●● high · ●● medium · ● low.
 | Treatment-plan comparison with rule-based safety checks per option | Phase 2e | Each alternative shows its own alerts (e.g. bleeding risk only on the extraction option) before the patient decides |
 | Consent record with a hash re-verified on every view | Phase 2e | Tampering with the stored consent becomes visible ("Integrity check failed") |
 | Plan progress read from signed visits, never typed twice | Phase 2e | Ticking an accepted item in the visit is the only step; the portal updates on signing |
+| Printouts verifiable by QR code with minimal disclosure | Phase 2f | Anyone can scan a prescription, summary or plan and see whether it still matches the record; a later amendment or revision shows "changed". Public check shows initials, date, doctor and (for prescriptions) medicine names only |
+| Bilingual (English · Arabic) printed labels, demo printouts marked "not valid for dispensing" | Phase 2f | Arabic labels are marked `lang="ar" dir="rtl"` so they shape and order correctly |
 
 ## Candidates
 
@@ -30,6 +32,7 @@ Legend: ●●● high · ●● medium · ● low.
 | Perio chart with voice entry and automatic comparison to the previous chart (pocket change ≥2 mm highlighted) | ●●● | ●●● | Measurements entered by clinician | Builds on BPE in 2c | 3 |
 | "What changed since last visit" card when opening a visit (new medicines, new alerts, plan progress) | ●● | ● | Read-only summary | Timeline data exists | 2e/3 |
 | Pre-visit patient questionnaire (medical history update online, confirmed by the dentist) | ●●● | ●● | Patient input never overwrites the record without review | Portal exists | 6 |
-| Printable, QR-verified prescriptions (QR resolves to a public verification page that shows only validity, not content) | ●● | ●● | No clinical data in the QR | Local | 2f |
-| Arabic/English bilingual printouts and patient explanations | ●●● | ●● | Translations reviewed | Phase 9 i18n | 2f/9 |
+| Arabic/English patient explanations (plain-language plan and aftercare sheets in both languages) | ●●● | ●● | Translations reviewed by a dentist | Phase 9 i18n; printed labels already bilingual (2f) | 9 |
+| Print-and-hand-over aftercare instructions per procedure (extraction, RCT, whitening), linked from the visit | ●●● | ● | Wording reviewed by a dentist; editable by the clinical lead | Template mechanism from 2d | 6 |
+| Pharmacy-side "dispensed" mark on the verification page (pharmacist confirms once; later scans show it was already dispensed) | ●● | ●● | Needs pharmacist identity, otherwise anyone could mark it | Verification page exists (2f) | 6 |
 | Chair-side tablet layout with large touch targets | ●● | ●● | — | CSS | 9 |
