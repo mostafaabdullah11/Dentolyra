@@ -15,7 +15,7 @@
 
 Work sequentially: implement real UI → API → DB workflows (no fake buttons, charts, AI or placeholder modules), with authorization, validation, error handling and tests (normal, edge, concurrency, failure). At the end of each phase run every test suite, verify browser workflows, capture real screenshots, update the docs below, and **commit the phase separately**. Then continue with the next unblocked phase; report blockers honestly.
 
-Docs to keep in sync: `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `IMPLEMENTATION_STATUS.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md`, `INNOVATION_BACKLOG.md` (baseline audit: `CURRENT_SYSTEM_AUDIT.md`).
+Docs to keep in sync: `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `IMPLEMENTATION_STATUS.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md`, `INNOVATION_BACKLOG.md` (baseline audit: `CURRENT_SYSTEM_AUDIT.md`). `PROJECT_PROGRESS_REPORT.md` is the consolidated report for independent review: update it at the end of every major development session (status labels, exact test results, commit, blockers; no credentials or patient data).
 
 ## Creativity and innovation principle (permanent)
 The roadmap is the minimum, not the limit. Work as a product architect, innovator, senior engineer and UX designer, not only as an executor of instructions:

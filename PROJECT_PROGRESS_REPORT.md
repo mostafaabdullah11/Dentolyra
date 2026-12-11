@@ -1,0 +1,496 @@
+# Dental Clinic: Project Progress Report
+
+**Purpose:** a self-contained status report for an independent technical review.
+**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** `086d92c` (Phase 2f) · **Deployment:** none (local only).
+**Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
+
+## How to read this report
+
+Every capability below carries one of these labels. A feature is **Completed** only if it works end to end in the UI, API and database and has automated tests.
+
+| Label | Meaning |
+|---|---|
+| **Completed** | Works end to end, with automated tests |
+| **Partial** | Works, with a stated gap |
+| **Planned** | No code yet; scheduled in a roadmap phase |
+| **External** | Code can exist, but real use needs something outside the project (credentials, licences, hardware, a host) |
+| **Research** | Needs validated models or clinical validation; would only ever be a labelled research module |
+
+Evidence is given as file paths, test names and screenshots in the repository. Paths are relative to the repository root `Dental_Clinic_Claude_Starter/`.
+
+**Privacy:** all people, phone numbers and emails in the system are synthetic. This report contains no passwords, keys or patient data. The synthetic demo accounts are listed in `README.md`.
+
+---
+
+## 1. Project summary
+
+Dental Clinic began as a university dental-clinic system: public booking, reception, a doctor's visit workspace and a patient portal. That original scope (Phase 0) was audited on 2026-12-11 (`CURRENT_SYSTEM_AUDIT.md`). It is now being upgraded on branch `platform-upgrade` into a professional platform through ten phases (`MASTER_ROADMAP.md`).
+
+| Phase | Scope | Status | Commit(s) |
+|---|---|---|---|
+| 0 | Original university system (booking, reception, visit workspace, 3D chart, portal, local AI assistant) | Completed | `3b9d7d6` … `e98a202` |
+| Audit | System audit, international feature matrix, roadmap | Completed | `87dc26c` |
+| 1 | Foundation repair (audit findings F1–F12) | **Completed** | `489c64e` |
+| 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
+| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | Planned (next) | — |
+| 4 | Imaging centre | Planned | — |
+| 5 | Advanced AI | Planned | — |
+| 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
+| 7 | Specialties | Planned | — |
+| 8 | Practice management, with a new Manager role | Planned | — |
+| 9 | UI/UX, Arabic/RTL | Planned | — |
+| 10 | Production engineering (CI, MFA, monitoring, FHIR) | Planned | — |
+
+**Size (tracked files, 2026-12-12):**
+- 311 files.
+- About 41,600 lines of C#, TypeScript and CSS, including generated EF Core migration files.
+- 96 API routes and 33 database tables.
+
+---
+
+## 2. Completed phases and implemented features
+
+### Phase 0: original system (baseline `e98a202`)
+
+All of the following are **Completed**, as verified in `CURRENT_SYSTEM_AUDIT.md`:
+
+- **Public website and booking:**
+  - Online booking with an email one-time code.
+  - Double booking prevented by a partial unique index.
+  - Lost-slot recovery that offers alternatives.
+- **Reception:**
+  - Registration with a duplicate review.
+  - Calendar, check-in, "send to doctor", reschedule, cancel and no-show.
+  - Follow-ups.
+  - Family and guardian portal links.
+- **Doctor visit workspace:** guided steps (History, Diagnosis, Dental chart, Treatment, Prescription, Review & sign), draft autosave with recovery, signing and amendments.
+- **Charting:** FDI permanent (11–48) and primary (51–85) teeth, an interactive 3D odontogram and a keyboard-accessible 2D chart.
+- **Patient portal:** appointments, shared care-plan items, shared prescriptions, profile and booking.
+- **Local AI documentation assistant:** described in §5.
+
+### Phase 1: foundation repair (`489c64e`)
+
+All items are **Completed**; details are in `IMPLEMENTATION_STATUS.md`.
+
+| Item | What was built |
+|---|---|
+| F1 | Race-free patient chart numbers (PostgreSQL sequence `patient_code_seq`). Test: 25 parallel registrations, all distinct |
+| F2 | SMTP email (MailKit). When email is not configured, the API answers an honest 503 instead of pretending |
+| F3 | Clinical access policy: a doctor needs a care relationship or a booking within 7 days. Otherwise a reasoned 4-hour **emergency ("break-glass") access** applies, which is audited and reviewed by the clinical lead |
+| F4 | Amendments only by the signing doctor or the clinical lead. **PostgreSQL triggers** make signed visits, their children and append-only tables immutable (SQLSTATE P0001 → HTTP 409) |
+| F5 | A later visit completes an earlier planned step without editing the signed record. Duplicate completion → 409 |
+| F6 | Staff lifecycle: edit, deactivate/reactivate (revokes sessions), admin reset to a temporary password, forced change, self-service change, emailed-code recovery, last-clinical-lead guard |
+| F7 | Identity corrections (name, date of birth) with a mandatory reason and visible history |
+| F8–F11 | Demo notices only in demo mode; approved AI note shown in the record; data-protection keys stored in PostgreSQL; AI concurrency configurable |
+| F12 | `clinic-ops` CLI: AES-256-GCM encrypted backup and restore into a scratch database with row-count verification. The API serves the built SPA. Dockerfile and staging compose with Caddy TLS are written (see §11) |
+| Audit viewer | Clinical-lead page with action and date filters, keyset paging and an emergency-access review |
+
+### Phase 2: clinical information system (`24a77ff` … `086d92c`)
+
+All slices are **Completed**.
+
+| Slice | What was built | Evidence |
+|---|---|---|
+| 2a Terminology and safety | **Terminology and medicines:**<br>• 9 terminology lists in the database, managed by the clinical lead (audited, optimistic concurrency).<br>• Each term can carry risk flags, drug/allergy groups and an invasive marker.<br>• Current medicines are part of the versioned medical history.<br><br>**Rule-based safety checks**, labelled "Rule-based · not AI": allergy-group conflicts, unknown allergies, bleeding risk, antiresorptive/MRONJ, radiotherapy, healing, cardiac, pregnancy and NSAID-asthma. A high alert blocks signing until a reason is recorded; the reason is frozen with the visit and audited | `Services/ClinicalSafety.cs`, `TerminologyAndSafetyTests.cs` (12), E2E `10` |
+| 2b Timeline | **Unified patient timeline**, built on request from the source tables, so it cannot disagree with the record. Filter, search and paging. History versions show what changed (for example, medicine started, stopped or changed) | `Services/PatientTimeline.cs`, `TimelineTests.cs` (5) |
+| 2c Examination and SOAP | **Structured examination:**<br>• Vital signs, extra-oral, 7 soft-tissue sites, oral hygiene and BPE per sextant.<br>• Validated on the server and frozen at signing.<br>• Rule-based blood-pressure prompt.<br><br>**Other:**<br>• SOAP view of the same structured data (nothing is generated).<br>• A signed visit shows the medical-history version it was signed with | `ExaminationTests.cs` (6), E2E `11` |
+| 2d Templates | **Visit templates** (personal or clinic-wide):<br>• Applying a template *merges* into the draft and never overwrites it.<br>• A preview shows what will be added, what is kept and what still needs doing.<br>• "Save this visit as a template".<br>• Management page and usage ranking.<br><br>Also added: client request time limits | `TemplateTests.cs` (3), `templates.test.tsx` (9), E2E `12` |
+| 2e Treatment plans | **Multi-visit treatment plans:**<br>• Up to 3 alternatives.<br>• 4 phases (urgent, disease control, definitive, maintenance) and 4 priorities.<br>• Side-by-side comparison with rule-based safety checks **per option**.<br><br>**Decision and consent:**<br>• Chair-side signature by the patient or a representative.<br>• Consent text, plan snapshot and signature are stored append-only, with a SHA-256 hash re-verified on every view.<br><br>**Progress:** accepted items are ticked in visits, and progress is *derived from signed visits*. Database triggers freeze presented and decided plans | `PlanEndpoints.cs`, `PlanIntegrityTriggers.cs`, `PlanTests.cs` (4), `plans.test.tsx` (7), E2E `13` |
+| 2f Printing and verification | **Printouts:**<br>• A5 prescription with English · Arabic labels.<br>• A4 visit summary (SOAP and amendments).<br>• A4 treatment plan with consent and signature.<br><br>**Verification:**<br>• Every printout carries a QR code and a 12-character code.<br>• The public `/verify/{code}` page recomputes the hash from the live record and reports "matches" or "changed since printing".<br>• Minimal disclosure: initials, birth year, date, doctor and medicine names only.<br>• Demo printouts say "not valid for dispensing" | `DocumentEndpoints.cs`, `DocumentTests.cs` (3), `printing.test.tsx` (10), E2E `14`, screenshots 22–27 |
+
+Screenshots of Phase 1 and Phase 2 are in `docs/screenshots/phase-1/` (9 images) and `docs/screenshots/phase-2/` (27 images). They were captured from the running system by Playwright scripts in `apps/web/presentation/`.
+
+---
+
+## 3. End-to-end workflows by role
+
+Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 27 tests).
+
+### Public visitor (no account)
+1. Browse services and dentists, then book online: choose a doctor, date and slot, enter contact details and confirm with an emailed one-time code. *(E2E `01`, `03`)*
+2. Two people racing for the same slot: exactly one confirms; the other is offered alternatives. *(E2E `03`)*
+3. Check a printed document at `/verify`: scan the QR code or type the code, and see "Matches the clinic's record" or "changed". *(E2E `14`)*
+
+### Reception
+1. Register a walk-in patient (duplicate review), book, reschedule and cancel. Handle follow-ups and unlinked online bookings. *(E2E `07`)*
+2. Day flow: check in, then send to the doctor; mark no-shows. *(E2E `01`)*
+3. Correct a misspelt name or date of birth with a documented reason. *(E2E `09`)*
+4. Link portal accounts as Self or Guardian; a shared family email sees only the linked charts. *(E2E `02`)*
+5. Reception never receives clinical data. The server enforces this on every protected API. *(E2E `02`, backend `AuthTests`)*
+
+### Doctor
+1. Work from today's queue and open a visit, which has 7 steps: History, Examination, Diagnosis, Dental chart, Treatment, Prescription, Review & sign. *(E2E `01`, `11`)*
+2. Record the medical history and medicines, then review rule-based safety alerts. A high alert needs a reason before signing. *(E2E `10`)*
+3. Apply a visit template (merge preview) or save the visit as a template. *(E2E `12`)*
+4. Chart findings on the 3D or 2D chart, including primary teeth. *(E2E `06`, `08`)*
+5. Use the AI assistant: generate a draft note with the local model, edit it, then approve or discard. *(E2E `08`, real model)*
+6. Sign the visit. The signed record is immutable; corrections are dated amendments. *(E2E `01`, `04`)*
+7. Build a treatment plan with alternatives and present it. The patient signs a decision on screen, and accepted items are carried out in later visits. *(E2E `13`)*
+8. Print a prescription, visit summary or plan with a QR verification code. *(E2E `14`)*
+9. Open the patient record: unified timeline, plans and history. Use reasoned emergency access when there is no care relationship. *(E2E `09`, `10`)*
+10. **Clinical lead only:**
+    - staff accounts and resets *(E2E `09`)*
+    - the audit log and emergency-access review
+    - clinical terminology *(E2E `10`)*
+    - clinic-wide templates
+
+### Patient (portal, sign-in by email code)
+1. See appointments, shared care-plan items, shared prescriptions, presented or accepted treatment plans with progress, and the profile. Book a new visit. *(E2E `01`, `02`)*
+2. A brand-new email sees no clinical history; only charts that reception verified become visible. *(E2E `02`)*
+3. Sign-in is protected: wrong codes fail generically and too many attempts lock the code. *(E2E `05`)*
+
+### Cross-cutting
+All three role areas work at a 390 px mobile width without horizontal overflow. *(E2E `06`)*
+
+---
+
+## 4. Innovations beyond the original roadmap
+
+These were not in the roadmap's wording. They were added because they make the system safer or more useful. The full list, with ratings, is in `INNOVATION_BACKLOG.md`.
+
+| Innovation | Why it matters | Where |
+|---|---|---|
+| Emergency ("break-glass") chart access with clinical-lead review | Hospital-EHR practice that is uncommon in dental software; privacy without blocking urgent care | Phase 1, `ClinicalAccess` |
+| Record integrity enforced **in the database**, not only in code | A bug or a direct SQL write cannot silently change a signed record | Phase 1, 2e, 2f triggers |
+| Timeline derived from the record (no second event store) | It cannot drift out of sync with the chart | 2b |
+| "Not examined" is never shown as "normal" | Avoids a common documentation-safety error | 2c |
+| History-at-signing, with a "changed since" notice | A signed visit shows the history the doctor actually saw | 2c |
+| Templates that merge and never overwrite, with a preview of adds, keeps and to-dos | Speed without silent data loss | 2d |
+| Rule-based safety checks **per treatment option** before the patient decides | For example, a bleeding-risk alert appears only on the extraction option | 2e |
+| Consent hash re-verified on every view | Tampering becomes visible ("Integrity check failed") | 2e |
+| Plan progress derived from signed visits | Nothing is typed twice; the portal updates on signing | 2e |
+| QR-verifiable printouts with minimal public disclosure | A pharmacist or patient can confirm a printout is current; amendments make old copies read "changed" | 2f |
+| Bilingual (English · Arabic) printed labels with correct RTL markup | Usable in the target region before full Phase 9 i18n | 2f |
+| AI prompt split into "documented" and "not yet documented" facts, plus a rule-based validator of the model's answer | Reduces hallucinated plans and assessments from a small local model | Phase 0, hardened since |
+| Client request time limits | A stalled request becomes a retryable error, not an endless spinner | 2d |
+
+---
+
+## 5. Current 2D/3D visualization capabilities
+
+| Capability | Status | Detail and evidence |
+|---|---|---|
+| FDI permanent (11–48) and primary (51–85) numbering | Completed | Validated in the UI, the API (`Fdi.IsValid`) and the DB check constraint `ck_tooth_fdi` |
+| Interactive 3D odontogram | Partial | **Implementation:**<br>• three.js 0.187, lazy-loaded.<br>• Procedurally generated per-tooth meshes.<br>• Rotate, zoom, pan and click to select (`apps/web/src/features/odontogram/Odontogram3D.tsx`, 289 lines).<br><br>**Gaps:**<br>• Permanent teeth only.<br>• Simplified anatomy, labelled as educational, not diagnostic. |
+| 2D chart | Completed | Keyboard accessible (one tab stop, arrow keys) for permanent (32) and primary (20) teeth (`components/domain/ToothChart.tsx`) |
+| WebGL fallback | Completed | Without WebGL the 2D chart is used *(E2E `06`)* |
+| Tooth findings | Partial | One finding per tooth per visit, from a configurable list plus a note. Earlier visits are shown as history |
+| Surface charting (M/O/D/B/L/I), multiple conditions per tooth, existing/planned/completed states, restoration graphics | Planned | Phase 3 |
+| Mixed dentition in one view | Planned | Phase 3. Today the chart is either permanent or primary |
+| Six-site periodontal chart, comparison between exams | Planned | Phase 3. The BPE screening per sextant is Completed (2c) |
+| STL/PLY/OBJ scan viewer, before/after comparison | Planned | Phase 3 |
+| Anatomically accurate licensed tooth models | External | No CC0/CC-BY model sourced yet |
+
+---
+
+## 6. Current AI capabilities, model, performance and limitations
+
+| Aspect | Facts (from the code) |
+|---|---|
+| Capability | **Documentation assistant only:** the model drafts a summary, a SOAP outline, "missing information" and suggested questions from what the doctor has already recorded. The doctor edits the draft, then approves or discards it |
+| Model | Qwen2.5-1.5B-Instruct, GGUF Q4_K_M (Apache-2.0, about 1.1 GB). Downloaded and SHA-256-verified by `setup-ai-model.ps1` into `models/`, which is not committed |
+| Runtime | **Engine:** in-process llama.cpp through LLamaSharp 0.30, **CPU only**.<br>**Generation settings:** temperature 0.2, seed 42, at most 700 tokens, 4,096-token context.<br>**Concurrency:** one generation at a time, through a semaphore with a configurable queue timeout (`Services/Assistant/LocalModel.cs`) |
+| Output control | A GBNF grammar forces a fixed JSON shape. An unusable answer returns an error, and nothing is saved |
+| Privacy | The prompt contains no name, phone, email, date of birth or patient code (tested in `AssistantTests`) |
+| Safety post-processing | **Rule-based checks, not AI:**<br>• Drop "missing" items that are actually documented.<br>• Remove duplicate questions.<br>• Flag medication or diagnostic wording.<br>• Flag plan or assessment text the doctor never entered.<br><br>All of this is in `ClinicalAssistant.cs` |
+| Governance | **Who can use it:** visit author only, draft visits only.<br>**Audit:** the raw answer is kept for audit, and approval records who approved it and whether it was edited.<br>**Where approved notes appear:** they are labelled "AI-assisted · approved by …" in the record and are never shown in the portal |
+| Without the model | The API returns 503 and the UI says the assistant is unavailable. **There is no simulated output outside tests**: `FakeAssistantModel` exists only in `tests/` |
+| Performance | **Measured on an i7-13620H laptop CPU:**<br>• 9–36 s per generation at the baseline audit.<br>• The real-model E2E test took 13.9 s on 2026-12-11 and 20.7 s on 2026-12-12 (whole test, including model load and generation).<br><br>The GPU (RTX 4050, 6 GB) is not used yet |
+| Limitations | **Model limitations:**<br>• A 1.5B model's wording can be imprecise.<br>• English only.<br>• No retrieval of guidelines.<br><br>**Gaps in evaluation and features:**<br>• No evaluation dataset or quality metrics yet.<br>• No speech-to-text.<br>• No radiograph AI, which is **Research** and regulated elsewhere (FDA-cleared products exist).<br><br>The AI never diagnoses, prescribes, signs or changes treatment decisions |
+| Not AI, by design | The safety checks (2a), blood-pressure prompt (2c) and per-option plan checks (2e) are deterministic rules and are labelled "Rule-based · not AI" in the UI |
+
+---
+
+## 7. Architecture, database and API
+
+### Architecture (`ARCHITECTURE.md`)
+
+The system is a modular monolith:
+- **Front end:** a React 19 + TypeScript SPA (Vite; three.js lazy-loaded).
+- **API:** ASP.NET Core 10 minimal APIs. It handles cookie sessions with server-side session rows, a CSRF header check, rate limits and policies, and hosts the AI model.
+- **Database:** EF Core 10 on PostgreSQL 18 (schema `clinic`).
+- **Background job:** housekeeping.
+- **Operations:** the `clinic-ops` CLI for encrypted backup and verified restore.
+- **Production hosting:** the API serves the built SPA.
+- **Security headers:** strict CSP (`script-src 'self'`), `nosniff`, `DENY` framing, `no-referrer`, HSTS outside Development and `no-store` on the API.
+
+### Database invariants enforced in PostgreSQL
+
+| Invariant | Mechanism |
+|---|---|
+| No double booking | Partial unique index |
+| Valid FDI teeth and staff roles | Check constraints |
+| Lost-update protection | `xmin` row versions (HTTP 409 on conflict) |
+| Signed visits and their children immutable | Triggers `fn_protect_signed_visit*` |
+| Append-only records | Triggers on history, amendments, audit, appointment events, identity changes, treatment consents and issued documents |
+| Treatment-plan lifecycle | `PlanIntegrityTriggers`: items are editable only in Draft, decided plans can only be superseded, Superseded and Withdrawn are final |
+| One visit per plan item; a step completed once | Unique (filtered) indexes |
+
+### Migrations (8)
+
+| Migration | Phase |
+|---|---|
+| `InitialSchema` | 0 |
+| `AssistantNotesAndPrimaryTeeth` | 0 |
+| `FoundationRepair` | 1 |
+| `ClinicalTerminology` | 2a |
+| `StructuredExamination` | 2c |
+| `VisitTemplates` | 2d |
+| `TreatmentPlans` | 2e |
+| `IssuedDocuments` | 2f |
+
+### Tables (33)
+
+| Area | Tables |
+|---|---|
+| Staff, accounts and sessions | `StaffUsers`, `Doctors`, `PortalAccounts`, `PortalLinks`, `Sessions`, `OtpChallenges` |
+| Patients | `Patients`, `PatientIdentityChanges`, `EmergencyAccess`, `MedicalHistory` |
+| Scheduling | `Services`, `BookingRequests`, `Appointments`, `AppointmentEvents`, `FollowUpContacts` |
+| Visits | `Visits`, `ToothFindings`, `TreatmentSteps`, `TreatmentCompletions`, `Prescriptions`, `Referrals`, `Amendments`, `AssistantNotes` |
+| Configuration | `Catalog`, `VisitTemplates` |
+| Treatment plans | `TreatmentPlans`, `TreatmentPlanOptions`, `TreatmentPlanItems`, `TreatmentConsents` |
+| Documents and audit | `IssuedDocuments`, `Audit`, `DataProtectionKeys` |
+
+### API changes since the baseline
+
+All routes require authentication by default. Public routes are explicitly anonymous and rate-limited.
+
+| Area | Routes |
+|---|---|
+| Staff and audit | `/api/staff/*` (lifecycle), `/api/audit` (lead) |
+| Clinical access | `/api/doctor/patients/{id}/emergency-access`, `/api/patients/{id}/identity` (corrections) |
+| Terminology | `/api/catalog`, `/api/catalog/manage` |
+| Timeline | `/api/doctor/patients/{id}/timeline` |
+| Templates | `/api/templates`, `/api/templates/manage`, `POST /api/visits/{id}/templates/{tid}/applied` |
+| Treatment plans | `/api/doctor/patients/{pid}/plans`, `/api/doctor/plans/{id}`, plus `/present`, `/return-to-draft`, `/decision`, `/revise` and `/withdraw` |
+| Documents | `POST /api/documents/issue` (Doctor), `GET /api/public/verify/{code}` (anonymous, rate-limited, audited) |
+| Visits | The draft PUT accepts a structured examination and plan-item links. Signing re-validates safety acknowledgements and plan links |
+
+---
+
+## 8. Test results (exact)
+
+Commands are run from the repository root unless noted. The backend tests use a real PostgreSQL database (`dental_clinic_test`). The E2E tests run against an isolated stack: API on 5180, web on 5373, database `dental_clinic_e2e`, real local AI model.
+
+| Suite | Command | Result (re-run 2026-12-12, commit `086d92c`) |
+|---|---|---|
+| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **126 passed, 0 failed** (38 s; API build 0 warnings, 0 errors) |
+| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **98 passed, 0 failed** (10 files, 10.9 s) |
+| Web typecheck | `cd apps/web && npm run typecheck` | **clean** |
+| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **27 passed, 0 failed** (2.5 min; the real-model AI test took 20.7 s) |
+
+**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 126):
+
+| File | Attributes | File | Attributes |
+|---|---|---|---|
+| `FoundationTests` | 25 | `ExaminationTests` | 6 |
+| `AuthTests` | 17 | `BackupTests` | 6 |
+| `AssistantTests` | 13 | `TimelineTests` | 5 |
+| `TerminologyAndSafetyTests` | 12 | `PlanTests` | 4 |
+| `ClinicalAndPortalTests` | 10 | `TemplateTests` | 3 |
+| `SchedulingTests` | 9 | `DocumentTests` | 3 |
+
+The tests cover normal paths, validation, permissions (403 for the wrong role or doctor), concurrency (parallel bookings, registrations and decisions), and database tamper attempts (direct SQL updates rejected with `immutable:`).
+
+**E2E scenarios (27):**
+- **Specs 01–07** (original scope):
+  - golden path across all roles
+  - privacy and role boundaries
+  - booking races
+  - draft recovery and immutability
+  - OTP and session security
+  - mobile layout and 3D/WebGL fallback
+  - reception operations
+- **Spec 08:** AI with the real model, and primary teeth.
+- **Spec 09:** foundation (staff lifecycle, emergency access, identity correction).
+- **Spec 10:** terminology and safety.
+- **Spec 11:** examination and SOAP.
+- **Spec 12:** templates.
+- **Spec 13:** treatment plans with a real mouse-drawn signature.
+- **Spec 14:** printing and verification, including print-media emulation and an anonymous browser context.
+
+**Trend:**
+
+| Point | Backend | Web | E2E |
+|---|---|---|---|
+| Baseline `e98a202` | 55 | 45 | 19 |
+| Phase 1 | 90 | 55 | 22 |
+| Phase 2e | 123 | 88 | 26 |
+| Phase 2f | 126 | 98 | 27 |
+
+The full history is in `TEST_REPORT.md`.
+
+**Flakiness record:** during Phase 2a the golden-path E2E timed out three times at "Opening visit…" under heavy machine load. It was not reproduced afterwards, including 4/4 repeats with all 16 CPU cores saturated. It is mitigated by client request time limits but **not proven fixed** (`TEST_REPORT.md`, Phase 2d row).
+
+---
+
+## 9. Known bugs, incomplete features and external blockers
+
+### Known issues and limits (honest)
+- **No confirmed open bug.** Bugs found while reviewing Phase 2f screenshots were all fixed before the commit:
+  - The public check of a visit summary showed the diagnosis.
+  - An RTL separator rendered on the wrong side.
+  - The prescription list stretched to fill the page.
+- **Intermittent risk:** the "Opening visit…" timeout described in §8.
+- **Charting:**
+  - One finding per tooth per visit.
+  - No surfaces or per-tooth state over time (Phase 3).
+  - The 3D chart is permanent teeth only, with simplified anatomy.
+- **Safety rules and catalogues:**
+  - Rules match catalogue terms only.
+  - No licensed drug-interaction or dosing data.
+  - Catalogues, templates, consent wording and blood-pressure thresholds are demonstration content that **needs dentist review**.
+- **Consent and verification:** the on-screen signature and the QR verification are evidence of the record, not qualified e-signatures or e-prescriptions. **No regulatory compliance is claimed.**
+- **Arabic:** only the printed labels are in Arabic; the UI is English (Phase 9).
+- **Audit viewer:** it filters by action and date in the UI; filtering by person is available in the API only.
+- **Single instance:** rate limits and the AI queue live in memory per process.
+- **Printing:** checked in print emulation, not on a physical printer. The QR code points to the address the doctor's browser uses (`localhost` in the demo).
+- **Treatment plans:** no fees or insurance in plans yet (Phase 8). No remote signing from the portal, which needs stronger identity assurance.
+
+### External blockers
+
+| Blocker | Effect |
+|---|---|
+| No git remote | CI is configured but has **never run**; the code is not backed up off-machine by git |
+| Docker not installed on the dev machine | The Dockerfile and staging compose are written but **never built or run** |
+| SMTP relay credentials | Real email delivery is untested; a local test SMTP server is used |
+| Licensed anatomical 3D tooth models | 3D anatomy stays procedural |
+| Licensed drug database and coded terminologies (SNOMED CT, ICD-10, CDT) | No interaction checking or standard coding |
+| Clinical review by a dentist | Catalogues and rules remain demonstration content |
+| Public host (needs the owner's approval) | No deployment; the QR verification is reachable only locally |
+
+---
+
+## 10. Comparison with international dental systems
+
+The products named here are benchmarked from public documentation; the sources are listed in `FEATURE_MATRIX.md`. No proprietary code, text or assets were used.
+
+"Typical in" lists products where the capability is documented.
+
+| Capability | Typical in | Dental Clinic today |
+|---|---|---|
+| Online booking with verification | Dentally, CareStack | **Completed** |
+| Role-based access, audit trail | All | **Completed** (audit is append-only in the database) |
+| Emergency (break-glass) access | Hospital EHRs, rarely dental | **Completed** |
+| DB-enforced signed-record immutability | Regulatory expectation | **Completed** |
+| Medical history, medicines, risk alerts | Dentrix, CareStack | **Completed** (rule-based; no licensed drug data) |
+| Unified patient timeline | CareStack, Dentally | **Completed** |
+| Structured examination, SOAP | Open Dental, Dentrix, CareStack | **Completed** |
+| Note/visit templates | CareStack, Dentrix | **Completed** |
+| Multi-option treatment plans, case acceptance | Dentrix, CareStack | **Completed** (no fees yet) |
+| Digital consent | Dentally (online), others | **Completed chair-side**; remote is Planned (6) |
+| Printable prescriptions and reports | All | **Completed**, plus QR verification (not seen in the benchmarked products) |
+| Surface charting, restoration graphics | All | Planned (3) |
+| Six-site perio chart and comparison | Open Dental, Dentrix, CareStack, Dentally | Planned (3) |
+| Interactive 3D odontogram | Few PMS products | **Partial** (procedural) |
+| Imaging, DICOM, CBCT | Curve, OHIF/Orthanc | Planned (4); CBCT is External (Orthanc) |
+| Voice perio and AI scribe | CareStack, Overjet, Curve, Pearl | Planned (5) |
+| Local, private AI documentation draft | Uncommon (most products use cloud AI) | **Completed** (CPU, 1.5B model) |
+| Radiograph AI | Pearl, Overjet (FDA-cleared) | Research |
+| Reminders, recalls, online forms, self-check-in | Dentally, CareStack | Planned (6) |
+| Billing, insurance, inventory, labs | All | Planned (8) |
+| Arabic/RTL | Regional vendors | Partial (printed labels only); Planned (9) |
+| MFA, CI, monitoring | Cloud products | Planned (10) |
+
+**Summary:**
+- **Strengths:** clinical documentation, record integrity and privacy are at or above the level of the benchmarked products, notably DB-enforced immutability, break-glass access, consent integrity and verifiable printouts.
+- **Gaps:** the largest are charting depth (Phase 3), imaging (Phase 4) and the whole business side (Phase 8).
+
+---
+
+## 11. Independent recommendations
+
+These are ordered by value relative to risk. They are the author's own assessment.
+
+1. **Add a git remote and run CI before Phase 3.** Every result so far is from one machine, so this is the largest engineering risk. A private remote with the existing CI workflow would give off-machine history and independent test runs.
+2. **Design Phase 3 around a persistent per-tooth state model.** Use a base chart plus dated condition events (existing, planned, completed per surface). Perio, specialties, imaging links and patient education all depend on it. Plan items (2e) should reference these conditions.
+3. **Arrange a clinical review session with a dentist.** It should validate the safety rules, blood-pressure thresholds, catalogues, templates and consent wording. Until then they are labelled demonstration content, which limits real-world credibility.
+4. **Build an AI evaluation harness before expanding AI (Phase 5).**
+   - Use a fixed set of synthetic visits with expected outputs.
+   - Measure the validator's catch rate, hallucination rate and latency.
+   - Try the CUDA backend on the RTX 4050 to bring generation from about 10–35 s down to a few seconds.
+   - Add a provider abstraction only after the baseline is measured.
+5. **Add accessibility checks (axe) to the E2E suite** and fix what they find. The UI is keyboard-tested but has not been audited.
+6. **Refactor the largest files before they grow:**
+   - `VisitSteps.tsx` (901 lines)
+   - `ReceptionDialogs.tsx` (853 lines)
+   - `ClinicalEndpoints.cs` (721 lines)
+   - `endpoints.ts` (676 lines)
+
+   Splitting them by feature module will keep Phases 3–8 manageable.
+7. **Patient-facing value next to Phase 3:**
+   - Patient-education mode on the chair-side screen.
+   - Aftercare sheets per procedure, printed with the existing print and verification pipeline.
+   - A "what changed since last visit" card.
+8. **Add MFA (TOTP) for staff early,** before any real-data pilot. It is small and protects every other feature.
+9. **Make the deployment decision explicit.** A pilot needs an approved host, real SMTP, a public URL (for the QR verification) and a privacy assessment. None of these can happen without the owner's approval.
+
+---
+
+## 12. Git, commits and deployment status
+
+| Item | Value |
+|---|---|
+| Current branch | `platform-upgrade` |
+| Latest commit | `086d92c`: Phase 2f, printable documents with QR verification (Phase 2 complete) |
+| Previous commits | `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
+| `master` | `e98a202`: the original university demo (unchanged) |
+| Remote | **None** (local repository only) |
+| Deployment | **Not deployed.** Local demo only (web `localhost:5273`, API `localhost:5080`). No server, container image, domain or HTTPS in use |
+| Separation | Fully separate from any other clinic system; synthetic data only |
+
+---
+
+## 13. How to run and test the whole system
+
+**Requirements:**
+- Windows with the .NET SDK 10 and Node 24.
+- PostgreSQL 16 or newer on port 5432.
+- Microsoft Edge, for the E2E tests.
+- Optional: about 1.1 GB of disk for the AI model.
+
+### Run the demo
+```powershell
+.\setup-ai-model.ps1        # optional, once: downloads and SHA-256-verifies the local AI model
+.\start-demo.ps1 -Fresh     # creates the role and databases, migrates, seeds synthetic data, opens http://localhost:5273
+.\stop-demo.ps1             # stops only the processes the demo started
+```
+- **Accounts:** the synthetic sign-in accounts (doctor, clinical lead, reception, patient) are listed in `README.md` under "Demo sign-in".
+- **One-time codes:** in the local demo, patient codes appear in the development mailbox linked on screen. This mailbox only exists in Development.
+- **Walkthrough:** a 10-minute guided sequence is in `README.md`, "Demonstration sequence". It covers booking, check-in, the doctor visit, AI, templates, plans, printing and verification, and the portal.
+
+### Run every test suite
+```powershell
+dotnet test DentalClinic.slnx                        # backend, real PostgreSQL (dental_clinic_test)
+cd apps/web
+npm run typecheck                                    # TypeScript
+npx vitest run                                       # web unit/component tests
+cd ../..; dotnet build src/Clinic.Api; cd apps/web
+npx playwright test                                  # browser E2E on an isolated stack (5180/5373, dental_clinic_e2e)
+```
+
+### Regenerate screenshots
+```powershell
+npx playwright test -c playwright.presentation.config.ts presentation/phase1.spec.ts
+npx playwright test -c playwright.presentation.config.ts presentation/phase2.spec.ts
+```
+Output goes to `docs/screenshots/phase-1/` and `docs/screenshots/phase-2/`.
+
+### Backup and restore
+`clinic-ops backup`, `restore` and `verify` are documented in `DEPLOYMENT.md`.
+
+---
+
+## Related documents
+
+| Document | Contents |
+|---|---|
+| `IMPLEMENTATION_STATUS.md` | Live tracker, per-slice details and known limits |
+| `FEATURE_MATRIX.md` | Full international comparison with sources |
+| `MASTER_ROADMAP.md` | Phases 1–10 and the Phase 1 and 2 detailed scope |
+| `ARCHITECTURE.md` | Design and invariants |
+| `TEST_REPORT.md` | Per-phase test history |
+| `DEPLOYMENT.md` | Staging, configuration, backups |
+| `INNOVATION_BACKLOG.md` | Implemented and candidate innovations |
+| `CURRENT_SYSTEM_AUDIT.md` | Baseline audit of `e98a202` |
+| `docs/ACCEPTANCE.md` | Original acceptance criteria U01–U15 |

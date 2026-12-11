@@ -168,8 +168,8 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Feature | Status | Phase |
 |---|---|---|
 | CI pipeline | Partial (configured, never run: no remote) | 10 |
-| Background jobs | Missing | 1, 10 |
-| Encrypted backups and verified restore | Missing | 1 |
+| Background jobs | Implemented (housekeeping hosted service: expired OTP challenges, booking requests, sessions) | 1, 10 |
+| Encrypted backups and verified restore | Implemented (`clinic-ops`: AES-256-GCM backup, restore into a scratch DB with row-count verification) | 1 |
 | Dependency and security scanning | Missing | 10 |
 | Performance and accessibility testing | Partial (manual keyboard and layout tests) | 10 |
 | FHIR export foundations | Missing | 10 |
