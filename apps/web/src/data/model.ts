@@ -89,10 +89,18 @@ export interface BookingConfirmation {
 
 export type AllergyStatus = 'Unknown' | 'None' | 'Known';
 
+export interface Medication {
+  name: string;
+  dose: string | null;
+  frequency: string | null;
+}
+
 export interface MedicalHistory {
   allergyStatus: AllergyStatus;
   allergies: string[];
   conditions: string[];
+  /** Current medicines (absent in older fixtures). */
+  medications?: Medication[];
   notes: string | null;
   recordedAt: string | null;
   recordedBy: string | null;

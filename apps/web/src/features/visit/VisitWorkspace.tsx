@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Link, useBeforeUnload, useBlocker, useNavigate, useParams } from 'react-router';
 import { formatDate, formatTime } from '../../data/dates';
-import { clinicalApi, type VisitDetail } from '../../data/endpoints';
+import { clinicalApi, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
+import { loadCatalog } from '../../data/catalog';
 import type { MedicalHistory } from '../../data/model';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
-import { AllergyBadge, AllergyBanner, PatientIdentity } from '../../components/domain/Clinical';
+import { AllergyBadge, AllergyBanner, PatientIdentity, SafetyAlerts } from '../../components/domain/Clinical';
 import { StatusBadge } from '../../components/domain/StatusBadge';
 import { Button, buttonClass, cx } from '../../components/ui/Button';
 import { Alert, Badge, Timeline } from '../../components/ui/Display';
@@ -24,17 +25,25 @@ const AUTOSAVE_MS = 1500;
 export function VisitWorkspacePage() {
   const { visitId = '', step } = useParams();
   const [reloadKey, setReloadKey] = useState(0);
-  const state = useAsync(() => clinicalApi.visit(visitId), [visitId, reloadKey]);
+  const state = useAsync(() => Promise.all([clinicalApi.visit(visitId), loadCatalog()]), [visitId, reloadKey]);
   return (
     <Async state={state} loadingLabel="Opening visit" rows={4}>
-      {(visit) => <Visit key={`${visit.id}-${visit.status}-${reloadKey}`} visit={visit} step={isStepId(step) ? step : visit.status === 'Signed' ? 'review' : 'history'} reload={() => setReloadKey((k) => k + 1)} />}
+      {([visit, catalog]) => (
+        <Visit
+          key={`${visit.id}-${visit.status}-${reloadKey}`}
+          visit={visit}
+          catalog={catalog}
+          step={isStepId(step) ? step : visit.status === 'Signed' ? 'review' : 'history'}
+          reload={() => setReloadKey((k) => k + 1)}
+        />
+      )}
     </Async>
   );
 }
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
 
-function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; reload: () => void }) {
+function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: Catalog; step: StepId; reload: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
   const readOnly = visit.status === 'Signed' || !visit.isAuthor;
@@ -45,6 +54,9 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
   const [confirmed, setConfirmed] = useState(false);
   const [signing, setSigning] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [alerts, setAlerts] = useState<SafetyAlert[]>(visit.alerts ?? []);
+  /** Reasons the doctor typed to acknowledge high alerts, by alert code. */
+  const [acks, setAcks] = useState<Record<string, string>>({});
   const version = useRef(visit.version);
   const savedJson = useRef(JSON.stringify(draft));
   const inFlight = useRef<Promise<boolean> | null>(null);
@@ -68,6 +80,7 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
         const res = await clinicalApi.saveDraft(visit.id, version.current, draft);
         version.current = res.version;
         savedJson.current = body;
+        if (res.alerts) setAlerts(res.alerts);
         setSavedAt(res.updatedAt);
         setSaveState('saved');
         return true;
@@ -103,11 +116,15 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
     setSigning(true);
     try {
       if (!(await save())) throw new Error('Save the draft before signing.');
-      await clinicalApi.sign(visit.id, version.current);
+      const required = alerts.filter((a) => a.requiresAcknowledgement);
+      await clinicalApi.sign(visit.id, version.current, required.map((a) => ({ code: a.code, reason: (acks[a.code] ?? '').trim() })));
       savedJson.current = JSON.stringify(draft);
       toast(`Visit signed for ${visit.patient.fullName}`);
       reload();
     } catch (err) {
+      // The server re-checks safety at signing; show whatever it says still needs acknowledging.
+      const pending = err instanceof ApiError ? (err.body as { requiredAcknowledgements?: SafetyAlert[] } | undefined)?.requiredAcknowledgements : undefined;
+      if (pending?.length) setAlerts((current) => [...pending, ...current.filter((a) => !pending.some((p) => p.code === a.code))]);
       toast(err instanceof ApiError ? err.message : (err as Error).message, 'error');
       if (err instanceof ApiError && err.isConflict) setSaveState('conflict');
     } finally {
@@ -120,7 +137,15 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
     await save();
     setAssistantOpen(true);
   };
-  const props = { draft, dispatch, visit, history, onHistorySaved: setHistory, stepHref, readOnly, onOpenAssistant: () => void openAssistant() };
+  const onHistorySaved = useCallback(
+    (h: MedicalHistory) => {
+      setHistory(h);
+      // The medical history changes the safety rules' inputs: refresh the alerts for this (saved) visit.
+      clinicalApi.alerts(visit.id).then(setAlerts, () => undefined);
+    },
+    [visit.id],
+  );
+  const props = { draft, dispatch, visit, catalog, alerts, history, onHistorySaved, stepHref, readOnly, onOpenAssistant: () => void openAssistant() };
   const go = (i: number) => navigate(stepHref(STEPS[i]!.id));
 
   return (
@@ -186,6 +211,7 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
               </div>
             </dl>
             <AllergyBanner history={history} />
+            <SafetyAlerts compact title="Safety summary" alerts={alerts.filter((a) => a.level !== 'info')} />
             <Link to={`/doctor/patients/${visit.patient.id}`} className={buttonClass('secondary', 'sm', true)}>
               <Icon name="file" size={16} /> Full patient record
             </Link>
@@ -231,7 +257,7 @@ function Visit({ visit, step, reload }: { visit: VisitDetail; step: StepId; relo
             {step === 'prescription' && <PrescriptionStep {...props} />}
             {step === 'review' && (
               <>
-                <ReviewStep {...props} confirmed={confirmed} setConfirmed={setConfirmed} signing={signing} onSign={() => void sign()} />
+                <ReviewStep {...props} confirmed={confirmed} setConfirmed={setConfirmed} signing={signing} onSign={() => void sign()} acks={acks} setAck={(code, reason) => setAcks((a) => ({ ...a, [code]: reason }))} />
                 <ApprovedAssistantInline visitId={visit.id} />
                 {visit.status === 'Signed' && <Amendments visit={visit} onAdded={reload} />}
               </>

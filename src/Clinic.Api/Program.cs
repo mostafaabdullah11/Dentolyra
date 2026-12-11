@@ -133,6 +133,7 @@ app.MapClinicalEndpoints();
 app.MapPortalEndpoints();
 app.MapAssistantEndpoints();
 app.MapAuditEndpoints();
+app.MapCatalogEndpoints();
 if (devMailbox) app.MapDevMailbox();
 if (serveSpa)
 {

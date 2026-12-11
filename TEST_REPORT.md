@@ -4,6 +4,7 @@ Each entry records a full run of all three suites. Newest first.
 
 | Date | Commit / state | Backend (xUnit, PostgreSQL) | Web (Vitest) | Browser E2E (Playwright) | Notes |
 |---|---|---|---|---|---|
+| 2026-12-11 | Phase 2a (terminology, medicines, safety checks) | 102/102 (incl. 7 safety-rule unit tests, 5 terminology/safety integration tests) | 62/62, typecheck clean | 23/23 | New E2E `10-terminology-and-safety`. Observed: the golden-path spec timed out 3 times at "Opening visit…" in runs made straight after builds, when the whole suite took ~3 min instead of ~1 min; not reproduced in 9 standalone runs or the final full run. Recorded as load-related flakiness to keep watching, not as fixed |
 | 2026-12-11 | Phase 1 (foundation repair) | 90/90 (incl. 25 foundation, 10 backup/restore) | 55/55, typecheck clean | 22/22 (1.2 min) | Plus: Production build served by the API in Edge with the strict CSP (no violations); `clinic-ops` backup → verify on `dental_clinic_test` (26 tables match); Release publish incl. linux-x64 `clinic-ops`. Docker images not built (no Docker) |
 | 2026-12-11 | `e98a202` (baseline audit) | 55/55 | 45/45, typecheck clean | 19/19 (1.1 min; real AI model 13.6 s) | Isolated E2E stack: API 5180, web 5373, `dental_clinic_e2e` |
 
@@ -12,5 +13,5 @@ Each entry records a full run of all three suites. Newest first.
 dotnet test DentalClinic.slnx                       # API integration tests (real PostgreSQL, dental_clinic_test)
 cd apps/web && npm run typecheck && npx vitest run  # web
 cd apps/web && npm run e2e                          # browser E2E (Edge locally)
-cd apps/web && npx playwright test -c playwright.presentation.config.ts presentation/phase1.spec.ts   # Phase 1 screenshots
+cd apps/web && npx playwright test -c playwright.presentation.config.ts presentation/phase1.spec.ts   # Phase 1 screenshots (phase2.spec.ts for Phase 2)
 ```

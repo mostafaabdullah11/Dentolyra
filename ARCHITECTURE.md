@@ -40,6 +40,10 @@ Separate processes are used only where a mature external tool is clearly better,
 | Append-only medical history, amendments, audit, appointment events, identity changes | Triggers |
 | A planned step is completed at most once | Unique index on `TreatmentCompletions.StepId` |
 
+## Clinical terminology and safety checks (Phase 2)
+- **Terminology:** `clinic."Catalog"` holds the lists used in visits (complaints, findings, assessments, tooth findings, procedures, referrals, allergies, conditions, medications). Each entry can carry risk flags (bleeding, antiresorptive, immunosuppression, diabetes, cardiac, pregnancy, asthma, radiotherapy), a drug/allergy group, and an invasive marker for procedures. Labels are unique per kind, case-insensitive (expression index). Entries are hidden, never deleted, so signed records keep their text.
+- **Safety rules** (`Services/ClinicalSafety.cs`) are deterministic code, not AI. They evaluate the latest medical history against the catalogue and the visit's procedures and prescriptions. High alerts must be acknowledged with a reason when signing; acknowledgements are stored as jsonb on the visit and become immutable with it.
+
 ## Security model
 - **Sessions:** HttpOnly SameSite=Strict cookie containing a session ID. Each request is validated against `Sessions` (revocable, expiring). The CSRF header is required on unsafe methods. No CORS.
 - **Authorization:** named policies (DoctorOnly, ReceptionOnly, PatientOnly, Staff, StaffProvisioning). Resource checks live in the endpoint layer and are covered by tests:

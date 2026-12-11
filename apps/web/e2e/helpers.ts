@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
 
 export const API = 'http://localhost:5180';
 export const STAFF_PASSWORD = 'Demo#Clinic2026';
@@ -51,4 +51,29 @@ export async function signOut(page: Page) {
 export async function expectNoHorizontalOverflow(page: Page) {
   const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
   expect(scroll, 'page must not scroll horizontally').toBeLessThanOrEqual(client + 1);
+}
+
+/** Setup through the real API as Reception: a new synthetic patient booked with a doctor today and handed to them. */
+export async function patientWithDoctorToday(fullName: string, doctorName = 'Dr. Layla Ahmed') {
+  const H = { 'X-Requested-With': 'DentalClinic' };
+  const reception = await pwRequest.newContext();
+  expect((await reception.post(`${API}/api/auth/staff/login`, { headers: H, data: { email: SARA, password: STAFF_PASSWORD } })).ok()).toBe(true);
+  const { today } = await (await reception.get(`${API}/api/public/clinic`)).json();
+  const doctor = (await (await reception.get(`${API}/api/public/doctors`)).json()).find((d: { name: string }) => d.name === doctorName);
+  const service = (await (await reception.get(`${API}/api/public/services`)).json())[0].id;
+  const patient = await (await reception.post(`${API}/api/patients`, { headers: H, data: { fullName, phone: '01233334444', confirmDistinct: true } })).json();
+  const { times } = await (await reception.get(`${API}/api/public/slots?doctorId=${doctor.id}&date=${today}`)).json();
+  let appt: { id: string; version: number } | undefined;
+  for (const time of times as string[]) {
+    const res = await reception.post(`${API}/api/appointments`, { headers: H, data: { patientId: patient.id, doctorId: doctor.id, serviceId: service, date: today, time } });
+    if (res.status() === 201) {
+      appt = await res.json();
+      break;
+    }
+  }
+  expect(appt, `a free slot with ${doctorName} today`).toBeTruthy();
+  const checkedIn = await (await reception.post(`${API}/api/appointments/${appt!.id}/check-in`, { headers: H, data: { version: appt!.version } })).json();
+  expect((await reception.post(`${API}/api/appointments/${appt!.id}/send-to-doctor`, { headers: H, data: { version: checkedIn.version } })).ok()).toBe(true);
+  await reception.dispose();
+  return patient as { id: string; code: string; fullName: string };
 }

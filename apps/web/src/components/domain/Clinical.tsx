@@ -1,5 +1,6 @@
 import { ageFrom } from '../../data/dates';
 import type { MedicalHistory, PatientSummary } from '../../data/model';
+import type { SafetyAlert } from '../../data/endpoints';
 import { Badge, initials } from '../ui/Display';
 import { Icon } from '../ui/Icon';
 
@@ -67,4 +68,35 @@ export function AllergyBadge({ history }: { history: MedicalHistory }) {
   if (history.allergyStatus === 'Known') return <Badge tone="danger">Allergy: {history.allergies.join(', ')}</Badge>;
   if (history.allergyStatus === 'None') return <Badge tone="success">No known allergies</Badge>;
   return <Badge tone="warning">Allergies unknown</Badge>;
+}
+
+const LEVEL_LABEL: Record<SafetyAlert['level'], string> = { high: 'High', caution: 'Caution', info: 'Note' };
+
+/**
+ * Rule-based safety prompts computed by the server from the medical history, current medicines,
+ * the configurable terminology and this visit's plan and prescriptions. Deliberately labelled as rules, not AI.
+ */
+export function SafetyAlerts({ alerts, compact = false, title = 'Safety checks' }: { alerts: SafetyAlert[]; compact?: boolean; title?: string }) {
+  if (!alerts.length) return null;
+  return (
+    <section className={`safety${compact ? ' safety--compact' : ''}`} aria-label={title}>
+      <div className="safety__head">
+        <strong>{title}</strong>
+        <span className="safety__source">Rule-based · not AI</span>
+      </div>
+      <ul className="safety__list">
+        {alerts.map((a) => (
+          <li key={a.code} className={`safety__item safety__item--${a.level}`}>
+            <Badge tone={a.level === 'high' ? 'danger' : a.level === 'caution' ? 'warning' : 'info'}>{LEVEL_LABEL[a.level]}</Badge>
+            <div>
+              <div className="safety__title">{a.title}</div>
+              {!compact && <div className="safety__detail">{a.detail}</div>}
+              {!compact && a.sources.length > 0 && <div className="safety__sources">From: {a.sources.join(', ')}</div>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {!compact && <p className="safety__foot">These prompts only recognise terms in the clinic's terminology lists and need dentist review; they do not replace clinical judgement.</p>}
+    </section>
+  );
 }

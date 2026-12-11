@@ -12,6 +12,7 @@ import type {
   Doctor,
   IsoDate,
   MedicalHistory,
+  Medication,
   PatientSummary,
   PortalLink,
   ReceptionFollowUps,
@@ -257,7 +258,56 @@ export interface VisitDetail {
   chartHistory: { tooth: number; finding: string; date: IsoDate }[];
   draft: DraftPayload;
   amendments: Amendment[];
+  /** Rule-based safety prompts for this visit (server-computed; refreshed on every draft save). */
+  alerts?: SafetyAlert[];
+  /** High alerts the doctor overrode when signing, with reasons (frozen with the signed visit). */
+  safetyAcknowledgements?: SafetyAcknowledgement[];
 }
+
+export interface SafetyAlert {
+  code: string;
+  level: 'high' | 'caution' | 'info';
+  title: string;
+  detail: string;
+  sources: string[];
+  requiresAcknowledgement: boolean;
+}
+
+export interface SafetyAcknowledgement {
+  code: string;
+  title: string;
+  reason: string;
+  acknowledgedAt: string;
+}
+
+export type CatalogKind = 'Complaint' | 'Finding' | 'Assessment' | 'ToothFinding' | 'Procedure' | 'Referral' | 'Allergy' | 'Condition' | 'Medication';
+
+export interface CatalogTerm {
+  label: string;
+  riskFlags: string[];
+  drugClass: string | null;
+  invasive: boolean;
+}
+
+/** Active terminology, keyed by camel-cased kind ("procedure", "toothFinding", …). */
+export type Catalog = Record<'complaint' | 'finding' | 'assessment' | 'toothFinding' | 'procedure' | 'referral' | 'allergy' | 'condition' | 'medication', CatalogTerm[]>;
+
+export interface CatalogEntry extends CatalogTerm {
+  id: string;
+  kind: CatalogKind;
+  active: boolean;
+  sortOrder: number;
+  updatedAt: string;
+  version: number;
+}
+
+export const catalogApi = {
+  active: () => api.get<Catalog>('/api/catalog'),
+  manage: () => api.get<{ kinds: CatalogKind[]; riskFlags: string[]; entries: CatalogEntry[] }>('/api/catalog/manage'),
+  add: (entry: { kind: CatalogKind; label: string; riskFlags: string[]; drugClass: string | null; invasive: boolean }) => api.post<CatalogEntry>('/api/catalog/manage', entry),
+  update: (id: string, entry: { version: number; label: string; active: boolean; riskFlags: string[]; drugClass: string | null; invasive: boolean; sortOrder?: number }) =>
+    api.put<CatalogEntry>(`/api/catalog/manage/${id}`, entry),
+};
 
 export interface VisitSummary {
   id: string;
@@ -283,10 +333,18 @@ export const clinicalApi = {
   patients: (search = '') =>
     api.get<{ patient: PatientSummary; lastVisit: string | null; nextAppointment: string | null; emergencyAccessUntil: string | null }[]>(`/api/doctor/patients${q({ q: search })}`),
   record: (patientId: string) =>
-    api.get<{ patient: PatientSummary; history: MedicalHistory; historyVersions: number; visits: VisitSummary[]; appointments: Appointment[]; identityCorrections: IdentityCorrection[] }>(`/api/doctor/patients/${patientId}/record`),
+    api.get<{
+      patient: PatientSummary;
+      history: MedicalHistory;
+      historyVersions: number;
+      alerts?: SafetyAlert[];
+      visits: VisitSummary[];
+      appointments: Appointment[];
+      identityCorrections: IdentityCorrection[];
+    }>(`/api/doctor/patients/${patientId}/record`),
   lookup: (code: string) => api.get<{ id: string; code: string; fullName: string; hasAccess: boolean }>(`/api/doctor/patients/lookup${q({ code })}`),
   emergencyAccess: (patientId: string, reason: string) => api.post<{ id: string; expiresAt: string }>(`/api/doctor/patients/${patientId}/emergency-access`, { reason }),
-  saveHistory: (patientId: string, h: { allergyStatus: MedicalHistory['allergyStatus']; allergies: string[]; conditions: string[]; notes?: string }) =>
+  saveHistory: (patientId: string, h: { allergyStatus: MedicalHistory['allergyStatus']; allergies: string[]; conditions: string[]; medications?: Medication[]; notes?: string }) =>
     api.put<MedicalHistory>(`/api/doctor/patients/${patientId}/history`, h),
   followUps: () =>
     api.get<{
@@ -295,8 +353,11 @@ export const clinicalApi = {
     }>('/api/doctor/follow-ups'),
   openVisit: (appointmentId: string) => api.post<{ visitId: string }>('/api/visits', { appointmentId }),
   visit: (id: string) => api.get<VisitDetail>(`/api/visits/${id}`),
-  saveDraft: (id: string, version: number, draft: DraftPayload) => api.put<{ version: number; updatedAt: string }>(`/api/visits/${id}/draft`, { version, draft: toServerDraft(draft) }),
-  sign: (id: string, version: number) => api.post<{ status: string; signedAt: string }>(`/api/visits/${id}/sign`, { version, confirmed: true }),
+  saveDraft: (id: string, version: number, draft: DraftPayload) =>
+    api.put<{ version: number; updatedAt: string; alerts?: SafetyAlert[] }>(`/api/visits/${id}/draft`, { version, draft: toServerDraft(draft) }),
+  alerts: (id: string) => api.get<SafetyAlert[]>(`/api/visits/${id}/alerts`),
+  sign: (id: string, version: number, acknowledgements: { code: string; reason: string }[] = []) =>
+    api.post<{ status: string; signedAt: string }>(`/api/visits/${id}/sign`, { version, confirmed: true, acknowledgements }),
   amend: (id: string, reason: string, text: string) => api.post<{ id: string }>(`/api/visits/${id}/amendments`, { reason, text }),
 };
 

@@ -103,7 +103,7 @@ test('presentation scenario', async ({ page, request, browser }) => {
   await page.getByRole('row', { name: new RegExp(patient) }).getByRole('button', { name: 'Start visit' }).click();
   const bar = page.getByRole('region', { name: 'Current patient' });
   await expect(bar.getByText(patient)).toBeVisible();
-  await page.getByRole('button', { name: 'Update allergies & conditions' }).click();
+  await page.getByRole('button', { name: 'Update allergies, conditions & medicines' }).click();
   await page.getByRole('radio', { name: 'Has allergies' }).click();
   await page.getByRole('button', { name: 'Penicillin' }).click();
   await page.getByRole('button', { name: 'Asthma' }).click();

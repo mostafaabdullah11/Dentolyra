@@ -300,3 +300,20 @@ h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 .ai-record-note p {
   margin: var(--sp-2) 0 0;
 }
+
+/* Rule-based safety prompts (visit workspace, record, review & sign) */
+.safety { border: 1px solid var(--c-border); border-radius: var(--r-control); padding: var(--sp-3, 12px) var(--sp-4, 16px); background: #fffdf8; display: grid; gap: var(--sp-2, 8px); }
+.safety__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2, 8px); }
+.safety__source { font-size: var(--fs-xs, 12px); color: var(--c-muted); }
+.safety__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2, 8px); }
+.safety__item { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2, 8px); align-items: start; }
+.safety__item--high .safety__title { color: #7d1f2d; }
+.safety__title { font-weight: 600; }
+.safety__detail, .safety__sources { font-size: var(--fs-sm, 14px); color: var(--c-text); }
+.safety__sources { color: var(--c-muted); }
+.safety__foot { margin: 0; font-size: var(--fs-xs, 12px); color: var(--c-muted); }
+.safety--compact { padding: var(--sp-2, 8px) var(--sp-3, 12px); }
+.safety--compact .safety__item { align-items: center; }
+.med-list { display: grid; gap: var(--sp-2, 8px); }
+.ack { display: grid; gap: var(--sp-2, 8px); border-left: 3px solid #c8414f; padding-left: var(--sp-3, 12px); }
+.safety--compact .safety__head { flex-direction: column; align-items: flex-start; gap: 2px; }

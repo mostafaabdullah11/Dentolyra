@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Clinic.Api.Endpoints;
 
 public sealed record AvailabilityRequest(int WorkDays, string? WorkStart, string? WorkEnd, string? BreakStart, string? BreakEnd);
-public sealed record HistoryRequest(string? AllergyStatus, string[]? Allergies, string[]? Conditions, string? Notes);
+public sealed record MedicationInput(string? Name, string? Dose, string? Frequency);
+public sealed record HistoryRequest(string? AllergyStatus, string[]? Allergies, string[]? Conditions, string? Notes, MedicationInput[]? Medications = null);
 public sealed record OpenVisitRequest(Guid AppointmentId);
 public sealed record ToothFindingInput(int Tooth, string? Finding, string? Note);
 public sealed record PlanInput(string? Procedure, int? Tooth, string? Status, bool Shared);
@@ -20,7 +21,8 @@ public sealed record DraftInput(
     /// <summary>Ids of planned steps from earlier signed visits done in this visit. Null = leave unchanged.</summary>
     Guid[]? CompletedSteps = null);
 public sealed record SaveDraftRequest(uint Version, DraftInput Draft);
-public sealed record SignRequest(uint Version, bool Confirmed);
+public sealed record SafetyAckInput(string? Code, string? Reason);
+public sealed record SignRequest(uint Version, bool Confirmed, SafetyAckInput[]? Acknowledgements = null);
 public sealed record AmendmentRequest(string? Reason, string? Text);
 public sealed record EmergencyAccessRequest(string? Reason);
 
@@ -149,6 +151,7 @@ public static class DoctorEndpoints
                 patient = p.ToDto(false),
                 history = Clinical.HistoryDto(history.FirstOrDefault(), names),
                 historyVersions = history.Count,
+                alerts = ClinicalSafety.Evaluate(history.FirstOrDefault(), await ClinicalSafety.LoadCatalog(db), SafetyContext.None),
                 visits = visits.Select(v => Clinical.VisitSummary(v, time, names, steps, notes.GetValueOrDefault(v.Id))),
                 appointments = appts.Select(a => a.ToDto(time, false)),
                 identityCorrections = identity.Select(c => new { c.Field, c.OldValue, c.NewValue, c.Reason, c.ChangedAt, changedBy = names.GetValueOrDefault(c.ChangedBy) }),
@@ -164,9 +167,10 @@ public static class DoctorEndpoints
             if (status == AllergyStatus.Known && allergies.Length == 0)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["allergies"] = ["List at least one allergy, or choose None / Unknown."] });
             if (status != AllergyStatus.Known) allergies = [];
+            if (CleanMedications(body.Medications, out var medications) is { } medErrors) return Results.ValidationProblem(medErrors);
             var entry = new MedicalHistoryEntry
             {
-                PatientId = id, AllergyStatus = status, Allergies = allergies, Conditions = Clean(body.Conditions, 30, 120),
+                PatientId = id, AllergyStatus = status, Allergies = allergies, Conditions = Clean(body.Conditions, 30, 120), Medications = medications,
                 Notes = PublicEndpoints.Trim(body.Notes, 1000), RecordedBy = http.User.SubjectId(), RecordedAt = time.UtcNow,
             };
             db.MedicalHistory.Add(entry); // append-only: earlier versions are retained
@@ -207,6 +211,20 @@ public static class DoctorEndpoints
         breakStart = d.BreakStart?.ToString("HH:mm"),
         breakEnd = d.BreakEnd?.ToString("HH:mm"),
     };
+
+    /// <summary>Validates the current-medication list of a history update (names required; at most 30 items).</summary>
+    public static Dictionary<string, string[]>? CleanMedications(MedicationInput[]? input, out List<MedicationEntry> result)
+    {
+        result = [];
+        foreach (var m in input ?? [])
+        {
+            var name = PublicEndpoints.Trim(m.Name, 80);
+            if (name is null || name.Length < 2) return new() { ["medications"] = ["Each medicine needs a name (2–80 characters)."] };
+            if (result.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase))) continue;
+            result.Add(new MedicationEntry(name, PublicEndpoints.Trim(m.Dose, 40), PublicEndpoints.Trim(m.Frequency, 60)));
+        }
+        return result.Count > 30 ? new() { ["medications"] = ["List at most 30 current medicines."] } : null;
+    }
 
     public static string[] Clean(string[]? items, int maxItems, int maxLength) =>
         (items ?? []).Select(x => (x ?? "").Trim()).Where(x => x.Length > 0).Select(x => x.Length > maxLength ? x[..maxLength] : x)
@@ -269,6 +287,8 @@ public static class ClinicalEndpoints
                 openPlannedSteps = open.Select(s => new { s.Id, s.Procedure, s.Tooth, s.PlannedAt, plannedBy = names.GetValueOrDefault(s.PlannedByUserId) }),
                 completedSteps = Clinical.CompletionDtos(v, steps),
                 assistantNote = note,
+                alerts = ClinicalSafety.Evaluate(history, await ClinicalSafety.LoadCatalog(db), await ClinicalSafety.ContextFor(db, v)),
+                safetyAcknowledgements = v.SafetyAcknowledgements,
                 updatedAt = v.UpdatedAt,
                 signedAt = v.SignedAt,
                 signedBy = v.SignedBy is { } sb ? names.GetValueOrDefault(sb) : null,
@@ -312,7 +332,17 @@ public static class ClinicalEndpoints
             {
                 return Results.Problem("One of these planned steps was just marked done in another visit. Reload to see the current plan.", statusCode: 409, title: "Already completed");
             }
-            return Results.Ok(new { version = v.Version, updatedAt = v.UpdatedAt });
+            return Results.Ok(new { version = v.Version, updatedAt = v.UpdatedAt, alerts = await ClinicalSafety.ForVisit(db, v) });
+        });
+
+        // Current safety alerts for a visit (e.g. after the medical history changed). Same visibility as the visit.
+        g.MapGet("/{id:guid}/alerts", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var v = await Clinical.FullVisits(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (v is null) return Results.NotFound();
+            var isAuthor = v.Doctor.UserId == http.User.SubjectId();
+            if (!(isAuthor || (v.Status == VisitStatus.Signed && await Clinical.CanAccessPatient(db, http.User, v.PatientId, time.UtcNow)))) return Results.Forbid();
+            return Results.Ok(await ClinicalSafety.ForVisit(db, v));
         });
 
         // Sign: all-or-nothing. Visit becomes immutable and the appointment completes in the same transaction.
@@ -329,8 +359,23 @@ public static class ClinicalEndpoints
             if (!body.Confirmed) blockers.Add("Confirm the entries belong to this patient.");
             if (blockers.Count > 0) return Results.Json(new { title = "Cannot sign yet", blockers }, statusCode: 422);
 
-            db.Entry(v).Property(x => x.Version).OriginalValue = body.Version;
+            // High-level safety alerts must each be acknowledged with a reason; the reasons are frozen with the visit.
             var now = time.UtcNow;
+            var high = (await ClinicalSafety.ForVisit(db, v)).Where(a => a.RequiresAcknowledgement).ToList();
+            var given = (body.Acknowledgements ?? []).Where(a => a.Code is not null)
+                .GroupBy(a => a.Code!).ToDictionary(g => g.Key, g => PublicEndpoints.Trim(g.First().Reason, 300));
+            var missing = high.Where(a => given.GetValueOrDefault(a.Code) is not { Length: >= 5 }).ToList();
+            if (missing.Count > 0)
+                return Results.Json(new
+                {
+                    title = "Safety acknowledgement required",
+                    blockers = missing.Select(a => $"Acknowledge \"{a.Title}\" with a reason (at least 5 characters)."),
+                    requiredAcknowledgements = missing,
+                }, statusCode: 422);
+            v.SafetyAcknowledgements = high.Select(a => new SafetyAcknowledgement(a.Code, a.Title, given[a.Code]!, now)).ToList();
+            foreach (var a in high) AuditLog.Add(db, http.User, "SafetyAlertOverridden", "Visit", v.Id, a.Code);
+
+            db.Entry(v).Property(x => x.Version).OriginalValue = body.Version;
             v.Status = VisitStatus.Signed;
             v.SignedAt = now;
             v.SignedBy = http.User.SubjectId();
@@ -456,6 +501,7 @@ public static class Clinical
         allergyStatus = (h?.AllergyStatus ?? AllergyStatus.Unknown).ToString(),
         allergies = h?.Allergies ?? [],
         conditions = h?.Conditions ?? [],
+        medications = h?.Medications ?? [],
         notes = h?.Notes,
         recordedAt = h?.RecordedAt,
         recordedBy = h is not null && names is not null ? names.GetValueOrDefault(h.RecordedBy) : null,

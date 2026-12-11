@@ -5,7 +5,7 @@ import { clinicalApi, doctorApi, type VisitSummary } from '../../data/endpoints'
 import type { Appointment, Availability } from '../../data/model';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
-import { AllergyBanner, PatientIdentity } from '../../components/domain/Clinical';
+import { AllergyBanner, PatientIdentity, SafetyAlerts } from '../../components/domain/Clinical';
 import { StatusBadge } from '../../components/domain/StatusBadge';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { ChipMultiSelect } from '../../components/ui/Choice';
@@ -191,7 +191,7 @@ export function DoctorPatientRecordPage() {
 
   return (
     <Async state={state} loadingLabel="Loading patient record" rows={4}>
-      {({ patient, history, historyVersions, visits, appointments, identityCorrections }) => {
+      {({ patient, history, historyVersions, alerts, visits, appointments, identityCorrections }) => {
         const openVisit = appointments.find((a) => a.date === todayIso() && a.status === 'WithDoctor');
         return (
           <>
@@ -205,6 +205,7 @@ export function DoctorPatientRecordPage() {
             <div className="grid-main">
               <div className="stack">
                 <AllergyBanner history={history} />
+                <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
                 <Card title="Clinical timeline" subtitle="Signed visits from every doctor, newest first. Your unsigned drafts are marked.">
                   {visits.length ? (
                     <ol className="record-timeline">
@@ -243,6 +244,19 @@ export function DoctorPatientRecordPage() {
                     </ul>
                   ) : (
                     <p className="muted">No conditions recorded.</p>
+                  )}
+                  <h3 style={{ marginTop: 'var(--sp-4)', fontSize: 'var(--fs-sm)' }}>Current medicines</h3>
+                  {history.medications?.length ? (
+                    <ul className="checklist" aria-label="Current medicines">
+                      {history.medications.map((m) => (
+                        <li key={m.name}>
+                          <Icon name="pill" size={16} /> {m.name}
+                          {(m.dose || m.frequency) && <span className="muted"> · {[m.dose, m.frequency].filter(Boolean).join(' · ')}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="muted">No current medicines recorded.</p>
                   )}
                   <p className="field__hint" style={{ marginTop: 'var(--sp-3)' }}>
                     {history.recordedAt ? `Updated ${formatDate(history.recordedAt.slice(0, 10))} by ${history.recordedBy} · ${historyVersions} version(s) kept` : 'Not recorded yet. Update it during the next visit.'}

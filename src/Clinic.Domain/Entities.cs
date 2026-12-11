@@ -246,6 +246,8 @@ public sealed class MedicalHistoryEntry
     public AllergyStatus AllergyStatus { get; set; }
     public string[] Allergies { get; set; } = [];
     public string[] Conditions { get; set; } = [];
+    /// <summary>Current medicines as reported (stored as jsonb). Names may match the medication catalogue.</summary>
+    public List<MedicationEntry> Medications { get; set; } = [];
     public string? Notes { get; set; }
     public Guid RecordedBy { get; set; }
     public DateTimeOffset RecordedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -278,6 +280,8 @@ public sealed class Visit
     public string? Notes { get; set; }
     public DateTimeOffset? SignedAt { get; set; }
     public Guid? SignedBy { get; set; }
+    /// <summary>High-level safety alerts the doctor overrode when signing, with their reasons (jsonb; frozen with the visit).</summary>
+    public List<SafetyAcknowledgement> SafetyAcknowledgements { get; set; } = [];
     public uint Version { get; set; }
 
     public List<ToothFinding> ToothFindings { get; set; } = [];
@@ -450,4 +454,49 @@ public static class Fdi
     public static bool IsValidPrimary(int tooth) => tooth / 10 is >= 5 and <= 8 && tooth % 10 is >= 1 and <= 5;
 
     public static bool IsValid(int tooth) => IsValidAdult(tooth) || IsValidPrimary(tooth);
+}
+
+/// <summary>A medicine the patient currently takes (part of a medical-history version).</summary>
+public sealed record MedicationEntry(string Name, string? Dose, string? Frequency);
+
+/// <summary>A high-level safety alert the doctor acknowledged (overrode) when signing, with the reason.</summary>
+public sealed record SafetyAcknowledgement(string Code, string Title, string Reason, DateTimeOffset AcknowledgedAt);
+
+/// <summary>Kinds of configurable clinical terminology.</summary>
+public enum CatalogKind { Complaint, Finding, Assessment, ToothFinding, Procedure, Referral, Allergy, Condition, Medication }
+
+/// <summary>
+/// One configurable clinical term (managed by the clinical lead). Records store the label text, so renaming or
+/// deactivating an entry never changes what a signed record says. Entries are deactivated, never deleted.
+/// </summary>
+public sealed class CatalogEntry
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public CatalogKind Kind { get; set; }
+    public string Label { get; set; } = "";
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+    /// <summary>Condition / Medication: safety rule flags (see <c>RiskFlags</c>).</summary>
+    public string[] RiskFlags { get; set; } = [];
+    /// <summary>Medication: allergy group it belongs to (e.g. "Penicillin", "NSAIDs") for allergy-conflict checks.</summary>
+    public string? DrugClass { get; set; }
+    /// <summary>Procedure: invasive/surgical (raises bleeding and osteonecrosis alerts to high).</summary>
+    public bool Invasive { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedBy { get; set; }
+    public uint Version { get; set; }
+}
+
+/// <summary>The fixed vocabulary of safety-rule flags a condition or medication can carry.</summary>
+public static class RiskFlags
+{
+    public const string Bleeding = "bleeding";
+    public const string Antiresorptive = "antiresorptive";
+    public const string Immunosuppression = "immunosuppression";
+    public const string Diabetes = "diabetes";
+    public const string Cardiac = "cardiac";
+    public const string Pregnancy = "pregnancy";
+    public const string Asthma = "asthma";
+    public const string Radiotherapy = "radiotherapy";
+    public static readonly string[] All = [Bleeding, Antiresorptive, Immunosuppression, Diabetes, Cardiac, Pregnancy, Asthma, Radiotherapy];
 }

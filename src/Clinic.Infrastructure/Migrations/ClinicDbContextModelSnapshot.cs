@@ -356,6 +356,58 @@ namespace Clinic.Infrastructure.Migrations
                     b.ToTable("BookingRequests", "clinic");
                 });
 
+            modelBuilder.Entity("Clinic.Domain.CatalogEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DrugClass")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<bool>("Invasive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.PrimitiveCollection<string[]>("RiskFlags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "Active", "SortOrder");
+
+                    b.ToTable("Catalog", "clinic");
+                });
+
             modelBuilder.Entity("Clinic.Domain.DoctorProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -482,6 +534,10 @@ namespace Clinic.Infrastructure.Migrations
                     b.PrimitiveCollection<string[]>("Conditions")
                         .IsRequired()
                         .HasColumnType("text[]");
+
+                    b.Property<string>("Medications")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("Notes")
                         .HasColumnType("text");
@@ -1021,6 +1077,10 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SafetyAcknowledgements")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("Severity")
                         .HasColumnType("text");

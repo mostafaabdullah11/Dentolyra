@@ -1,0 +1,89 @@
+import { expect, test, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { LAYLA, STAFF_PASSWORD, patientWithDoctorToday } from '../e2e/helpers';
+
+/**
+ * Phase 2 (clinical information system) screenshots, captured from the real system on the isolated stack.
+ * Run: npx playwright test -c playwright.presentation.config.ts presentation/phase2.spec.ts
+ * Output: docs/screenshots/phase-2/*.png
+ */
+const here = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.resolve(here, '../../../docs/screenshots/phase-2');
+let n = 0;
+
+async function shot(page: Page, name: string, fullPage = false) {
+  await page.waitForTimeout(400);
+  n += 1;
+  await page.screenshot({ path: path.join(OUT, `${String(n).padStart(2, '0')}-${name}.png`), fullPage, animations: 'disabled' });
+}
+
+test('phase 2 screenshots', async ({ page }) => {
+  test.setTimeout(300_000);
+  fs.mkdirSync(OUT, { recursive: true });
+  for (const f of fs.readdirSync(OUT)) if (f.endsWith('.png')) fs.rmSync(path.join(OUT, f));
+  const patient = await patientWithDoctorToday('Nadia Farouk');
+
+  await page.goto('/sign-in');
+  await page.getByLabel('Work email').fill(LAYLA);
+  await page.getByLabel('Password').fill(STAFF_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL(/\/doctor/);
+
+  // ---- Configurable terminology ----
+  await page.getByRole('link', { name: 'Terminology' }).click();
+  await page.getByLabel('List').selectOption('Medication');
+  await expect(page.getByRole('cell', { name: 'Warfarin', exact: true })).toBeVisible();
+  await shot(page, 'terminology-medicines-with-safety-flags', true);
+
+  // ---- Medical history with current medicines, and rule-based safety checks ----
+  await page.goto('/doctor');
+  await page.getByRole('row', { name: /Nadia Farouk/ }).getByRole('button', { name: /Start visit|Continue visit/ }).click();
+  await page.getByRole('button', { name: 'Update allergies, conditions & medicines' }).click();
+  await page.getByRole('radio', { name: 'Has allergies' }).click();
+  await page.getByRole('button', { name: 'Penicillin' }).click();
+  await page.getByRole('button', { name: 'Hypertension' }).click();
+  for (const [name, dose, often] of [['Warfarin', '3 mg', 'Once daily'], ['Amlodipine', '5 mg', 'Once daily']]) {
+    await page.getByLabel('Medicine', { exact: true }).fill(name);
+    await page.getByLabel('Dose', { exact: true }).fill(dose);
+    await page.getByLabel('How often').fill(often);
+    await page.getByRole('button', { name: 'Add medicine' }).click();
+  }
+  await shot(page, 'medical-history-current-medicines');
+  await page.getByRole('button', { name: 'Save history' }).click();
+  await expect(page.getByRole('region', { name: 'Safety checks' }).getByText('Bleeding risk')).toBeVisible();
+  await page.getByRole('checkbox', { name: /reviewed the medical history/ }).check();
+  await shot(page, 'visit-safety-checks-rule-based');
+
+  const steps = page.getByRole('navigation', { name: 'Visit steps' });
+  await steps.getByRole('link', { name: /Diagnosis/ }).click();
+  await page.getByRole('button', { name: 'Tooth pain' }).click();
+  await page.getByLabel('2. Clinical assessment').selectOption('Dental caries');
+  await steps.getByRole('link', { name: /Treatment/ }).click();
+  await page.getByLabel('Treatment / next step').selectOption('Simple extraction');
+  await page.getByLabel('Tooth (if applicable)').selectOption('38');
+  await page.getByRole('checkbox', { name: /Performed during this visit/ }).check();
+  await page.getByRole('button', { name: 'Add to plan' }).click();
+  await steps.getByRole('link', { name: /Prescription/ }).click();
+  await page.getByLabel('Medication').fill('Amoxicillin 500 mg');
+  await page.getByLabel('Instructions').fill('One capsule three times daily for 5 days');
+  await page.getByRole('button', { name: 'Add to prescription' }).click();
+  await expect(page.getByRole('region', { name: 'Safety checks' }).getByText(/conflicts with a recorded allergy/)).toBeVisible({ timeout: 10_000 });
+  await shot(page, 'prescription-allergy-conflict-alert');
+
+  await steps.getByRole('link', { name: /Review & sign/ }).click();
+  const acks = page.getByRole('region', { name: 'Safety acknowledgements' });
+  await acks.getByLabel(/Reason for proceeding: Amoxicillin/).fill('Penicillin label removed after allergy testing (synthetic)');
+  await acks.getByLabel(/Reason for proceeding: Bleeding risk/).fill('INR 2.1 today; sutures and haemostatic agent used (synthetic)');
+  await page.getByRole('checkbox', { name: /I confirm these entries belong to/ }).check();
+  await acks.scrollIntoViewIfNeeded();
+  await shot(page, 'sign-requires-safety-acknowledgement');
+  await page.getByRole('button', { name: 'Sign & finalize visit' }).click();
+  await expect(page.getByRole('region', { name: 'Safety alerts acknowledged at signing' })).toBeVisible();
+  await shot(page, 'signed-visit-acknowledged-alerts');
+
+  await page.goto(`/doctor/patients/${patient.id}`);
+  await expect(page.getByRole('region', { name: 'Medical safety checks' })).toBeVisible();
+  await shot(page, 'patient-record-medicines-and-safety', true);
+});

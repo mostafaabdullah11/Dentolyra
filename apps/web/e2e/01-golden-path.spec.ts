@@ -86,7 +86,7 @@ test('complete clinic lifecycle across all three roles', async ({ page, request 
   await expect(bar.getByText('Allergies unknown')).toBeVisible(); // Unknown, never "None"
 
   // History: record "no known allergies" and confirm the review.
-  await page.getByRole('button', { name: 'Update allergies & conditions' }).click();
+  await page.getByRole('button', { name: 'Update allergies, conditions & medicines' }).click();
   await page.getByRole('radio', { name: 'No known allergies' }).click();
   await page.getByRole('button', { name: 'Save history' }).click();
   await expect(bar.getByText('No known allergies')).toBeVisible();

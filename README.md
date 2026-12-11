@@ -18,6 +18,8 @@ Every workflow runs end to end through the browser, an ASP.NET Core API and Post
 
 **Administration and safety (Phase 1):** the clinical lead manages staff accounts (temporary passwords that must be changed, deactivation, resets) and reviews the audit log and every emergency chart access; staff can recover a password by emailed code; reception corrects patient identity with a reason; signed records are locked by the database; encrypted backups restore with automatic verification. Screenshots: [`docs/screenshots/phase-1/`](docs/screenshots/phase-1).
 
+**Clinical safety (Phase 2, in progress):** the clinical lead maintains the clinical terminology (with safety flags); the medical history records current medicines; rule-based safety checks (clearly labelled as not AI) warn about allergy conflicts, bleeding risk, antiresorptive therapy and more, and the doctor must record a reason before signing past a high alert. Screenshots: [`docs/screenshots/phase-2/`](docs/screenshots/phase-2).
+
 ## Start the demo (Windows, one click)
 
 1. *(Optional, one time, about 1.1 GB.)* Run `.\setup-ai-model.ps1` to download and verify the local AI model.

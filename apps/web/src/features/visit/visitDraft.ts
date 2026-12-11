@@ -4,18 +4,8 @@
  */
 import type { DraftPayload } from '../../data/endpoints';
 
-/** DEMONSTRATIVE catalogs — require dentist review before real-world use. */
-export const CATALOG = {
-  complaints: ['Tooth pain', 'Sensitivity', 'Swelling', 'Bleeding gums', 'Broken tooth', 'Jaw discomfort', 'Routine check-up', 'Other'],
-  findings: ['Visible cavity', 'Tenderness', 'Sensitivity to cold', 'Gingival inflammation', 'Fractured restoration', 'Radiographic finding', 'No visible abnormality'],
-  categories: ['Dental caries', 'Pulpal condition', 'Periodontal condition', 'Tooth fracture', 'Occlusion / orthodontic', 'Preventive review', 'Other'],
-  severity: ['Mild', 'Moderate', 'Severe', 'Uncertain'],
-  toothFindings: ['Caries (observed)', 'Restoration present', 'Fracture suspected', 'Missing tooth', 'Needs review'],
-  procedures: ['Composite restoration', 'Cleaning / scaling', 'Root canal evaluation', 'Crown planning', 'Extraction assessment', 'Preventive follow-up', 'Other'],
-  referrals: ['Orthodontics', 'Oral surgery', 'Imaging review', 'Periodontics', 'General medical review'],
-  allergies: ['Penicillin', 'Latex', 'Local anaesthetic', 'NSAIDs', 'Chlorhexidine', 'Iodine'],
-  conditions: ['Diabetes', 'Hypertension', 'Heart condition', 'Asthma', 'Bleeding disorder', 'Anticoagulant therapy', 'Pregnancy'],
-} as const;
+/** Severity is a fixed scale. All other clinical terms come from the configurable catalogue (see data/catalog.ts). */
+export const SEVERITY = ['Mild', 'Moderate', 'Severe', 'Uncertain'] as const;
 
 export type VisitDraft = DraftPayload;
 

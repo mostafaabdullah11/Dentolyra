@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type Dispatch, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatDate } from '../../data/dates';
-import { clinicalApi, type VisitDetail } from '../../data/endpoints';
-import type { AllergyStatus, MedicalHistory } from '../../data/model';
+import { clinicalApi, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
+import { labels } from '../../data/catalog';
+import type { AllergyStatus, MedicalHistory, Medication } from '../../data/model';
 import { errorMessage } from '../../lib/api';
-import { AllergyBanner } from '../../components/domain/Clinical';
+import { AllergyBanner, SafetyAlerts } from '../../components/domain/Clinical';
 import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName, ToothChart, type Dentition } from '../../components/domain/ToothChart';
 import { ageFrom } from '../../data/dates';
 import { Button } from '../../components/ui/Button';
@@ -15,7 +16,7 @@ import { Icon } from '../../components/ui/Icon';
 import { EmptyState, LoadingState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { webglAvailable } from '../odontogram/Odontogram3D';
-import { CATALOG, finalizeBlockers, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
+import { SEVERITY, finalizeBlockers, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
 
 const Odontogram3D = lazy(() => import('../odontogram/Odontogram3D'));
 
@@ -23,6 +24,10 @@ export interface StepProps {
   draft: VisitDraft;
   dispatch: Dispatch<DraftAction>;
   visit: VisitDetail;
+  /** Active clinical terminology (configurable by the clinical lead). */
+  catalog: Catalog;
+  /** Current rule-based safety alerts for this visit. */
+  alerts: SafetyAlert[];
   history: MedicalHistory;
   onHistorySaved: (h: MedicalHistory) => void;
   stepHref: (step: StepId) => string;
@@ -59,16 +64,20 @@ function ShareToggle({ checked, onChange, disabled, label }: { checked: boolean;
 }
 
 /* ---------------- 1. History ---------------- */
-function HistoryEditor({ patientId, history, onSaved, onCancel }: { patientId: string; history: MedicalHistory; onSaved: (h: MedicalHistory) => void; onCancel: () => void }) {
+function HistoryEditor({ patientId, history, catalog, onSaved, onCancel }: { patientId: string; history: MedicalHistory; catalog: Catalog; onSaved: (h: MedicalHistory) => void; onCancel: () => void }) {
   const toast = useToast();
   const [status, setStatus] = useState<AllergyStatus>(history.allergyStatus);
   const [allergies, setAllergies] = useState<string[]>(history.allergies);
   const [conditions, setConditions] = useState<string[]>(history.conditions);
   const [other, setOther] = useState('');
+  const [medications, setMedications] = useState<Medication[]>(history.medications ?? []);
+  const [medName, setMedName] = useState('');
+  const [medDose, setMedDose] = useState('');
+  const [medFrequency, setMedFrequency] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const allergyOptions = useMemo(() => [...new Set([...CATALOG.allergies, ...allergies])], [allergies]);
-  const conditionOptions = useMemo(() => [...new Set([...CATALOG.conditions, ...conditions])], [conditions]);
+  const allergyOptions = useMemo(() => labels(catalog.allergy, allergies), [catalog.allergy, allergies]);
+  const conditionOptions = useMemo(() => labels(catalog.condition, conditions), [catalog.condition, conditions]);
 
   async function save() {
     if (status === 'Known' && !allergies.length) {
@@ -77,7 +86,7 @@ function HistoryEditor({ patientId, history, onSaved, onCancel }: { patientId: s
     }
     setBusy(true);
     try {
-      const saved = await clinicalApi.saveHistory(patientId, { allergyStatus: status, allergies: status === 'Known' ? allergies : [], conditions });
+      const saved = await clinicalApi.saveHistory(patientId, { allergyStatus: status, allergies: status === 'Known' ? allergies : [], conditions, medications });
       toast('Medical history updated');
       onSaved(saved);
     } catch (err) {
@@ -116,6 +125,52 @@ function HistoryEditor({ patientId, history, onSaved, onCancel }: { patientId: s
         </>
       )}
       <ChipMultiSelect label="Relevant conditions" options={conditionOptions} value={conditions} onChange={setConditions} />
+      <fieldset className="stack stack--sm">
+        <legend className="field__label">Current medicines</legend>
+        {medications.length ? (
+          <ul className="list list--boxed">
+            {medications.map((m) => (
+              <li key={m.name} className="list__item">
+                <div>
+                  <div className="list__title">{m.name}</div>
+                  <div className="list__meta">{[m.dose, m.frequency].filter(Boolean).join(' · ') || 'Dose not recorded'}</div>
+                </div>
+                <Button variant="link" size="sm" aria-label={`Remove ${m.name}`} onClick={() => setMedications((list) => list.filter((x) => x !== m))}>
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No current medicines recorded.</p>
+        )}
+        <div className="form-grid">
+          <TextField label="Medicine" list="medication-terms" autoComplete="off" value={medName} onChange={(e) => setMedName(e.target.value)} />
+          <TextField label="Dose" autoComplete="off" value={medDose} onChange={(e) => setMedDose(e.target.value)} />
+          <TextField label="How often" autoComplete="off" value={medFrequency} onChange={(e) => setMedFrequency(e.target.value)} />
+        </div>
+        <datalist id="medication-terms">
+          {catalog.medication.map((m) => (
+            <option key={m.label} value={m.label} />
+          ))}
+        </datalist>
+        <div>
+          <Button
+            variant="secondary"
+            disabled={medName.trim().length < 2}
+            onClick={() => {
+              const name = medName.trim();
+              setMedications((list) => [...list.filter((x) => x.name.toLowerCase() !== name.toLowerCase()), { name, dose: medDose.trim() || null, frequency: medFrequency.trim() || null }]);
+              setMedName('');
+              setMedDose('');
+              setMedFrequency('');
+            }}
+          >
+            Add medicine
+          </Button>
+        </div>
+        <p className="field__hint">Names from the clinic's medication list are checked by the safety rules; other names are recorded but not checked.</p>
+      </fieldset>
       {error && <span className="field__error">{error}</span>}
       <div className="row">
         <Button loading={busy} onClick={() => void save()}>
@@ -130,7 +185,7 @@ function HistoryEditor({ patientId, history, onSaved, onCancel }: { patientId: s
   );
 }
 
-export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, readOnly, onOpenAssistant }: StepProps) {
+export function HistoryStep({ draft, dispatch, visit, catalog, alerts, history, onHistorySaved, readOnly, onOpenAssistant }: StepProps) {
   const [editing, setEditing] = useState(false);
   return (
     <div className="stack">
@@ -138,6 +193,7 @@ export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, r
         Safety first. Confirm allergies and relevant conditions before clinical decisions or prescriptions.
       </StepIntro>
       <AllergyBanner history={history} />
+      <SafetyAlerts alerts={alerts} />
       {!readOnly && onOpenAssistant && (
         <section className="ai-card">
           <span className="ai-card__icon" aria-hidden="true">
@@ -160,6 +216,19 @@ export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, r
               {history.conditions.map((h) => (
                 <li key={h}>
                   <Icon name="check" size={16} /> {h}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">None recorded.</p>
+          )}
+          <h3 style={{ marginTop: 'var(--sp-4)' }}>Current medicines</h3>
+          {history.medications?.length ? (
+            <ul className="checklist">
+              {history.medications.map((m) => (
+                <li key={m.name}>
+                  <Icon name="pill" size={16} /> {m.name}
+                  {(m.dose || m.frequency) && <span className="muted"> · {[m.dose, m.frequency].filter(Boolean).join(' · ')}</span>}
                 </li>
               ))}
             </ul>
@@ -193,6 +262,7 @@ export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, r
           <HistoryEditor
             patientId={visit.patient.id}
             history={history}
+            catalog={catalog}
             onSaved={(h) => {
               onHistorySaved(h);
               setEditing(false);
@@ -202,7 +272,7 @@ export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, r
         ) : (
           <div>
             <Button variant="secondary" icon={<Icon name="edit" size={16} />} onClick={() => setEditing(true)}>
-              Update allergies & conditions
+              Update allergies, conditions & medicines
             </Button>
           </div>
         ))}
@@ -217,7 +287,7 @@ export function HistoryStep({ draft, dispatch, visit, history, onHistorySaved, r
 }
 
 /* ---------------- 2. Diagnosis ---------------- */
-export function DiagnosisStep({ draft, dispatch, stepHref, readOnly }: StepProps) {
+export function DiagnosisStep({ draft, dispatch, catalog, stepHref, readOnly }: StepProps) {
   const set = (patch: Partial<VisitDraft>) => dispatch({ type: 'set', patch });
   return (
     <div className="stack">
@@ -226,7 +296,7 @@ export function DiagnosisStep({ draft, dispatch, stepHref, readOnly }: StepProps
       </StepIntro>
       <Alert tone="info">Findings and assessments are entered by you. Dental Clinic never generates a diagnosis or treatment recommendation.</Alert>
       <section className="subcard">
-        <ChipMultiSelect label="1. Chief complaint" hint="Choose all that apply." options={CATALOG.complaints} value={draft.complaints} onChange={(complaints) => set({ complaints })} disabled={readOnly} />
+        <ChipMultiSelect label="1. Chief complaint" hint="Choose all that apply." options={labels(catalog.complaint, draft.complaints)} value={draft.complaints} onChange={(complaints) => set({ complaints })} disabled={readOnly} />
       </section>
       <div className="grid-2">
         <section className="subcard">
@@ -236,15 +306,15 @@ export function DiagnosisStep({ draft, dispatch, stepHref, readOnly }: StepProps
             value={draft.category}
             disabled={readOnly}
             onChange={(e) => set({ category: e.target.value })}
-            options={CATALOG.categories.map((c) => ({ value: c, label: c }))}
+            options={labels(catalog.assessment, draft.category ? [draft.category] : []).map((c) => ({ value: c, label: c }))}
           />
         </section>
         <section className="subcard">
           <RadioChips
             label="3. Severity / priority"
             hint="Your clinical estimate — never calculated automatically."
-            options={CATALOG.severity}
-            value={draft.severity as (typeof CATALOG.severity)[number] | ''}
+            options={SEVERITY}
+            value={draft.severity as (typeof SEVERITY)[number] | ''}
             disabled={readOnly}
             onChange={(severity) => set({ severity })}
           />
@@ -259,7 +329,7 @@ export function DiagnosisStep({ draft, dispatch, stepHref, readOnly }: StepProps
         </div>
       </section>
       <section className="subcard">
-        <ChipMultiSelect label="5. Observed findings" options={CATALOG.findings} value={draft.findings} onChange={(findings) => set({ findings })} disabled={readOnly} />
+        <ChipMultiSelect label="5. Observed findings" options={labels(catalog.finding, draft.findings)} value={draft.findings} onChange={(findings) => set({ findings })} disabled={readOnly} />
       </section>
       <TextareaField
         label="Clinical notes (optional)"
@@ -274,7 +344,7 @@ export function DiagnosisStep({ draft, dispatch, stepHref, readOnly }: StepProps
 }
 
 /* ---------------- 3. Dental chart ---------------- */
-export function ChartStep({ draft, dispatch, visit, readOnly }: StepProps) {
+export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepProps) {
   const age = ageFrom(visit.patient.dateOfBirth ?? undefined);
   const hasPrimaryFindings = draft.toothFindings.some((f) => f.tooth >= 51);
   const [dentition, setDentition] = useState<Dentition>(hasPrimaryFindings || (age !== undefined && age < 6) || Number(draft.tooth) >= 51 ? 'primary' : 'permanent');
@@ -355,7 +425,7 @@ export function ChartStep({ draft, dispatch, visit, readOnly }: StepProps) {
                 value={finding}
                 disabled={readOnly}
                 onChange={(e) => setFinding(e.target.value)}
-                options={CATALOG.toothFindings.map((f) => ({ value: f, label: f }))}
+                options={labels(catalog.toothFinding).map((f) => ({ value: f, label: f }))}
               />
               {!readOnly && (
                 <>
@@ -468,7 +538,7 @@ function EarlierPlan({ draft, dispatch, visit, readOnly }: Pick<StepProps, 'draf
   );
 }
 
-export function TreatmentStep({ draft, dispatch, visit, readOnly }: StepProps) {
+export function TreatmentStep({ draft, dispatch, visit, catalog, alerts, readOnly }: StepProps) {
   const [procedure, setProcedure] = useState('');
   const [tooth, setTooth] = useState(draft.tooth);
   const [doneToday, setDoneToday] = useState(false);
@@ -477,11 +547,12 @@ export function TreatmentStep({ draft, dispatch, visit, readOnly }: StepProps) {
       <StepIntro n={4} title="Treatment plan">
         Add next steps linked to a tooth or the overall assessment. Optional when nothing is needed.
       </StepIntro>
+      {!readOnly && <SafetyAlerts alerts={alerts.filter((a) => a.level !== 'info')} />}
       <EarlierPlan draft={draft} dispatch={dispatch} visit={visit} readOnly={readOnly} />
       {!readOnly && (
         <>
           <div className="form-grid">
-            <SelectField label="Treatment / next step" placeholder="Select a procedure" value={procedure} onChange={(e) => setProcedure(e.target.value)} options={CATALOG.procedures.map((p) => ({ value: p, label: p }))} />
+            <SelectField label="Treatment / next step" placeholder="Select a procedure" value={procedure} onChange={(e) => setProcedure(e.target.value)} options={catalog.procedure.map((p) => ({ value: p.label, label: p.invasive ? `${p.label} (invasive)` : p.label }))} />
             <SelectField label="Tooth (if applicable)" placeholder="Not tooth-specific" value={tooth} onChange={(e) => setTooth(e.target.value)} options={TOOTH_OPTIONS} />
           </div>
           <CheckboxField checked={doneToday} onChange={setDoneToday} label="Performed during this visit (otherwise planned)" />
@@ -531,7 +602,7 @@ export function TreatmentStep({ draft, dispatch, visit, readOnly }: StepProps) {
 }
 
 /* ---------------- 5. Prescription ---------------- */
-export function PrescriptionStep({ draft, dispatch, history, readOnly }: StepProps) {
+export function PrescriptionStep({ draft, dispatch, history, catalog, alerts, readOnly }: StepProps) {
   const [medication, setMedication] = useState('');
   const [instructions, setInstructions] = useState('');
   const [error, setError] = useState<string>();
@@ -541,10 +612,11 @@ export function PrescriptionStep({ draft, dispatch, history, readOnly }: StepPro
         Add medication only if needed. Concluding a visit with no prescription is a valid outcome.
       </StepIntro>
       <AllergyBanner history={history} context="prescribing" />
+      <SafetyAlerts alerts={alerts} />
       {!readOnly && (
         <>
           <div className="form-grid">
-            <TextField label="Medication" autoComplete="off" value={medication} error={error && !medication.trim() ? error : undefined} onChange={(e) => setMedication(e.target.value)} />
+            <TextField label="Medication" list="prescription-terms" autoComplete="off" value={medication} error={error && !medication.trim() ? error : undefined} onChange={(e) => setMedication(e.target.value)} />
             <TextField
               label="Instructions"
               hint="Dose, frequency and duration, as you would write them."
@@ -554,6 +626,11 @@ export function PrescriptionStep({ draft, dispatch, history, readOnly }: StepPro
               onChange={(e) => setInstructions(e.target.value)}
             />
           </div>
+          <datalist id="prescription-terms">
+            {catalog.medication.map((m) => (
+              <option key={m.label} value={m.label} />
+            ))}
+          </datalist>
           <div>
             <Button
               icon={<Icon name="pill" size={18} />}
@@ -596,7 +673,7 @@ export function PrescriptionStep({ draft, dispatch, history, readOnly }: StepPro
       ) : (
         <EmptyState compact icon="pill" title="No medication added" body="That is fine when no prescription is needed." />
       )}
-      <p className="note">No automated dosage, interaction or allergy checking is performed. Verify against an approved clinical source.</p>
+      <p className="note">Safety rules check recorded allergies and risk conditions against medicines in the clinic's medication list only. No dosage or drug-interaction checking is performed: verify against an approved clinical source.</p>
     </div>
   );
 }
@@ -606,6 +683,8 @@ export function ReviewStep({
   draft,
   dispatch,
   visit,
+  catalog,
+  alerts,
   history,
   stepHref,
   readOnly,
@@ -613,8 +692,20 @@ export function ReviewStep({
   setConfirmed,
   signing,
   onSign,
-}: StepProps & { confirmed: boolean; setConfirmed: (v: boolean) => void; signing: boolean; onSign: () => void }) {
+  acks,
+  setAck,
+}: StepProps & {
+  confirmed: boolean;
+  setConfirmed: (v: boolean) => void;
+  signing: boolean;
+  onSign: () => void;
+  /** Reasons typed for high alerts, by alert code. */
+  acks: Record<string, string>;
+  setAck: (code: string, reason: string) => void;
+}) {
   const blockers = finalizeBlockers(draft);
+  const mustAcknowledge = readOnly ? [] : alerts.filter((a) => a.requiresAcknowledgement);
+  const unacknowledged = mustAcknowledge.filter((a) => (acks[a.code] ?? '').trim().length < 5);
   const shared = draft.plan.filter((p) => p.shared).length + draft.prescriptions.filter((p) => p.shared).length + draft.referrals.filter((r) => r.shared).length;
   return (
     <div className="stack">
@@ -625,6 +716,7 @@ export function ReviewStep({
         items={[
           { label: 'Patient', value: `${visit.patient.fullName} · ${visit.patient.code}` },
           { label: 'Allergies', value: history.allergyStatus === 'Known' ? history.allergies.join(', ') : history.allergyStatus === 'None' ? 'None documented' : 'Unknown' },
+          { label: 'Current medicines', value: history.medications?.length ? history.medications.map((m) => m.name).join(', ') : 'None recorded' },
           { label: 'Chief complaint', value: draft.complaints.join(', ') || 'Not entered' },
           { label: 'Assessment', value: [draft.category, draft.severity, draft.tooth && `tooth ${draft.tooth}`].filter(Boolean).join(' · ') || 'Not entered' },
           { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
@@ -638,7 +730,7 @@ export function ReviewStep({
       <section className="subcard stack stack--sm">
         <ChipMultiSelect
           label="Referral (optional)"
-          options={CATALOG.referrals}
+          options={labels(catalog.referral, draft.referrals.map((r) => r.destination))}
           value={draft.referrals.map((r) => r.destination)}
           disabled={readOnly}
           onChange={(next) => {
@@ -660,6 +752,38 @@ export function ReviewStep({
         ))}
         <p className="field__hint">Reception sees only the referral destination to arrange it; the reason stays private.</p>
       </section>
+      {!readOnly && <SafetyAlerts alerts={alerts.filter((a) => !a.requiresAcknowledgement)} />}
+      {mustAcknowledge.length > 0 && (
+        <section className="stack stack--sm" aria-label="Safety acknowledgements">
+          <Alert tone="error" title="High safety alerts need your decision">
+            Change the plan or prescription, or record why you are proceeding. Your reason is kept with the signed visit and the clinical lead can review it.
+          </Alert>
+          {mustAcknowledge.map((a) => (
+            <div key={a.code} className="ack">
+              <div>
+                <strong>{a.title}</strong>
+                <div className="field__hint">{a.detail}</div>
+              </div>
+              <TextareaField label={`Reason for proceeding: ${a.title}`} rows={2} maxLength={300} value={acks[a.code] ?? ''} onChange={(e) => setAck(a.code, e.target.value)} />
+            </div>
+          ))}
+        </section>
+      )}
+      {readOnly && (visit.safetyAcknowledgements?.length ?? 0) > 0 && (
+        <section className="subcard stack stack--sm" aria-label="Safety alerts acknowledged at signing">
+          <h3>Safety alerts acknowledged at signing</h3>
+          <ul className="list">
+            {visit.safetyAcknowledgements!.map((a) => (
+              <li key={a.code} className="list__item">
+                <div>
+                  <div className="list__title">{a.title}</div>
+                  <div className="list__meta">Reason: {a.reason}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {readOnly ? (
         <Alert tone="success" title="Signed">
           Signed by {visit.signedBy ?? 'the doctor'} on {visit.signedAt ? new Date(visit.signedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}.
@@ -693,7 +817,7 @@ export function ReviewStep({
             <p className="note" style={{ margin: 0 }}>
               Signing completes the appointment and locks this record. Shared items become visible in the patient's portal.
             </p>
-            <Button icon={<Icon name="check" size={18} />} disabled={blockers.length > 0 || !confirmed} loading={signing} loadingLabel="Signing" onClick={onSign}>
+            <Button icon={<Icon name="check" size={18} />} disabled={blockers.length > 0 || !confirmed || unacknowledged.length > 0} loading={signing} loadingLabel="Signing" onClick={onSign}>
               Sign & finalize visit
             </Button>
           </div>

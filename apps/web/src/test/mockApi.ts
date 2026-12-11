@@ -13,6 +13,22 @@ export const services = [
   { id: 's2', name: 'Filling', description: 'Restorations.' },
 ];
 
+const term = (label: string, extra: { riskFlags?: string[]; drugClass?: string; invasive?: boolean } = {}) => ({ label, riskFlags: extra.riskFlags ?? [], drugClass: extra.drugClass ?? null, invasive: extra.invasive ?? false });
+const terms = (...labels: string[]) => labels.map((l) => term(l));
+
+/** Active clinical terminology as returned by GET /api/catalog (synthetic, mirrors the server's version-1 seed). */
+export const catalogFixture = {
+  complaint: terms('Tooth pain', 'Sensitivity', 'Swelling', 'Bleeding gums', 'Broken tooth', 'Jaw discomfort', 'Routine check-up', 'Other'),
+  finding: terms('Visible cavity', 'Tenderness', 'Sensitivity to cold', 'Gingival inflammation', 'Fractured restoration', 'Radiographic finding', 'No visible abnormality'),
+  assessment: terms('Dental caries', 'Pulpal condition', 'Periodontal condition', 'Tooth fracture', 'Occlusion / orthodontic', 'Preventive review', 'Other'),
+  toothFinding: terms('Caries (observed)', 'Restoration present', 'Fracture suspected', 'Missing tooth', 'Needs review'),
+  procedure: [...terms('Composite restoration', 'Cleaning / scaling', 'Root canal evaluation', 'Crown planning', 'Extraction assessment', 'Preventive follow-up'), term('Simple extraction', { invasive: true }), term('Other')],
+  referral: terms('Orthodontics', 'Oral surgery', 'Imaging review', 'Periodontics', 'General medical review'),
+  allergy: terms('Penicillin', 'Latex', 'Local anaesthetic', 'NSAIDs', 'Chlorhexidine', 'Iodine'),
+  condition: [term('Diabetes', { riskFlags: ['diabetes'] }), term('Hypertension', { riskFlags: ['cardiac'] }), term('Asthma', { riskFlags: ['asthma'] }), term('Anticoagulant therapy', { riskFlags: ['bleeding'] }), term('Pregnancy', { riskFlags: ['pregnancy'] })],
+  medication: [term('Warfarin', { riskFlags: ['bleeding'] }), term('Amoxicillin', { drugClass: 'Penicillin' }), term('Ibuprofen', { drugClass: 'NSAIDs' }), term('Paracetamol')],
+};
+
 export function appt(over: Partial<Appointment> = {}): Appointment {
   return {
     id: 'a1', reference: 'A-TEST01', date: '2026-12-02', time: '09:00', status: 'Confirmed', doctorId: 'd1', doctorName: 'Dr. Layla Ahmed',
@@ -67,6 +83,7 @@ function defaults(method: string, path: string): unknown {
   if (method !== 'GET') return {};
   if (path === '/api/public/doctors') return doctors;
   if (path === '/api/public/services') return services;
+  if (path === '/api/catalog') return catalogFixture;
   if (path === '/api/public/clinic') return { today: '2026-12-02', now: new Date().toISOString(), timeZone: 'Africa/Cairo', slotMinutes: 30 };
   if (path === '/api/public/slots') return { date: '2026-12-03', times: ['09:00', '09:30', '10:00'] };
   if (path === '/api/doctor/queue') return { date: '2026-12-02', appointments: [], safety: {} };

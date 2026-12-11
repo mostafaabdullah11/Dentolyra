@@ -49,6 +49,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<VisitAmendment> Amendments => Set<VisitAmendment>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
     public DbSet<AssistantNote> AssistantNotes => Set<AssistantNote>();
+    public DbSet<CatalogEntry> Catalog => Set<CatalogEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -135,10 +136,21 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
 
         b.Entity<FollowUpContact>(e => e.HasIndex(x => new { x.Kind, x.TargetId }));
 
+        b.Entity<CatalogEntry>(e =>
+        {
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Label).HasMaxLength(80);
+            e.Property(x => x.DrugClass).HasMaxLength(40);
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasIndex(x => new { x.Kind, x.Active, x.SortOrder });
+            // Case-insensitive uniqueness of (Kind, lower(Label)) is a raw index created in the migration.
+        });
+
         b.Entity<MedicalHistoryEntry>(e =>
         {
             e.HasIndex(x => new { x.PatientId, x.RecordedAt });
             e.Property(x => x.AllergyStatus).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Medications).HasColumnType("jsonb").HasConversion(Json.Converter<List<MedicationEntry>>(), Json.Comparer<List<MedicationEntry>>());
             e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId);
         });
 
@@ -148,6 +160,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.HasIndex(x => x.PatientId);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
             e.Property(x => x.Version).IsRowVersion();
+            e.Property(x => x.SafetyAcknowledgements).HasColumnType("jsonb").HasConversion(Json.Converter<List<SafetyAcknowledgement>>(), Json.Comparer<List<SafetyAcknowledgement>>());
             e.HasOne(x => x.Appointment).WithMany().HasForeignKey(x => x.AppointmentId);
             e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId);
             e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId);

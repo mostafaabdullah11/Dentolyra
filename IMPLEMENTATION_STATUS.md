@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 2: Clinical information system** (Phase 1 complete) |
-| Last verified commit | Phase 1 commit on `platform-upgrade` (see `git log`) — 90 API / 55 web / 22 E2E passing |
+| Current phase | **Phase 2: Clinical information system** — slice 2a done (terminology, medicines, safety checks) |
+| Last verified commit | Phase 2a commit on `platform-upgrade` (see `git log`) — 102 API / 62 web / 23 E2E passing |
 
 ## Phase checklist
 
@@ -15,7 +15,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 0 | Done | `3b9d7d6`…`e98a202` | Original university scope. See `CURRENT_SYSTEM_AUDIT.md` |
 | Planning | Done | (this commit) | `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md` |
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
-| 2 Clinical information system | Not started | — | |
+| 2 Clinical information system | In progress | 2a on `platform-upgrade` | 2a terminology/medicines/safety done; screenshots in `docs/screenshots/phase-2/` |
 | 3 Charting and visualization | Not started | — | |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
@@ -47,6 +47,21 @@ Update this file at the end of every work session and phase. Future sessions res
 - The audit viewer filters by action and date in the UI; filtering by person is available in the API only.
 - Single API instance assumed: rate limits and the AI model queue are per process (data-protection keys are already shared through the database).
 - Backups are run on demand (`clinic-ops backup`); scheduling and off-site copies are the host's job (see `DEPLOYMENT.md`).
+
+## Phase 2 items
+
+- [x] 2a Configurable clinical terminology — table `Catalog` (9 kinds) seeded by migration, unique per kind (case-insensitive); clinical lead adds, edits, hides and restores terms with safety flags, allergy/drug groups and invasive markers (audited, `xmin` concurrency); every visit list reads from it
+- [x] 2a Current medicines (name, dose, frequency) in the versioned medical history
+- [x] 2a Rule-based safety checks (labelled "Rule-based · not AI") on the record, the visit sidebar, treatment, prescription and review steps; high alerts block signing until a reason (≥5 characters) is recorded; reasons are frozen in the signed visit and audited (`SafetyAlertOverridden`)
+- [ ] 2b Unified patient timeline
+- [ ] 2c Structured examination and SOAP view
+- [ ] 2d Note templates
+- [ ] 2e Multi-visit treatment plans (phases, priorities, alternatives, acceptance, digital consent, progress)
+- [ ] 2f Printable prescriptions and clinical reports
+
+### Phase 2a known limits (honest)
+- Rules match catalogue terms only (exact or contained label, minimum 4 characters); medicines typed outside the catalogue get an "unchecked" note instead of a check.
+- No licensed drug-interaction or dosing database; the default catalogue is demonstration content that needs dentist review.
 
 ## Known blockers (external)
 - **Docker** is not installed on the development machine. Container files can be written, but building and running them can't be verified here.

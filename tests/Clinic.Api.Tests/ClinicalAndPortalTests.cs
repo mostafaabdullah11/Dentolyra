@@ -100,6 +100,9 @@ public sealed class ClinicalAndPortalTests(ClinicApiFactory f)
 
         var version = saved.GetProperty("version").GetUInt32();
         Assert.Equal((HttpStatusCode)422, (await doctor.Post($"/api/visits/{visitId}/sign", new { version, confirmed = false })).StatusCode);
+        // Prescribing with allergy status Unknown is a high safety alert: record the allergy history first.
+        Assert.Equal((HttpStatusCode)422, (await doctor.Post($"/api/visits/{visitId}/sign", new { version, confirmed = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await doctor.Put($"/api/doctor/patients/{patientId}/history", new { allergyStatus = "None", allergies = Array.Empty<string>(), conditions = Array.Empty<string>() })).StatusCode);
         var signed = await doctor.Post($"/api/visits/{visitId}/sign", new { version, confirmed = true });
         Assert.Equal(HttpStatusCode.OK, signed.StatusCode);
 

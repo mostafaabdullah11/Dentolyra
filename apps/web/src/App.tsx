@@ -5,6 +5,7 @@ import { PublicLayout } from './components/layout/PublicLayout';
 import { WorkspaceLayout, type RouteHandle } from './components/layout/WorkspaceLayout';
 import { VisitWorkspacePage } from './features/visit/VisitWorkspace';
 import { DoctorAuditPage, DoctorTeamPage } from './pages/doctor/AdminPages';
+import { DoctorTerminologyPage } from './pages/doctor/TerminologyPage';
 import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
 import { AccountPage } from './pages/AccountPages';
 import { DoctorTodayPage } from './pages/doctor/DoctorToday';
@@ -67,6 +68,7 @@ export const routes: RouteObject[] = [
         { path: 'follow-ups', element: <DoctorFollowUpsPage /> },
         { path: 'team', element: <DoctorTeamPage />, handle: crumb('Clinic team') },
         { path: 'audit', element: <DoctorAuditPage />, handle: crumb('Audit log') },
+        { path: 'terminology', element: <DoctorTerminologyPage />, handle: crumb('Clinical terminology') },
         { path: 'account', element: <AccountPage />, handle: crumb('My account') },
       ]),
 

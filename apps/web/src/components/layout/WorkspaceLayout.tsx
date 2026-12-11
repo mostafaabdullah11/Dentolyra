@@ -33,6 +33,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
           items: [
             ...base.items,
             { to: '/doctor/team', label: 'Clinic team', icon: 'users' as const },
+            { to: '/doctor/terminology', label: 'Terminology', icon: 'clipboard' as const },
             { to: '/doctor/audit', label: 'Audit log', icon: 'shield' as const },
           ],
         }

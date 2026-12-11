@@ -63,12 +63,12 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Safe concurrent chart-number generation | All | Implemented (PostgreSQL sequence; concurrent-registration test) | 1 |
 | Identity corrections with history | All | Implemented (name/DOB with mandatory reason and history) | 1 |
 | Medical history with allergy Known/None/Unknown, versioned | All | Implemented | — |
-| Current medications list | All | Missing | 2 |
-| Medical risk alerts (anticoagulants, pregnancy, bisphosphonates, etc.) | Dentrix, CareStack | Partial (shown, no rules) | 2 |
+| Current medications list | All | Implemented (name, dose, frequency in the versioned medical history; catalogue suggestions; free text allowed) | 2 |
+| Medical risk alerts (anticoagulants, pregnancy, bisphosphonates, etc.) | Dentrix, CareStack | Implemented (rule-based, labelled "not AI"): allergy-group conflicts, unknown allergies, bleeding, antiresorptive/MRONJ, radiotherapy, healing, cardiac, pregnancy, NSAID-asthma; high alerts need a reason at signing, frozen with the visit and audited. Catalogue needs dentist review; no licensed drug-interaction data | 2 |
 | Unified patient timeline | CareStack, Dentally | Missing | 2 |
 | Structured examination (extra-oral, intra-oral, soft tissue) | Open Dental, Dentrix | Missing | 2 |
 | Diagnosis-first workflow, SOAP notes | CareStack | Partial (guided diagnosis exists) | 2 |
-| Configurable terminology and note templates | CareStack, Dentrix | Missing (hard-coded catalogues) | 2 |
+| Configurable terminology and note templates | CareStack, Dentrix | Partial: terminology implemented (9 lists managed by the clinical lead in the database, with safety flags, drug groups and invasive procedures; audited, optimistic concurrency). Note templates pending | 2 |
 | Multi-visit treatment plans: phases, priorities, alternatives | Dentrix, CareStack | Missing | 2 |
 | Case acceptance and digital informed consent | Dentrix, Dentally (online signing) | Missing | 2 |
 | Treatment completion across visits | All | Partial: later visits complete earlier planned steps (signed plan untouched; follow-ups and portal updated). Phased multi-visit plans come in Phase 2 | 1, 2 |
