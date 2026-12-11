@@ -41,6 +41,7 @@ export function appt(over: Partial<Appointment> = {}): Appointment {
 export const emptyDraftPayload = (): DraftPayload => ({
   historyReviewed: false, complaints: [], category: '', severity: '', tooth: '', findings: [], notes: '',
   toothFindings: [], plan: [], prescriptions: [], referrals: [], completedSteps: [],
+  examination: { bpSystolic: null, bpDiastolic: null, pulse: null, facialSymmetry: null, tmj: null, lymphNodes: null, maxOpeningMm: null, extraOralNote: null, softTissue: [], oralHygiene: null, bpe: [] },
 });
 
 export function visitDetail(over: Partial<VisitDetail> = {}): VisitDetail {

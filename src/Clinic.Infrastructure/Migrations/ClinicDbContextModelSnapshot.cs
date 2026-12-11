@@ -1062,6 +1062,10 @@ namespace Clinic.Infrastructure.Migrations
                     b.Property<Guid>("DoctorId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Examination")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.PrimitiveCollection<string[]>("Findings")
                         .IsRequired()
                         .HasColumnType("text[]");

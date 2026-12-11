@@ -67,6 +67,7 @@ public static class PatientTimeline
             if (v.Complaints.Length > 0) items.Add($"Complaint: {string.Join(", ", v.Complaints)}");
             if (v.Findings.Length > 0) items.Add($"Findings: {string.Join(", ", v.Findings)}");
             foreach (var f in v.ToothFindings.OrderBy(f => f.CreatedAt)) items.Add($"Tooth {f.Tooth}: {f.Finding}");
+            items.AddRange(ExaminationLines(v.Examination));
             events.Add(E($"visit-{v.Id}", at, TimelineTypes.Visit, $"Visit signed · {Assessment(v) ?? "no assessment recorded"}",
                 v.Notes, Name(v.SignedBy) ?? doctor, v.Id, "success", items));
 
@@ -219,7 +220,33 @@ public static class PatientTimeline
         static string Med(MedicationEntry m) => string.Join(" · ", new[] { m.Name, m.Dose, m.Frequency }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
-    private static string Proc(string procedure, int? tooth) => tooth is { } t ? $"{procedure} (tooth {t})" : procedure;
+    /// <summary>Short lines for what the examination recorded; normal extra-oral and soft-tissue items are summarised, not listed.</summary>
+    public static List<string> ExaminationLines(VisitExamination? x)
+    {
+        var lines = new List<string>();
+        if (VisitExamination.IsEmpty(x)) return lines;
+        var vitals = new List<string>();
+        if (x!.BpSystolic is { } s && x.BpDiastolic is { } d) vitals.Add($"BP {s}/{d} mmHg");
+        if (x.Pulse is { } p) vitals.Add($"pulse {p}/min");
+        if (vitals.Count > 0) lines.Add($"Vital signs: {string.Join(", ", vitals)}");
+        var extra = new List<string>();
+        if (x.FacialSymmetry is { } fs && fs != "Normal") extra.Add($"facial {fs.ToLowerInvariant()}");
+        if (x.Tmj is { } tmj && tmj != "Normal") extra.Add($"TMJ {tmj.ToLowerInvariant()}");
+        if (x.LymphNodes is { } ln && ln != "Normal") extra.Add($"lymph nodes {ln.ToLowerInvariant()}");
+        if (x.MaxOpeningMm is { } mo) extra.Add($"opening {mo} mm");
+        if (extra.Count > 0) lines.Add($"Extra-oral: {string.Join(", ", extra)}");
+        var abnormal = x.SoftTissue.Where(t => t.Status == "Abnormal").Select(t => $"{t.Site} ({t.Note})").ToList();
+        if (abnormal.Count > 0) lines.Add($"Soft tissue: {string.Join("; ", abnormal)}");
+        else if (x.SoftTissue.Count > 0) lines.Add($"Soft tissue: no abnormality at {x.SoftTissue.Count} site(s) examined");
+        if (x.OralHygiene is { } oh) lines.Add($"Oral hygiene: {oh}");
+        if (x.Bpe is { Length: 6 } b) lines.Add($"BPE: {Code(b[0])} {Code(b[1])} {Code(b[2])} / {Code(b[5])} {Code(b[4])} {Code(b[3])}");
+        return lines;
+
+        static string Code(string c) => string.IsNullOrEmpty(c) ? "–" : c;
+    }
+
+    private static string Proc(
+string procedure, int? tooth) => tooth is { } t ? $"{procedure} (tooth {t})" : procedure;
     private static string? Assessment(Visit v) =>
         string.Join(" · ", new[] { v.Category, v.Severity, v.Tooth is { } t ? $"tooth {t}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } s ? s : null;
     private static string? Summary(Visit v) => v.Complaints.Length > 0 ? $"Complaint: {string.Join(", ", v.Complaints)}" : null;

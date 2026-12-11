@@ -16,7 +16,8 @@ import { Icon } from '../../components/ui/Icon';
 import { EmptyState, LoadingState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { webglAvailable } from '../odontogram/Odontogram3D';
-import { SEVERITY, finalizeBlockers, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
+import { SoapNote, examLines } from './SoapNote';
+import { SEVERITY, STEPS, examIsEmpty, finalizeBlockers, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
 
 const Odontogram3D = lazy(() => import('../odontogram/Odontogram3D'));
 
@@ -40,7 +41,7 @@ const PRIMARY_OPTIONS = ALL_PRIMARY_TEETH.map((n) => ({ value: String(n), label:
 /** Diagnosis/treatment selectors: permanent teeth first, then primary (child) teeth. */
 const TOOTH_OPTIONS = [...PERMANENT_OPTIONS, ...PRIMARY_OPTIONS];
 
-function StepIntro({ title, children, n }: { title: string; children: ReactNode; n: number }) {
+export function StepIntro({ title, children, n }: { title: string; children: ReactNode; n: number }) {
   return (
     <div className="step-intro">
       <div>
@@ -48,7 +49,7 @@ function StepIntro({ title, children, n }: { title: string; children: ReactNode;
         <p>{children}</p>
       </div>
       <Badge tone="info" dot={false}>
-        Step {n} of 6
+        Step {n} of {STEPS.length}
       </Badge>
     </div>
   );
@@ -291,7 +292,7 @@ export function DiagnosisStep({ draft, dispatch, catalog, stepHref, readOnly }: 
   const set = (patch: Partial<VisitDraft>) => dispatch({ type: 'set', patch });
   return (
     <div className="stack">
-      <StepIntro n={2} title="Diagnosis">
+      <StepIntro n={3} title="Diagnosis">
         Guided, structured documentation. Select findings and assessment; add free text only when needed.
       </StepIntro>
       <Alert tone="info">Findings and assessments are entered by you. Dental Clinic never generates a diagnosis or treatment recommendation.</Alert>
@@ -367,7 +368,7 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
 
   return (
     <div className="stack">
-      <StepIntro n={3} title="Dental chart">
+      <StepIntro n={4} title="Dental chart">
         Select a tooth, then record a finding. The 3D and 2D views share FDI numbering and the same saved findings.
       </StepIntro>
       <div className="row row--between" style={{ alignItems: 'center' }}>
@@ -544,7 +545,7 @@ export function TreatmentStep({ draft, dispatch, visit, catalog, alerts, readOnl
   const [doneToday, setDoneToday] = useState(false);
   return (
     <div className="stack">
-      <StepIntro n={4} title="Treatment plan">
+      <StepIntro n={5} title="Treatment plan">
         Add next steps linked to a tooth or the overall assessment. Optional when nothing is needed.
       </StepIntro>
       {!readOnly && <SafetyAlerts alerts={alerts.filter((a) => a.level !== 'info')} />}
@@ -608,7 +609,7 @@ export function PrescriptionStep({ draft, dispatch, history, catalog, alerts, re
   const [error, setError] = useState<string>();
   return (
     <div className="stack">
-      <StepIntro n={5} title="Prescription">
+      <StepIntro n={6} title="Prescription">
         Add medication only if needed. Concluding a visit with no prescription is a valid outcome.
       </StepIntro>
       <AllergyBanner history={history} context="prescribing" />
@@ -707,11 +708,30 @@ export function ReviewStep({
   const mustAcknowledge = readOnly ? [] : alerts.filter((a) => a.requiresAcknowledgement);
   const unacknowledged = mustAcknowledge.filter((a) => (acks[a.code] ?? '').trim().length < 5);
   const shared = draft.plan.filter((p) => p.shared).length + draft.prescriptions.filter((p) => p.shared).length + draft.referrals.filter((r) => r.shared).length;
+  const [view, setView] = useState<'summary' | 'soap'>('summary');
+  const examRows = examLines(draft.examination);
   return (
     <div className="stack">
-      <StepIntro n={6} title={readOnly ? 'Signed visit' : 'Review & sign'}>
+      <StepIntro n={7} title={readOnly ? 'Signed visit' : 'Review & sign'}>
         {readOnly ? 'This visit is signed and can no longer be edited. Corrections are added as amendments.' : 'One final check. Confirm the patient and your entries before signing.'}
       </StepIntro>
+      {readOnly && visit.historyChangedSinceSigning && (
+        <Alert tone="info" title="Medical history has changed since signing">
+          This visit shows the medical history as it was when it was signed. Open the patient record for the current history.
+        </Alert>
+      )}
+      <Segmented
+        label="Review view"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'summary', label: 'Summary' },
+          { value: 'soap', label: 'SOAP note' },
+        ]}
+      />
+      {view === 'soap' ? (
+        <SoapNote draft={draft} history={history} visit={visit} />
+      ) : (
       <Summary
         items={[
           { label: 'Patient', value: `${visit.patient.fullName} · ${visit.patient.code}` },
@@ -719,6 +739,7 @@ export function ReviewStep({
           { label: 'Current medicines', value: history.medications?.length ? history.medications.map((m) => m.name).join(', ') : 'None recorded' },
           { label: 'Chief complaint', value: draft.complaints.join(', ') || 'Not entered' },
           { label: 'Assessment', value: [draft.category, draft.severity, draft.tooth && `tooth ${draft.tooth}`].filter(Boolean).join(' · ') || 'Not entered' },
+          { label: 'Examination', value: examIsEmpty(draft.examination) ? 'Not recorded' : examRows.filter((r) => !/^Not (examined|recorded)$/.test(r.value)).map((r) => `${r.label}: ${r.value}`).join(' · ') },
           { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
           { label: 'Dental chart', value: `${draft.toothFindings.length} teeth with findings` },
           { label: 'Treatment plan', value: draft.plan.length ? `${draft.plan.length} step(s)` : 'None' },
@@ -727,6 +748,7 @@ export function ReviewStep({
           { label: 'Shared with patient', value: shared ? `${shared} item(s)` : 'Nothing shared' },
         ]}
       />
+      )}
       <section className="subcard stack stack--sm">
         <ChipMultiSelect
           label="Referral (optional)"

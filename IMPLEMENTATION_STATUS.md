@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 2: Clinical information system** — slices 2a (terminology, medicines, safety checks) and 2b (unified timeline) done |
-| Last verified commit | Phase 2b commit on `platform-upgrade` (see `git log`) — 107 API / 65 web / 23 E2E passing |
+| Current phase | **Phase 2: Clinical information system** — slices 2a (terminology, medicines, safety checks) 2b (unified timeline) and 2c (examination, SOAP) done |
+| Last verified commit | Phase 2c commit on `platform-upgrade` (see `git log`) — 116 API / 68 web / 24 E2E passing |
 
 ## Phase checklist
 
@@ -15,7 +15,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 0 | Done | `3b9d7d6`…`e98a202` | Original university scope. See `CURRENT_SYSTEM_AUDIT.md` |
 | Planning | Done | (this commit) | `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md` |
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
-| 2 Clinical information system | In progress | 2a `24a77ff`, 2b on `platform-upgrade` | 2a terminology/medicines/safety and 2b timeline done; screenshots in `docs/screenshots/phase-2/` |
+| 2 Clinical information system | In progress | 2a `24a77ff`, 2b `08b2bf6`, 2c on `platform-upgrade` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP done; screenshots in `docs/screenshots/phase-2/` |
 | 3 Charting and visualization | Not started | — | |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
@@ -54,7 +54,7 @@ Update this file at the end of every work session and phase. Future sessions res
 - [x] 2a Current medicines (name, dose, frequency) in the versioned medical history
 - [x] 2a Rule-based safety checks (labelled "Rule-based · not AI") on the record, the visit sidebar, treatment, prescription and review steps; high alerts block signing until a reason (≥5 characters) is recorded; reasons are frozen in the signed visit and audited (`SafetyAlertOverridden`)
 - [x] 2b Unified patient timeline — `GET /api/doctor/patients/{id}/timeline` assembles events from the records (no second event store, so it cannot disagree with the chart); signed content from every doctor, only the viewer's own drafts; medical-history versions show what changed (allergies, conditions, medicines started/changed/stopped); filters, search and paging in the record page. Fixed on the way: appointment events now use the clinic clock (they used the machine clock, which mis-ordered events under the shifted demo/E2E clock)
-- [ ] 2c Structured examination and SOAP view
+- [x] 2c Structured examination (new visit step 2 of 7; jsonb on the visit, validated against fixed vocabularies and ranges, immutable once signed; half-typed values pause autosave instead of failing) and a SOAP view in review/signed visits; rule-based blood-pressure prompt. Fixed on the way: a signed visit now shows the medical history version it was signed with (it showed the current one) and says when the history has changed since
 - [ ] 2d Note templates
 - [ ] 2e Multi-visit treatment plans (phases, priorities, alternatives, acceptance, digital consent, progress)
 - [ ] 2f Printable prescriptions and clinical reports

@@ -343,3 +343,18 @@ h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 .timeline-u__items { display: grid; gap: 2px; font-size: var(--fs-sm); color: var(--c-muted); }
 .timeline-u__items li::before { content: '– '; }
 .timeline-u__body .field__hint { margin: 0; }
+
+/* ---------- Structured examination + SOAP view (Phase 2) ---------- */
+.exam-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--sp-3); align-items: start; }
+.soft-tissue { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.soft-tissue__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding-block: var(--sp-2); border-bottom: 1px solid var(--c-border); }
+.soft-tissue__row:last-child { border-bottom: 0; }
+.soft-tissue__site { min-width: 170px; font-weight: 600; }
+.bpe-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.bpe-grid .field__label { font-size: var(--fs-xs); }
+.soap { display: grid; gap: var(--sp-3); }
+.soap__block { border: 1px solid var(--c-border); border-radius: var(--r-control); padding: var(--sp-3) var(--sp-4); }
+.soap__title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); margin: 0 0 var(--sp-2); }
+.soap__letter { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--c-mint); color: var(--c-navy); font-weight: 700; }
+.soap .pairs > div { display: grid; grid-template-columns: minmax(120px, 180px) 1fr; }
+.soap .pairs dd { text-align: start; font-weight: 600; }

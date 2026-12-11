@@ -15,7 +15,8 @@ import { TextareaField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
-import { draftReducer, emptyDraft, isStepId, STEPS, stepComplete, type StepId, type VisitDraft } from './visitDraft';
+import { ExamStep } from './ExamStep';
+import { draftReducer, emptyDraft, emptyExam, examErrors, isStepId, STEPS, stepComplete, type StepId, type VisitDraft } from './visitDraft';
 import { ChartStep, DiagnosisStep, HistoryStep, PrescriptionStep, ReviewStep, TreatmentStep } from './VisitSteps';
 import { ApprovedNote, AssistantPanel } from './AssistantPanel';
 import { assistantApi } from '../../data/endpoints';
@@ -41,13 +42,13 @@ export function VisitWorkspacePage() {
   );
 }
 
-type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
+type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict' | 'invalid';
 
 function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: Catalog; step: StepId; reload: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
   const readOnly = visit.status === 'Signed' || !visit.isAuthor;
-  const [draft, dispatch] = useReducer(draftReducer, visit.draft, (d: VisitDraft) => ({ ...emptyDraft(), ...d }));
+  const [draft, dispatch] = useReducer(draftReducer, visit.draft, (d: VisitDraft) => ({ ...emptyDraft(), ...d, examination: { ...emptyExam(), ...d.examination } }));
   const [history, setHistory] = useState<MedicalHistory>(visit.history);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [savedAt, setSavedAt] = useState<string | null>(visit.updatedAt);
@@ -74,6 +75,11 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
     if (inFlight.current) await inFlight.current;
     const body = JSON.stringify(draft);
     if (body === savedJson.current) return true;
+    // Never send a half-typed examination value; the step shows what to fix.
+    if (Object.keys(examErrors(draft.examination)).length > 0) {
+      setSaveState('invalid');
+      return false;
+    }
     const run = (async () => {
       setSaveState('saving');
       try {
@@ -115,7 +121,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   async function sign() {
     setSigning(true);
     try {
-      if (!(await save())) throw new Error('Save the draft before signing.');
+      if (!(await save())) throw new Error(Object.keys(examErrors(draft.examination)).length ? 'Fix the examination values before signing.' : 'Save the draft before signing.');
       const required = alerts.filter((a) => a.requiresAcknowledgement);
       await clinicalApi.sign(visit.id, version.current, required.map((a) => ({ code: a.code, reason: (acks[a.code] ?? '').trim() })));
       savedJson.current = JSON.stringify(draft);
@@ -251,6 +257,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
           </nav>
           <div className="visit-body">
             {step === 'history' && <HistoryStep {...props} />}
+            {step === 'exam' && <ExamStep {...props} />}
             {step === 'diagnosis' && <DiagnosisStep {...props} />}
             {step === 'chart' && <ChartStep {...props} />}
             {step === 'treatment' && <TreatmentStep {...props} />}
@@ -332,6 +339,12 @@ function SaveIndicator({ readOnly, signed, state, dirty, savedAt, onRetry, onRel
         <Button variant="link" size="sm" onClick={onRetry}>
           Retry
         </Button>
+      </span>
+    );
+  if (state === 'invalid' && dirty)
+    return (
+      <span role="status">
+        <Badge tone="warning">Not saved · check examination values</Badge>
       </span>
     );
   if (state === 'saving') return <Badge tone="info">Saving…</Badge>;

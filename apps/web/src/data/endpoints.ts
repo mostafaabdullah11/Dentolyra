@@ -190,6 +190,29 @@ export interface DraftPayload {
   referrals: { destination: string; reason: string; shared: boolean }[];
   /** Ids of steps planned in earlier signed visits that were done in this visit. */
   completedSteps: string[];
+  /** Structured examination (null fields = not examined). */
+  examination: Examination;
+}
+
+export interface SoftTissueFinding {
+  site: string;
+  status: 'Normal' | 'Abnormal';
+  note: string | null;
+}
+
+export interface Examination {
+  bpSystolic: number | null;
+  bpDiastolic: number | null;
+  pulse: number | null;
+  facialSymmetry: string | null;
+  tmj: string | null;
+  lymphNodes: string | null;
+  maxOpeningMm: number | null;
+  extraOralNote: string | null;
+  softTissue: SoftTissueFinding[];
+  oralHygiene: string | null;
+  /** BPE code per sextant (UR, UA, UL, LL, LA, LR); empty array = not recorded. */
+  bpe: string[];
 }
 
 export interface OpenPlannedStep {
@@ -262,6 +285,8 @@ export interface VisitDetail {
   alerts?: SafetyAlert[];
   /** High alerts the doctor overrode when signing, with reasons (frozen with the signed visit). */
   safetyAcknowledgements?: SafetyAcknowledgement[];
+  /** Signed visits show the history they were signed with; true when the patient's history changed since. */
+  historyChangedSinceSigning?: boolean;
 }
 
 export interface SafetyAlert {

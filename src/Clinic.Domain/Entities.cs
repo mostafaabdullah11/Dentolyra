@@ -282,6 +282,8 @@ public sealed class Visit
     public Guid? SignedBy { get; set; }
     /// <summary>High-level safety alerts the doctor overrode when signing, with their reasons (jsonb; frozen with the visit).</summary>
     public List<SafetyAcknowledgement> SafetyAcknowledgements { get; set; } = [];
+    /// <summary>Structured examination (jsonb; empty = not recorded).</summary>
+    public VisitExamination Examination { get; set; } = new();
     public uint Version { get; set; }
 
     public List<ToothFinding> ToothFindings { get; set; } = [];
@@ -499,4 +501,46 @@ public static class RiskFlags
     public const string Asthma = "asthma";
     public const string Radiotherapy = "radiotherapy";
     public static readonly string[] All = [Bleeding, Antiresorptive, Immunosuppression, Diabetes, Cardiac, Pregnancy, Asthma, Radiotherapy];
+}
+
+/// <summary>
+/// Structured examination recorded in a visit (jsonb on the visit; frozen with it when signed).
+/// Null or empty fields mean "not examined / not recorded", never "normal".
+/// </summary>
+public sealed class VisitExamination
+{
+    public int? BpSystolic { get; set; }
+    public int? BpDiastolic { get; set; }
+    public int? Pulse { get; set; }
+    public string? FacialSymmetry { get; set; }
+    public string? Tmj { get; set; }
+    public string? LymphNodes { get; set; }
+    public int? MaxOpeningMm { get; set; }
+    public string? ExtraOralNote { get; set; }
+    public List<SoftTissueFinding> SoftTissue { get; set; } = [];
+    public string? OralHygiene { get; set; }
+    /// <summary>BPE code per sextant, in <see cref="ExamOptions.BpeSextants"/> order; "" = not recorded.</summary>
+    public string[] Bpe { get; set; } = [];
+
+    public static bool IsEmpty(VisitExamination? e) => e is null ||
+        (e.BpSystolic is null && e.BpDiastolic is null && e.Pulse is null && e.FacialSymmetry is null && e.Tmj is null && e.LymphNodes is null
+         && e.MaxOpeningMm is null && string.IsNullOrWhiteSpace(e.ExtraOralNote) && e.SoftTissue.Count == 0 && e.OralHygiene is null
+         && e.Bpe.All(string.IsNullOrEmpty));
+}
+
+/// <summary>One intra-oral soft-tissue site examined in a visit.</summary>
+public sealed record SoftTissueFinding(string Site, string Status, string? Note);
+
+/// <summary>The fixed vocabularies of the structured examination (validated on the server).</summary>
+public static class ExamOptions
+{
+    public static readonly string[] FacialSymmetry = ["Normal", "Asymmetry"];
+    public static readonly string[] Tmj = ["Normal", "Clicking", "Tender", "Limited opening"];
+    public static readonly string[] LymphNodes = ["Normal", "Palpable", "Tender"];
+    public static readonly string[] OralHygiene = ["Good", "Fair", "Poor"];
+    public static readonly string[] SoftTissueSites = ["Lips", "Buccal mucosa", "Tongue", "Floor of mouth", "Hard and soft palate", "Oropharynx", "Gingiva"];
+    public static readonly string[] SoftTissueStatus = ["Normal", "Abnormal"];
+    /// <summary>Basic Periodontal Examination: 0–4, "*" marks furcation involvement, "X" = no functional teeth in the sextant.</summary>
+    public static readonly string[] Bpe = ["0", "1", "2", "3", "4", "0*", "1*", "2*", "3*", "4*", "X"];
+    public static readonly string[] BpeSextants = ["Upper right (18–14)", "Upper anterior (13–23)", "Upper left (24–28)", "Lower left (38–34)", "Lower anterior (33–43)", "Lower right (44–48)"];
 }

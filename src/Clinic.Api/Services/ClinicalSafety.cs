@@ -11,7 +11,7 @@ public sealed record SafetyAlert(string Code, string Level, string Title, string
 }
 
 /// <summary>What is being done in the visit, for context-dependent rules.</summary>
-public sealed record SafetyContext(IReadOnlyList<string> Procedures, IReadOnlyList<string> Prescriptions)
+public sealed record SafetyContext(IReadOnlyList<string> Procedures, IReadOnlyList<string> Prescriptions, int? BpSystolic = null, int? BpDiastolic = null)
 {
     public static readonly SafetyContext None = new([], []);
 }
@@ -96,6 +96,17 @@ public static class ClinicalSafety
         Risk(RiskFlags.Radiotherapy, "osteoradionecrosis_risk", "Osteoradionecrosis risk",
             "Head and neck radiotherapy is recorded. Consider specialist advice before extraction or surgery.");
 
+        // Blood pressure measured in this visit (thresholds need local dentist review).
+        if (context.BpSystolic is { } sys && context.BpDiastolic is { } dia)
+        {
+            if (sys >= 180 || dia >= 110)
+                alerts.Add(new("bp_very_high", High, $"Very high blood pressure ({sys}/{dia} mmHg)",
+                    "Recheck after rest. Defer elective treatment and arrange medical assessment according to local guidance; record why if you proceed with urgent care.", [$"{sys}/{dia}"]));
+            else if (sys >= 160 || dia >= 100)
+                alerts.Add(new("bp_high", Caution, $"High blood pressure ({sys}/{dia} mmHg)",
+                    "Recheck after rest and consider medical referral before invasive treatment.", [$"{sys}/{dia}"]));
+        }
+
         // 3. Caution-level considerations.
         var healing = (flagSources.GetValueOrDefault(RiskFlags.Immunosuppression) ?? []).Concat(flagSources.GetValueOrDefault(RiskFlags.Diabetes) ?? []).Distinct().ToArray();
         if (healing.Length > 0)
@@ -121,12 +132,12 @@ public static class ClinicalSafety
         var completedIds = v.Completions.Select(c => c.StepId).ToList();
         if (completedIds.Count > 0)
             procedures.AddRange(await db.TreatmentSteps.AsNoTracking().Where(s => completedIds.Contains(s.Id)).Select(s => s.Procedure).ToListAsync(ct));
-        return new(procedures, v.Prescriptions.Select(p => p.Medication).ToList());
+        return new(procedures, v.Prescriptions.Select(p => p.Medication).ToList(), v.Examination.BpSystolic, v.Examination.BpDiastolic);
     }
 
     public static async Task<List<SafetyAlert>> ForVisit(ClinicDbContext db, Visit v, CancellationToken ct = default)
     {
-        var history = await db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == v.PatientId).OrderByDescending(h => h.RecordedAt).FirstOrDefaultAsync(ct);
+        var history = await Clinic.Api.Endpoints.Clinical.HistoryForVisit(db, v);
         return Evaluate(history, await LoadCatalog(db, ct), await ContextFor(db, v, ct));
     }
 }

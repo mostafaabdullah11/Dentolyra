@@ -19,7 +19,13 @@ public sealed record DraftInput(
     bool HistoryReviewed, string[]? Complaints, string? Category, string? Severity, int? Tooth, string[]? Findings, string? Notes,
     ToothFindingInput[]? ToothFindings, PlanInput[]? Plan, PrescriptionInput[]? Prescriptions, ReferralInput[]? Referrals,
     /// <summary>Ids of planned steps from earlier signed visits done in this visit. Null = leave unchanged.</summary>
-    Guid[]? CompletedSteps = null);
+    Guid[]? CompletedSteps = null,
+    /// <summary>Structured examination. Null = leave unchanged.</summary>
+    ExaminationInput? Examination = null);
+public sealed record SoftTissueInput(string? Site, string? Status, string? Note);
+public sealed record ExaminationInput(
+    int? BpSystolic, int? BpDiastolic, int? Pulse, string? FacialSymmetry, string? Tmj, string? LymphNodes, int? MaxOpeningMm,
+    string? ExtraOralNote, SoftTissueInput[]? SoftTissue, string? OralHygiene, string[]? Bpe);
 public sealed record SaveDraftRequest(uint Version, DraftInput Draft);
 public sealed record SafetyAckInput(string? Code, string? Reason);
 public sealed record SignRequest(uint Version, bool Confirmed, SafetyAckInput[]? Acknowledgements = null);
@@ -282,7 +288,8 @@ public static class ClinicalEndpoints
             // Drafts are private to their author; signed visits to any authorized doctor.
             var isAuthor = v.Doctor.UserId == http.User.SubjectId();
             if (!(isAuthor || (v.Status == VisitStatus.Signed && await Clinical.CanAccessPatient(db, http.User, v.PatientId, time.UtcNow)))) return Results.Forbid();
-            var history = await db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == v.PatientId).OrderByDescending(h => h.RecordedAt).FirstOrDefaultAsync();
+            var history = await Clinical.HistoryForVisit(db, v);
+            var current = await db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == v.PatientId).OrderByDescending(h => h.RecordedAt).ThenByDescending(h => h.Id).FirstOrDefaultAsync();
             var names = await Clinical.StaffNames(db);
             var previous = await Clinical.FullVisits(db).AsNoTracking()
                 .Where(x => x.PatientId == v.PatientId && x.Id != v.Id && x.Status == VisitStatus.Signed).OrderByDescending(x => x.SignedAt).Take(10).ToListAsync();
@@ -310,6 +317,8 @@ public static class ClinicalEndpoints
                 appointment = v.Appointment.ToDto(time, false, v),
                 patient = v.Patient.ToDto(false),
                 history = Clinical.HistoryDto(history, names),
+                // A signed visit shows the history it was signed with; say so when the patient's history has changed since.
+                historyChangedSinceSigning = v.Status == VisitStatus.Signed && current is not null && current.Id != history?.Id,
                 encounters = previous.Select(p => new { date = time.Date(p.SignedAt ?? p.OpenedAt), title = p.Category ?? "Visit", doctor = p.Doctor.User.FullName }),
                 chartHistory = previous.SelectMany(p => p.ToothFindings.Select(f => new { f.Tooth, f.Finding, date = time.Date(p.SignedAt ?? p.OpenedAt) })),
                 draft = Clinical.DraftDto(v),
@@ -536,6 +545,7 @@ public static class Clinical
         prescriptions = v.Prescriptions.OrderBy(p => p.CreatedAt).Select(p => new { p.Medication, p.Instructions, shared = p.SharedWithPatient }),
         referrals = v.Referrals.OrderBy(r => r.CreatedAt).Select(r => new { r.Destination, reason = r.Reason ?? "", shared = r.SharedWithPatient }),
         completedSteps = v.Completions.Select(c => c.StepId),
+        examination = v.Examination,
     };
 
     public static object VisitSummary(Visit v, ClinicTime time, Dictionary<Guid, string> names,
@@ -608,7 +618,54 @@ public static class Clinical
             if (string.IsNullOrWhiteSpace(rx.Medication) || string.IsNullOrWhiteSpace(rx.Instructions) || rx.Medication.Length > 200 || rx.Instructions.Length > 400) { e["prescriptions"] = ["Each prescription needs a medication and instructions."]; break; }
         foreach (var r in d.Referrals ?? [])
             if (string.IsNullOrWhiteSpace(r.Destination) || r.Destination.Length > 100) { e["referrals"] = ["Each referral needs a destination."]; break; }
+        if (d.Examination is { } x) ValidateExamination(x, e);
         return e.Count > 0 ? e : null;
+    }
+
+    static bool OneOf(string? value, string[] allowed) => string.IsNullOrEmpty(value) || allowed.Contains(value);
+
+    /// <summary>Checks the structured examination against its fixed vocabularies and plausible ranges.</summary>
+    public static void ValidateExamination(ExaminationInput x, Dictionary<string, string[]> e)
+    {
+        if (x.BpSystolic is < 60 or > 260 || x.BpDiastolic is < 30 or > 160) e["examination.bp"] = ["Blood pressure must be between 60–260 / 30–160 mmHg."];
+        else if (x.BpSystolic is { } s && x.BpDiastolic is { } dia && dia >= s) e["examination.bp"] = ["Diastolic pressure must be lower than systolic."];
+        else if ((x.BpSystolic is null) != (x.BpDiastolic is null)) e["examination.bp"] = ["Enter both systolic and diastolic pressure."];
+        if (x.Pulse is < 30 or > 220) e["examination.pulse"] = ["Pulse must be between 30 and 220 per minute."];
+        if (x.MaxOpeningMm is < 0 or > 80) e["examination.maxOpeningMm"] = ["Mouth opening must be between 0 and 80 mm."];
+        if (!OneOf(x.FacialSymmetry, ExamOptions.FacialSymmetry) || !OneOf(x.Tmj, ExamOptions.Tmj) || !OneOf(x.LymphNodes, ExamOptions.LymphNodes) || !OneOf(x.OralHygiene, ExamOptions.OralHygiene))
+            e["examination"] = ["Choose a listed option for each examination item."];
+        if ((x.ExtraOralNote?.Length ?? 0) > 300) e["examination.extraOralNote"] = ["The extra-oral note is limited to 300 characters."];
+        foreach (var t in x.SoftTissue ?? [])
+            if (!ExamOptions.SoftTissueSites.Contains(t.Site) || !ExamOptions.SoftTissueStatus.Contains(t.Status) || (t.Note?.Length ?? 0) > 200)
+            { e["examination.softTissue"] = ["Each soft-tissue entry needs a listed site, Normal or Abnormal, and a note of at most 200 characters."]; break; }
+        if (x.SoftTissue?.Where(t => t.Status == "Abnormal").Any(t => string.IsNullOrWhiteSpace(t.Note)) == true)
+            e["examination.softTissue"] = ["Describe each abnormal soft-tissue finding."];
+        if (x.Bpe is { } bpe && (bpe.Length is not (0 or 6) || bpe.Any(c => !OneOf(c, ExamOptions.Bpe))))
+            e["examination.bpe"] = ["BPE needs six sextant codes (0–4, optional * for furcation, X for no teeth)."];
+    }
+
+    public static VisitExamination CleanExamination(ExaminationInput x) => new()
+    {
+        BpSystolic = x.BpSystolic, BpDiastolic = x.BpDiastolic, Pulse = x.Pulse, MaxOpeningMm = x.MaxOpeningMm,
+        FacialSymmetry = NullIfEmpty(x.FacialSymmetry), Tmj = NullIfEmpty(x.Tmj), LymphNodes = NullIfEmpty(x.LymphNodes), OralHygiene = NullIfEmpty(x.OralHygiene),
+        ExtraOralNote = PublicEndpoints.Trim(x.ExtraOralNote, 300),
+        // One entry per site, in the fixed site order.
+        SoftTissue = ExamOptions.SoftTissueSites.Select(site => (x.SoftTissue ?? []).LastOrDefault(t => t.Site == site)).Where(t => t is not null)
+            .Select(t => new SoftTissueFinding(t!.Site!, t.Status!, PublicEndpoints.Trim(t.Note, 200))).ToList(),
+        Bpe = x.Bpe is { Length: 6 } b && b.Any(c => !string.IsNullOrEmpty(c)) ? b.Select(c => c ?? "").ToArray() : [],
+    };
+
+    static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>
+    /// The medical-history version that applies to a visit: for a signed visit, the version in effect when it was signed
+    /// (what the doctor reviewed); for a draft, the current one.
+    /// </summary>
+    public static Task<MedicalHistoryEntry?> HistoryForVisit(ClinicDbContext db, Visit v)
+    {
+        var q = db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == v.PatientId);
+        if (v.Status == VisitStatus.Signed && v.SignedAt is { } signedAt) q = q.Where(h => h.RecordedAt <= signedAt);
+        return q.OrderByDescending(h => h.RecordedAt).ThenByDescending(h => h.Id).FirstOrDefaultAsync();
     }
 
     /// <summary>Replaces the draft content (only allowed while the visit is a Draft).</summary>
@@ -621,6 +678,7 @@ public static class Clinical
         v.Tooth = d.Tooth;
         v.Findings = DoctorEndpoints.Clean(d.Findings, 20, 80);
         v.Notes = PublicEndpoints.Trim(d.Notes, 800);
+        if (d.Examination is { } exam) v.Examination = CleanExamination(exam);
         v.UpdatedAt = now;
 
         db.ToothFindings.RemoveRange(v.ToothFindings);

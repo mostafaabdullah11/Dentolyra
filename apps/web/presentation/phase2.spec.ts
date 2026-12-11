@@ -98,3 +98,49 @@ test('phase 2 screenshots', async ({ page }) => {
   await page.getByRole('heading', { name: 'Patient timeline' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await shot(page, 'timeline-filtered-history-and-safety');
 });
+
+test('phase 2 examination and SOAP screenshots', async ({ page }) => {
+  test.setTimeout(300_000);
+  const patient = await patientWithDoctorToday('Karim Mansour');
+  await page.goto('/sign-in');
+  await page.getByLabel('Work email').fill(LAYLA);
+  await page.getByLabel('Password').fill(STAFF_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL(/\/doctor/);
+  await page.getByRole('row', { name: new RegExp(patient.fullName) }).getByRole('button', { name: /Start visit|Continue visit/ }).click();
+  await page.getByRole('button', { name: 'Update allergies, conditions & medicines' }).click();
+  await page.getByRole('radio', { name: 'No known allergies' }).click();
+  await page.getByRole('button', { name: 'Save history' }).click();
+  await page.getByRole('checkbox', { name: /reviewed the medical history/ }).check();
+
+  const steps = page.getByRole('navigation', { name: 'Visit steps' });
+  await steps.getByRole('link', { name: /Examination/ }).click();
+  await page.getByLabel('Systolic (mmHg)').fill('184');
+  await page.getByLabel('Diastolic (mmHg)').fill('112');
+  await page.getByLabel('Pulse (per min)').fill('88');
+  await page.getByLabel('Facial symmetry').selectOption('Normal');
+  await page.getByLabel('TMJ').selectOption('Clicking');
+  await page.getByLabel('Lymph nodes').selectOption('Normal');
+  await page.getByLabel('Maximum opening (mm)').fill('44');
+  await page.getByRole('group', { name: 'Tongue finding' }).getByRole('button', { name: 'Abnormal' }).click();
+  await page.getByLabel('Describe tongue finding').fill('Non-healing ulcer 4 mm, left lateral border (synthetic)');
+  await page.getByRole('button', { name: 'Mark remaining sites normal' }).click();
+  await page.getByRole('group', { name: 'Oral hygiene' }).getByRole('button', { name: 'Fair' }).click();
+  for (const [label, code] of [['Upper right (18–14)', '3*'], ['Upper anterior (13–23)', '1'], ['Upper left (24–28)', '2'], ['Lower right (44–48)', '2'], ['Lower anterior (33–43)', '1'], ['Lower left (38–34)', '3']] as const)
+    await page.getByLabel(label).selectOption(code);
+  await expect(page.getByRole('region', { name: 'Blood pressure check' }).getByText(/Very high blood pressure/)).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('heading', { name: 'Examination', exact: true }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot(page, 'structured-examination-with-bp-check');
+  await page.getByRole('region', { name: 'Intra-oral soft tissues' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot(page, 'examination-soft-tissues-and-bpe');
+
+  await steps.getByRole('link', { name: /Diagnosis/ }).click();
+  await page.getByRole('button', { name: 'Tooth pain' }).click();
+  await page.getByLabel('2. Clinical assessment').selectOption('Dental caries');
+  await page.getByRole('radio', { name: 'Moderate' }).click();
+  await steps.getByRole('link', { name: /Review & sign/ }).click();
+  await page.getByRole('button', { name: 'SOAP note' }).click();
+  await expect(page.getByRole('region', { name: 'SOAP note' })).toBeVisible();
+  await page.getByRole('region', { name: 'SOAP note' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot(page, 'review-as-soap-note');
+});
