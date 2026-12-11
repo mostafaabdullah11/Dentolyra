@@ -1,0 +1,192 @@
+# Dental Clinic — International Feature Matrix
+
+This matrix compares Dental Clinic with the capabilities of established dental platforms and states where each feature stands in this codebase.
+The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`). Rows are updated as phases land, and `IMPLEMENTATION_STATUS.md` is the live tracker.
+
+## How to read it
+**Status** of the feature in *this* project:
+
+| Status | Meaning |
+|---|---|
+| **Implemented** | Works end to end in UI, API and database, with automated tests |
+| **Partial** | Works, with a stated gap |
+| **Missing** | No code yet |
+| **External** | Can be built here, but real use depends on something outside the code: credentials, licensed assets, hardware or a paid service |
+| **Research** | Needs validated models, datasets or clinical validation. Built, if at all, only as a clearly labelled research module |
+
+- **Seen in** lists the products where the capability is documented. Evidence links are in *Sources*.
+- Products marked † are described from listing sites or general product knowledge rather than vendor documentation opened in this review.
+- Product names are used only for comparison. No proprietary code, text or assets were copied.
+
+## Benchmarked products (what each is known for)
+
+| Product | Type | Strength relevant to us |
+|---|---|---|
+| Dentrix / Dentrix Ascend | Practice management (desktop and cloud) | Treatment cases with recommended and alternate plans, case acceptance tracking, perio chart |
+| Open Dental | Open-source practice management | Perio chart with keyboard entry and exam history (up to 6 exams compared), broad administration |
+| CareStack | Cloud practice management | Voice perio, AI voice clinical notes with templates, perio comparison and trends, treatment planning |
+| Curve Dental | Cloud practice management | Browser-only, native cloud imaging, voice-activated charting and notes |
+| Dentally | Cloud practice management (UK/AU) | Patient portal: online forms, signing, check-in, recall booking links |
+| iDentalSoft† | Cloud practice management | Scheduling, charting, billing, claims, multi-practice |
+| Dental4Windows† | On-premise practice management (AU) | Insurance billing, reporting, e-prescribing |
+| Dentolize† | Practice management (Egypt-based vendor) | Insurance companies, suppliers, lab orders, inventory |
+| 3Shape (TRIOS / Unite) | Intraoral scanning and CAD | STL, PLY and DCM scan export; Smile Design; patient-specific motion |
+| Pearl (Second Opinion) | Radiograph AI | FDA 510(k)-cleared detection on 2D intraoral and panoramic images and CBCT |
+| Overjet | Radiograph AI | FDA-cleared bone-level measurement and caries outlining; CBCT Assist; natural-voice perio |
+| OHIF Viewer | Open-source DICOM viewer (MIT) | Zero-footprint web viewer on Cornerstone3D; DICOMweb; Orthanc plugin (GPL) |
+
+---
+
+## 1. Foundation, security and administration
+
+| Feature | Seen in | Status | Phase |
+|---|---|---|---|
+| Role-based access (Doctor, Reception, Patient) | All | Implemented | — |
+| Configurable permissions, Manager role | Dentrix, Open Dental, CareStack | Missing | 8 |
+| Staff account lifecycle (edit, deactivate, reset) | All | Missing (audit F6) | 1 |
+| Password change and recovery | All | Missing | 1 |
+| MFA (TOTP) for staff | CareStack, Curve, Dentally | Missing | 10 |
+| Audit trail | All | Partial: written, no viewer (F11 in audit) | 1 |
+| Clinical access policy with emergency ("break-glass") access | Hospital EHRs; not a standard dental PMS feature | Partial (broad rule, F3) | 1 |
+| Signed-record immutability enforced in the database | Regulatory expectation | Partial: enforced in the API only | 1 |
+| Production email delivery | All | Missing (F2) | 1 |
+| Backups with verified restore | All (cloud products manage this) | Missing (F12) | 1 |
+| Docker / HTTPS deployment | n/a | Missing; **External** to verify here (Docker not installed) | 1, 10 |
+| Multi-branch | Dentrix Enterprise, CareStack, iDentalSoft† | Missing | 8 |
+| English and Arabic with RTL | Dentolize† (regional) | Missing | 9 |
+
+## 2. Patient records and clinical workflow
+
+| Feature | Seen in | Status | Phase |
+|---|---|---|---|
+| Patient registration and duplicate review | All | Implemented | — |
+| Safe concurrent chart-number generation | All | Partial (race, F1) | 1 |
+| Identity corrections with history | All | Missing (F7) | 1 |
+| Medical history with allergy Known/None/Unknown, versioned | All | Implemented | — |
+| Current medications list | All | Missing | 2 |
+| Medical risk alerts (anticoagulants, pregnancy, bisphosphonates, etc.) | Dentrix, CareStack | Partial (shown, no rules) | 2 |
+| Unified patient timeline | CareStack, Dentally | Missing | 2 |
+| Structured examination (extra-oral, intra-oral, soft tissue) | Open Dental, Dentrix | Missing | 2 |
+| Diagnosis-first workflow, SOAP notes | CareStack | Partial (guided diagnosis exists) | 2 |
+| Configurable terminology and note templates | CareStack, Dentrix | Missing (hard-coded catalogues) | 2 |
+| Multi-visit treatment plans: phases, priorities, alternatives | Dentrix, CareStack | Missing | 2 |
+| Case acceptance and digital informed consent | Dentrix, Dentally (online signing) | Missing | 2 |
+| Treatment completion across visits | All | Missing (F5) | 1, 2 |
+| Printable prescriptions and clinical reports | All | Missing | 2 |
+| Referrals and follow-ups | All | Implemented | — |
+| Amendments to signed notes | All | Implemented; author policy in F4 | 1 |
+| Drug database and interaction checking | Dental4Windows† (e-prescribing) | **External** (licensed drug data) | — |
+| Coded terminology (SNOMED CT, ICD-10, CDT) | US/UK products | **External** (licences; CDT is ADA-licensed) | 10 |
+
+## 3. Charting and visualization
+
+| Feature | Seen in | Status | Phase |
+|---|---|---|---|
+| FDI permanent and primary numbering | All | Implemented | — |
+| Mixed dentition | Open Dental, Dentrix | Missing | 3 |
+| Surface-level charting (M/O/D/B/L/I) | All | Missing | 3 |
+| Multiple conditions per tooth; existing / planned / completed states | All | Missing | 3 |
+| Persistent per-tooth condition history | All | Missing | 3 |
+| Restoration, crown, bridge, implant, RCT and missing-tooth graphics | All | Missing | 3 |
+| Interactive 3D odontogram | Few PMS products; 3Shape for scans | Partial (procedural, permanent teeth only) | 3 |
+| Anatomically accurate licensed tooth models | — | **External** (needs CC-BY/CC0 assets or a commissioned model) | 3 |
+| Six-site periodontal chart (PD, recession, CAL, BOP, mobility, furcation, plaque) | Open Dental, Dentrix, CareStack, Dentally | Missing | 3 |
+| Perio exam comparison and trends | Open Dental (6 exams), CareStack | Missing | 3 |
+| Voice perio charting | CareStack, Overjet, Curve | Missing; needs local speech-to-text | 5 |
+| STL/PLY/OBJ scan import and 3D viewing | 3Shape (export) | Missing | 3 |
+| Before/after comparison | 3Shape Smile Design (photo-based) | Missing | 3 |
+
+## 4. Imaging
+
+| Feature | Seen in | Status | Phase |
+|---|---|---|---|
+| Secure image and document storage | Curve (native cloud imaging), all | Missing | 4 |
+| X-rays (PA, BW, pano) and photos linked to tooth and visit | Curve, Dentrix | Missing | 4 |
+| Viewer: zoom, pan, rotate, brightness/contrast, annotation | Curve, OHIF | Missing | 4 |
+| DICOM viewing | OHIF / Cornerstone3D (MIT) | Missing | 4 |
+| CBCT viewing | OHIF, Orthanc (+ GPL plugin) | Missing; **External** (needs Orthanc server) | 4 |
+| Capture directly from sensors (TWAIN/vendor SDK) | Dentrix, Curve | **External** (hardware SDKs) | — |
+| Radiograph AI (caries, bone level) | Pearl, Overjet (FDA-cleared) | **Research** | 5 |
+
+## 5. AI
+
+| Feature | Seen in | Status | Phase |
+|---|---|---|---|
+| Local AI documentation draft with doctor approval | — | Implemented | — |
+| Provider abstraction (local plus optional external) | — | Missing | 5 |
+| AI clinical scribe (conversation → notes) | CareStack Voice Notes, Pearl Voice | Missing | 5 |
+| Speech-to-text (local) | CareStack, Curve | Missing | 5 |
+| Patient record Q&A with source references | — | Missing | 5 |
+| Contradiction and missing-information detection | — | Partial (missing information only) | 5 |
+| Patient-friendly explanations, Arabic and English | — | Missing | 5 |
+| Evaluation dataset, latency metrics, hallucination checks | — | Missing | 5 |
+| Radiograph detection and segmentation | Pearl, Overjet | **Research** (no validated model or dataset; regulated) | 5 |
+
+## 6. Scheduling, patients and communication
+
+| Feature | Seen in | Status | Phase |
+|---|---|---|---|
+| Online booking with verification | Dentally, CareStack | Implemented | — |
+| Double-booking prevention | All | Implemented | — |
+| Variable durations per service | All | Missing | 6 |
+| Chair and room scheduling | Dentrix, Open Dental | Missing | 6 |
+| Availability exceptions and holidays | All | Missing | 6 |
+| Waiting list and cancellation fill | CareStack, Dentally | Missing | 6 |
+| Reminders and recalls | Dentally (recall links), all | Missing; delivery is **External** (email/SMS provider) | 6 |
+| Online medical history and consent forms | Dentally | Missing | 6 |
+| Patient self-check-in | Dentally | Missing | 6 |
+| Secure messaging | CareStack, Dentally | Missing | 6 |
+| Family and guardian management | Dentally (parent login) | Partial (guardian links) | 6 |
+
+## 7. Specialties
+
+| Feature | Seen in | Status | Phase |
+|---|---|---|---|
+| Orthodontics (stages, appliances, measurements, photos) | Dentrix, Open Dental (ortho charts) | Missing | 7 |
+| Endodontics (canals, working lengths) | Dentrix | Missing | 7 |
+| Implantology (implant record, stages) | Dentrix, 3Shape | Missing | 7 |
+| Prosthodontics (crown/bridge/denture stages, lab) | Dentrix, Dentolize† (lab) | Missing | 7 |
+| Periodontics (perio chart, staging/grading) | All | Missing (depends on Phase 3) | 7 |
+| Pediatric (primary/mixed dentition, guardians) | Open Dental | Partial (primary chart, guardians) | 7 |
+| Oral surgery (procedures, post-op follow-up) | Dentrix | Missing | 7 |
+
+## 8. Practice management
+
+| Feature | Seen in | Status | Phase |
+|---|---|---|---|
+| Invoices, payments, receipts, balances, installments | All | Missing | 8 |
+| Insurance tracking and claims | Dentrix, Dental4Windows†, iDentalSoft†, Dentolize† | Missing. Electronic claims are **External** (clearing houses) | 8 |
+| Commissions and payroll | Dentrix, Open Dental | Missing | 8 |
+| Expenses and financial reports | All | Missing | 8 |
+| Inventory with batches and expiry | Dentolize† | Missing | 8 |
+| Lab orders and case tracking | Dentolize† | Missing | 8 |
+| Sterilization and equipment maintenance | Specialist tools | Missing | 8 |
+| Operational and financial analytics | All | Missing | 8 |
+
+## 9. Production engineering
+
+| Feature | Status | Phase |
+|---|---|---|
+| CI pipeline | Partial (configured, never run: no remote) | 10 |
+| Background jobs | Missing | 1, 10 |
+| Encrypted backups and verified restore | Missing | 1 |
+| Dependency and security scanning | Missing | 10 |
+| Performance and accessibility testing | Partial (manual keyboard and layout tests) | 10 |
+| FHIR export foundations | Missing | 10 |
+
+---
+
+## Regulatory note
+Pearl and Overjet market radiograph AI under FDA 510(k) clearances. Dental Clinic has no regulatory clearance, and none is claimed. Any radiograph AI added here will be a labelled research module that is not for clinical decisions.
+
+## Sources (opened via search in this review, 2026-12-11)
+- **Open Dental:** [Perio Chart manual](https://opendental.com/manual/perio.html), [Perio Chart overview](https://opendental.com/site/0_periochart.html)
+- **Dentrix:** [Multiple treatment plans (PracticeNumbers)](https://support.practicenumbers.com/knowledge/dentrix-and-multiple-treatment-plans), [Dentrix Ascend: plan presentation](https://learn.dentrixascend.com/enhanced-treatment-plan-presentation/), [Dentrix Ideas: procedure-level acceptance](https://dentrix.ideas.aha.io/ideas/DTX-I-10166)
+- **CareStack:** [Voice Perio](https://carestack.com/en-GB/dental-software/features/voice-perio), [Voice Notes](https://carestack.com/en-GB/dental-software/features/voice-notes), [Perio charting](https://carestack.com/en-GB/dental-software/features/perio-charting), [Treatment planning](https://carestack.com/dental-software/features/treatment-planning)
+- **Dentally:** [Dentally Portal](https://www.dentally.com/en-gb/dentally-portal), [Online signing](https://help.dentally.com/en/collections/9404965-online-signing), [Recall booking links](https://help.dentally.com/en/articles/6791631-how-to-use-online-booking-for-recall-appointments), [Perio exam](https://help.dentally.com/en/articles/3565934-charting-a-perio-exam-periodontal-charting)
+- **Curve Dental:** [Feature overview](https://www.curvedental.com/feature-overview)
+- **Pearl:** [FDA clearance (BusinessWire)](https://www.businesswire.com/news/home/20220308005862/en/FDA-Clears-World%E2%80%99s-First-AI-Software-to-Read-Dental-X-Rays), [Pearl Voice](https://hellopearl.com/voice)
+- **Overjet:** [Bone-level FDA clearance](https://www.dentistrytoday.com/ai-bone-level-measuring-system-gets-fda-clearance/), [CBCT clearance](https://www.healthcaredive.com/press-release/20251215-overjet-announces-new-fda-clearance-for-cbct-3d-imaging-1/), [Natural voice perio](https://www.drbicuspid.com/clinical/treatment-software/ai/article/15832604/overjet-adds-handsfree-hardtissue-and-natural-voice-perio-charting)
+- **OHIF / Orthanc:** [OHIF docs](https://docs.ohif.org/), [OHIF repository](https://github.com/OHIF/Viewers), [Orthanc OHIF plugin](https://orthanc.uclouvain.be/book/plugins/ohif.html)
+- **3Shape:** [Export STL/DCM/PLY from Unite](https://support.3shape.com/products-unite-software-how-to/how-export-stldcmply-files-dental-desktop), [TRIOS Smile Design](https://www.3shape.com/software/trios-smile-design)
+- **Listing sites (†):** [Dental4Windows (SourceForge)](https://sourceforge.net/software/product/Dental4Windows), [iDentalSoft (Capterra)](https://www.capterra.com/p/148958/iDentalSoft/), [Dentolize (Capterra)](https://www.capterra.com/p/10006711/Dentolize/)
