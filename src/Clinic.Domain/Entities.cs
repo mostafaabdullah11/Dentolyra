@@ -544,3 +544,47 @@ public static class ExamOptions
     public static readonly string[] Bpe = ["0", "1", "2", "3", "4", "0*", "1*", "2*", "3*", "4*", "X"];
     public static readonly string[] BpeSextants = ["Upper right (18–14)", "Upper anterior (13–23)", "Upper left (24–28)", "Lower left (38–34)", "Lower anterior (33–43)", "Lower right (44–48)"];
 }
+
+/// <summary>
+/// A reusable visit template: structured entries a doctor can apply to a draft in one click. Personal (owner set) or
+/// clinic-wide (no owner; managed by the clinical lead). Never deleted, only archived, so usage history stays meaningful.
+/// </summary>
+public sealed class VisitTemplate
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    /// <summary>Null = clinic-wide template.</summary>
+    public Guid? OwnerUserId { get; set; }
+    /// <summary>Structured content (jsonb).</summary>
+    public TemplateContent Content { get; set; } = new();
+    public bool Active { get; set; } = true;
+    public int UsageCount { get; set; }
+    public DateTimeOffset? LastUsedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid CreatedBy { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public Guid UpdatedBy { get; set; }
+    public uint Version { get; set; }
+}
+
+/// <summary>What a template fills in. Labels are stored as text, like the visit itself.</summary>
+public sealed class TemplateContent
+{
+    public string[] Complaints { get; set; } = [];
+    public string[] Findings { get; set; } = [];
+    public string? Category { get; set; }
+    public string? Severity { get; set; }
+    public string? Notes { get; set; }
+    public List<TemplatePlanItem> Plan { get; set; } = [];
+    public List<TemplatePrescription> Prescriptions { get; set; } = [];
+    public string[] Referrals { get; set; } = [];
+    /// <summary>Mark every soft-tissue site not yet examined as normal (routine check-ups).</summary>
+    public bool SoftTissuesNormal { get; set; }
+    public string? OralHygiene { get; set; }
+}
+
+/// <summary>A planned step; <see cref="OnVisitTooth"/> uses the tooth chosen in the visit's diagnosis.</summary>
+public sealed record TemplatePlanItem(string Procedure, bool OnVisitTooth, string Status);
+
+public sealed record TemplatePrescription(string Medication, string Instructions);

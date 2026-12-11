@@ -15,7 +15,15 @@
 
 Work sequentially: implement real UI → API → DB workflows (no fake buttons, charts, AI or placeholder modules), with authorization, validation, error handling and tests (normal, edge, concurrency, failure). At the end of each phase run every test suite, verify browser workflows, capture real screenshots, update the docs below, and **commit the phase separately**. Then continue with the next unblocked phase; report blockers honestly.
 
-Docs to keep in sync: `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `IMPLEMENTATION_STATUS.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md` (baseline audit: `CURRENT_SYSTEM_AUDIT.md`).
+Docs to keep in sync: `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `IMPLEMENTATION_STATUS.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md`, `INNOVATION_BACKLOG.md` (baseline audit: `CURRENT_SYSTEM_AUDIT.md`).
+
+## Creativity and innovation principle (permanent)
+The roadmap is the minimum, not the limit. Work as a product architect, innovator, senior engineer and UX designer, not only as an executor of instructions:
+- Look beyond the request for genuinely useful features and overlooked opportunities; research international dental platforms and emerging technology when relevant; combine the best existing ideas with original solutions.
+- Anticipate what dentists, patients, receptionists and managers really need. Reduce clicks, repetition and manual entry; improve workflows, automation and visual quality; challenge existing design decisions when a better solution exists.
+- Give exceptional attention to: interactive, anatomically credible 2D/3D charting and patient education; AI, voice and intelligent assistance (always under professional review, research features labelled as such); imaging and periodontal charting; interconnected workflows; beautiful, intuitive interfaces; features that differentiate the product from international competitors.
+- Implement an innovation when it is safe, technically justified and consistent with the project; otherwise record it in `INNOVATION_BACKLOG.md` with benefit, complexity, safety and feasibility.
+- Never add complexity without practical value. Powerful inside, simple outside. Never trade reliability, clinical safety or working functionality for novelty.
 
 ## Stack and layout
 - `apps/web` React 19 + TypeScript (Vite, Vitest, Playwright on local Edge).

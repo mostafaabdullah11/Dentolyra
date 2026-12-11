@@ -50,6 +50,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
     public DbSet<AssistantNote> AssistantNotes => Set<AssistantNote>();
     public DbSet<CatalogEntry> Catalog => Set<CatalogEntry>();
+    public DbSet<VisitTemplate> VisitTemplates => Set<VisitTemplate>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -144,6 +145,16 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Version).IsRowVersion();
             e.HasIndex(x => new { x.Kind, x.Active, x.SortOrder });
             // Case-insensitive uniqueness of (Kind, lower(Label)) is a raw index created in the migration.
+        });
+
+        b.Entity<VisitTemplate>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(60);
+            e.Property(x => x.Description).HasMaxLength(200);
+            e.Property(x => x.Content).HasColumnType("jsonb").HasConversion(Json.Converter<TemplateContent>(), Json.Comparer<TemplateContent>());
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasIndex(x => new { x.OwnerUserId, x.Active });
+            // Name uniqueness per scope (case-insensitive) is a raw index created in the migration.
         });
 
         b.Entity<MedicalHistoryEntry>(e =>

@@ -154,6 +154,36 @@ public static class Seeder
         db.PortalAccounts.Add(mayaAccount);
         db.PortalLinks.Add(new PortalIdentityLink { PortalAccountId = mayaAccount.Id, Patient = maya, VerifiedByUserId = sara.Id, Relationship = "Self" });
 
+        // ---- Visit templates (demonstration content; needs dentist review) ---------------------
+        var now = time.UtcNow;
+        VisitTemplate T(string name, string description, TemplateContent content, Guid? owner = null) =>
+            new() { Name = name, Description = description, OwnerUserId = owner, Content = content, CreatedAt = now, CreatedBy = layla.Id, UpdatedAt = now, UpdatedBy = layla.Id };
+        db.VisitTemplates.AddRange(
+            T("Routine check-up", "Recall examination with no complaint.", new TemplateContent
+            {
+                Complaints = ["Routine check-up"], Findings = ["No visible abnormality"], Category = "Preventive review", Severity = "Mild",
+                SoftTissuesNormal = true, Plan = [new("Preventive follow-up", false, "Planned")],
+                Notes = "Oral hygiene advice given. Recall as per risk.",
+            }),
+            T("Caries — composite restoration", "Cavitated caries restored today.", new TemplateContent
+            {
+                Complaints = ["Tooth pain"], Findings = ["Visible cavity", "Sensitivity to cold"], Category = "Dental caries", Severity = "Moderate",
+                Plan = [new("Composite restoration", true, "Completed")],
+                Notes = "Local anaesthetic given. Caries removed, composite placed and polished; occlusion checked.",
+            }),
+            T("Simple extraction with aftercare", "Extraction performed; standard aftercare and analgesia.", new TemplateContent
+            {
+                Complaints = ["Tooth pain"], Category = "Pulpal condition", Severity = "Severe",
+                Plan = [new("Simple extraction", true, "Completed")],
+                Prescriptions = [new("Paracetamol 500 mg", "1–2 tablets every 6 hours when needed, maximum 8 tablets in 24 hours")],
+                Notes = "Aftercare explained verbally and in writing: bite on gauze, no rinsing for 24 hours, avoid smoking.",
+            }),
+            T("Periodontal review", "Gingival inflammation with scaling plan.", new TemplateContent
+            {
+                Complaints = ["Bleeding gums"], Findings = ["Gingival inflammation"], Category = "Periodontal condition", Severity = "Moderate",
+                SoftTissuesNormal = true, Plan = [new("Cleaning / scaling", false, "Planned")], Referrals = ["Periodontics"],
+            }));
+
         db.Audit.Add(new AuditEntry { ActorType = "System", Action = "DemoSeeded", Entity = "Database", Detail = "Synthetic demo data" });
         await db.SaveChangesAsync(ct);
         // Seeded chart numbers are explicit, so new registrations continue after them.

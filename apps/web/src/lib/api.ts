@@ -58,9 +58,18 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Don't trigger the global sign-out on 401 (sign-in endpoints). */
   quiet401?: boolean;
+  /** Give up after this many ms (default: 30 s for reads, 60 s for writes; 0 = no client limit, e.g. AI generation). */
+  timeoutMs?: number;
 }
 
-export async function apiRequest<T>(path: string, { method = 'GET', body, signal, quiet401 }: RequestOptions = {}): Promise<T> {
+export const READ_TIMEOUT_MS = 30_000;
+export const WRITE_TIMEOUT_MS = 60_000;
+
+export async function apiRequest<T>(path: string, { method = 'GET', body, signal, quiet401, timeoutMs }: RequestOptions = {}): Promise<T> {
+  // A request must never hang forever: a stalled connection becomes a clear, retryable error.
+  const limit = timeoutMs ?? (method === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+  const timer = limit > 0 ? AbortSignal.timeout(limit) : undefined;
+  const combined = signal && timer ? AbortSignal.any([signal, timer]) : (signal ?? timer);
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET') headers['X-Requested-With'] = 'DentalClinic';
@@ -72,14 +81,22 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, signal
       headers,
       credentials: 'same-origin',
       body: body === undefined ? (method === 'GET' ? undefined : '{}') : JSON.stringify(body),
-      signal,
+      signal: combined,
     });
   } catch (err) {
+    if (timer?.aborted && !signal?.aborted)
+      throw new ApiError(0, 'The clinic server took too long to respond. Check your connection and try again.');
     if ((err as Error).name === 'AbortError') throw err;
     throw new ApiError(0, 'The clinic server could not be reached. Check your connection and try again.');
   }
 
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (err) {
+    if (timer?.aborted && !signal?.aborted) throw new ApiError(0, 'The clinic server took too long to respond. Check your connection and try again.');
+    throw err;
+  }
   let data: unknown = undefined;
   if (text) {
     try {

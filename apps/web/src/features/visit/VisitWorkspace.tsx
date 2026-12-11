@@ -20,6 +20,8 @@ import { draftReducer, emptyDraft, emptyExam, examErrors, isStepId, STEPS, stepC
 import { ChartStep, DiagnosisStep, HistoryStep, PrescriptionStep, ReviewStep, TreatmentStep } from './VisitSteps';
 import { ApprovedNote, AssistantPanel } from './AssistantPanel';
 import { assistantApi } from '../../data/endpoints';
+import { useAuth } from '../../auth/AuthContext';
+import { TemplateDialog } from '../templates/TemplateDialog';
 
 const AUTOSAVE_MS = 1500;
 
@@ -55,6 +57,8 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   const [confirmed, setConfirmed] = useState(false);
   const [signing, setSigning] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const { session } = useAuth();
   const [alerts, setAlerts] = useState<SafetyAlert[]>(visit.alerts ?? []);
   /** Reasons the doctor typed to acknowledge high alerts, by alert code. */
   const [acks, setAcks] = useState<Record<string, string>>({});
@@ -178,6 +182,11 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
           </p>
         </div>
         <div className="page-header__actions">
+          {!readOnly && (
+            <Button variant="soft" icon={<Icon name="clipboard" size={18} />} onClick={() => setTemplatesOpen(true)}>
+              Templates
+            </Button>
+          )}
           <Button variant="soft" icon={<Icon name="activity" size={18} />} onClick={() => void openAssistant()}>
             AI assistant
           </Button>
@@ -289,6 +298,20 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
       </div>
 
       <AssistantPanel visitId={visit.id} open={assistantOpen} onClose={() => setAssistantOpen(false)} readOnly={readOnly} />
+
+      {templatesOpen && !readOnly && (
+        <TemplateDialog
+          visitId={visit.id}
+          draft={draft}
+          canShareWithClinic={!!session?.user.canProvisionStaff}
+          onClose={() => setTemplatesOpen(false)}
+          onApply={(next, name) => {
+            dispatch({ type: 'load', draft: next });
+            setTemplatesOpen(false);
+            toast(`“${name}” applied — review every entry before signing`);
+          }}
+        />
+      )}
 
       <Dialog
         open={blocker.state === 'blocked'}

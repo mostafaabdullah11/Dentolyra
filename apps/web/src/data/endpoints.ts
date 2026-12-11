@@ -432,7 +432,46 @@ export type AssistantEdit = Pick<AssistantNote, 'summary' | 'subjective' | 'obje
 /** Local AI clinical assistant (doctor only; output needs the doctor's approval). */
 export const assistantApi = {
   status: (visitId: string) => api.get<{ available: boolean; model: string; notes: AssistantNote[] }>(`/api/visits/${visitId}/assistant`),
-  generate: (visitId: string) => api.post<AssistantNote>(`/api/visits/${visitId}/assistant/generate`),
+  // Local AI generation can take minutes on a CPU; the server enforces its own queue and generation limits.
+  generate: (visitId: string) => api.post<AssistantNote>(`/api/visits/${visitId}/assistant/generate`, undefined, { timeoutMs: 0 }),
   approve: (visitId: string, noteId: string, edit: AssistantEdit) => api.put<AssistantNote>(`/api/visits/${visitId}/assistant/${noteId}/approve`, edit),
   discard: (visitId: string, noteId: string) => api.post<void>(`/api/visits/${visitId}/assistant/${noteId}/discard`),
+};
+
+/* ---------------- Visit templates (Phase 2d) ---------------- */
+export interface TemplateContent {
+  complaints: string[];
+  findings: string[];
+  category: string | null;
+  severity: string | null;
+  notes: string | null;
+  plan: { procedure: string; onVisitTooth: boolean; status: 'Planned' | 'Completed' }[];
+  prescriptions: { medication: string; instructions: string }[];
+  referrals: string[];
+  softTissuesNormal: boolean;
+  oralHygiene: string | null;
+}
+
+export interface VisitTemplate {
+  id: string;
+  name: string;
+  description: string | null;
+  scope: 'personal' | 'clinic';
+  owner: string | null;
+  canEdit: boolean;
+  active: boolean;
+  usageCount: number;
+  lastUsedAt: string | null;
+  updatedAt: string;
+  updatedBy: string | null;
+  version: number;
+  content: TemplateContent;
+}
+
+export const templateApi = {
+  list: () => api.get<VisitTemplate[]>('/api/templates'),
+  manage: () => api.get<VisitTemplate[]>('/api/templates/manage'),
+  create: (t: { name: string; description: string | null; scope: VisitTemplate['scope']; content: TemplateContent }) => api.post<VisitTemplate>('/api/templates', t),
+  update: (id: string, t: { version: number; name: string; description: string | null; active: boolean; content?: TemplateContent }) => api.put<VisitTemplate>(`/api/templates/${id}`, t),
+  applied: (visitId: string, templateId: string) => api.post<void>(`/api/visits/${visitId}/templates/${templateId}/applied`),
 };

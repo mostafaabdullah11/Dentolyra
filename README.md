@@ -55,7 +55,7 @@ Screenshots of every step are in [`docs/presentation/`](docs/presentation). To r
 5. **AI assistance:**
    - Click **AI assistant → Generate**. The local model drafts a summary, S/O/A/P notes, missing-information alerts and examination questions.
    - Edit the draft, then **Approve & save**.
-6. **Diagnosis:** select complaints, findings, an assessment, a severity and a tooth (chips and dropdowns, minimal typing).
+6. **Diagnosis:** select complaints, findings, an assessment, a severity and a tooth (chips and dropdowns, minimal typing). Or click **Templates** → *Simple extraction with aftercare* to see what a template would add, then **Apply template**; it never overwrites your entries. Manage templates under **Templates** in the sidebar.
 7. **Dental chart:**
    - Rotate and zoom the 3D model, and record a finding on tooth 46.
    - Show the 2D chart and the primary (child) teeth.

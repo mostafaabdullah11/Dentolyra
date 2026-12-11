@@ -144,3 +144,39 @@ test('phase 2 examination and SOAP screenshots', async ({ page }) => {
   await page.getByRole('region', { name: 'SOAP note' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await shot(page, 'review-as-soap-note');
 });
+
+test('phase 2 visit template screenshots', async ({ page }) => {
+  test.setTimeout(300_000);
+  const patient = await patientWithDoctorToday('Hana Saleh');
+  await page.goto('/sign-in');
+  await page.getByLabel('Work email').fill(LAYLA);
+  await page.getByLabel('Password').fill(STAFF_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL(/\/doctor/);
+  await page.getByRole('row', { name: new RegExp(patient.fullName) }).getByRole('button', { name: /Start visit|Continue visit/ }).click();
+  const steps = page.getByRole('navigation', { name: 'Visit steps' });
+  await steps.getByRole('link', { name: /Diagnosis/ }).click();
+  await page.getByRole('radio', { name: 'Moderate' }).click();
+  await page.getByLabel('4. Tooth / affected area').selectOption('46');
+
+  await page.getByRole('button', { name: 'Templates' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Visit templates' });
+  await dialog.getByRole('list', { name: 'Templates' }).getByRole('button', { name: /Simple extraction with aftercare/ }).click();
+  await expect(dialog.getByRole('region', { name: 'Template preview' }).getByText('Treatment: 1 step')).toBeVisible();
+  await shot(page, 'template-preview-adds-and-keeps');
+  await dialog.getByRole('button', { name: 'Apply template' }).click();
+  await expect(page.getByText(/Draft saved/)).toBeVisible({ timeout: 10_000 });
+
+  await page.getByRole('button', { name: 'Templates' }).click();
+  await dialog.getByRole('button', { name: 'Save this visit as a template' }).click();
+  await dialog.getByLabel('Template name').fill('Lower molar extraction');
+  await shot(page, 'save-visit-as-template');
+  await page.keyboard.press('Escape');
+
+  await page.goto('/doctor/templates');
+  await expect(page.getByRole('table', { name: 'Visit templates' })).toBeVisible();
+  await shot(page, 'visit-templates-management', true);
+  await page.getByRole('button', { name: 'Edit Periodontal review' }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit “Periodontal review”' })).toBeVisible();
+  await shot(page, 'template-builder');
+});

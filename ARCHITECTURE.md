@@ -47,6 +47,12 @@ Separate processes are used only where a mature external tool is clearly better,
 ## Examination and history-at-signing (Phase 2)
 The structured examination is a jsonb column on `Visits`, so the signed-visit trigger makes it immutable with the rest of the visit. Its vocabularies (`ExamOptions`) are fixed in code and validated on the server; the web client mirrors the checks only to avoid autosaving half-typed values. `Clinical.HistoryForVisit` returns the medical-history version in effect when a visit was signed; signed visits display and evaluate alerts against it and flag later changes.
 
+## Visit templates (Phase 2)
+`clinic."VisitTemplates"` stores template content as jsonb with an owner (`null` = clinic-wide). Names are unique per scope, case-insensitively (expression index on `coalesce(owner)`, `lower(name)`). Templates never store patient data or a tooth number; steps are marked "on the visit tooth" instead. Applying is done in the client by a pure merge function (`features/templates/applyTemplate.ts`) that only fills empty fields and adds missing list items, so the result goes through the normal draft autosave, validation and safety rules; the server only records usage (`POST /api/visits/{id}/templates/{tid}/applied`, atomic `UPDATE … SET UsageCount = UsageCount + 1`, author's unsigned draft only).
+
+## Request time limits
+Every API call from the web client has a time limit (30 s reads, 60 s writes; local-AI generation is exempt). A request that stalls anywhere between the browser and the API becomes a retryable error instead of an endless loading state.
+
 ## Patient timeline (Phase 2)
 `Services/PatientTimeline.cs` builds the timeline on request from the source tables (visits and their children, completions, medical-history versions, appointment events, follow-up contacts, identity changes, emergency-access grants, approved AI notes). There is no separate event table to keep in sync. Visibility mirrors the record: signed content from every doctor and only the viewer's own drafts. Events sharing a timestamp are ordered so a signed visit precedes what it contains. Capped at 1,000 events per response.
 

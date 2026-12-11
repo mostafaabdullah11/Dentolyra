@@ -6,6 +6,7 @@ import { WorkspaceLayout, type RouteHandle } from './components/layout/Workspace
 import { VisitWorkspacePage } from './features/visit/VisitWorkspace';
 import { DoctorAuditPage, DoctorTeamPage } from './pages/doctor/AdminPages';
 import { DoctorTerminologyPage } from './pages/doctor/TerminologyPage';
+import { DoctorTemplatesPage } from './pages/doctor/TemplatesPage';
 import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
 import { AccountPage } from './pages/AccountPages';
 import { DoctorTodayPage } from './pages/doctor/DoctorToday';
@@ -66,6 +67,7 @@ export const routes: RouteObject[] = [
         { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
         { path: 'schedule', element: <DoctorSchedulePage /> },
         { path: 'follow-ups', element: <DoctorFollowUpsPage /> },
+        { path: 'templates', element: <DoctorTemplatesPage />, handle: crumb('Visit templates') },
         { path: 'team', element: <DoctorTeamPage />, handle: crumb('Clinic team') },
         { path: 'audit', element: <DoctorAuditPage />, handle: crumb('Audit log') },
         { path: 'terminology', element: <DoctorTerminologyPage />, handle: crumb('Clinical terminology') },

@@ -28,6 +28,7 @@ export const NAVIGATION: Record<Role, WorkspaceNav> = {
       { to: '/doctor/patients', label: 'Patients', icon: 'users' },
       { to: '/doctor/schedule', label: 'Schedule', icon: 'calendar' },
       { to: '/doctor/follow-ups', label: 'Follow-ups', icon: 'bell' },
+      { to: '/doctor/templates', label: 'Templates', icon: 'file' },
     ],
   },
   Reception: {
