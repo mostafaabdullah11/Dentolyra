@@ -180,3 +180,73 @@ test('phase 2 visit template screenshots', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Edit “Periodontal review”' })).toBeVisible();
   await shot(page, 'template-builder');
 });
+
+test('phase 2 treatment plan screenshots', async ({ page }) => {
+  test.setTimeout(300_000);
+  const patient = await patientWithDoctorToday('Yara Nabil');
+  await page.goto('/sign-in');
+  await page.getByLabel('Work email').fill(LAYLA);
+  await page.getByLabel('Password').fill(STAFF_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL(/\/doctor/);
+  await page.goto(`/doctor/patients/${patient.id}`);
+  await page.getByRole('button', { name: 'Treatment plans' }).click();
+  await page.getByLabel('New treatment plan').fill('Lower left first molar');
+  await page.getByRole('button', { name: 'Create plan' }).click();
+  await page.getByLabel('Explanation for the patient (optional)').fill('The lower left first molar has deep decay close to the nerve. There are two reasonable ways to treat it.');
+
+  const fill = async (region: string, title: string, benefits: string, risks: string, items: [string, string, string, string][]) => {
+    const r = page.getByRole('region', { name: region });
+    await r.getByLabel('Option title').fill(title);
+    await r.getByLabel('Benefits').fill(benefits);
+    await r.getByLabel('Risks and considerations').fill(risks);
+    for (const [i, [procedure, tooth, phase, priority]] of items.entries()) {
+      await r.getByRole('button', { name: 'Add item' }).click();
+      const g = r.getByRole('group', { name: `${title} item ${i + 1}` });
+      await g.getByLabel('Procedure').selectOption(procedure);
+      await g.getByLabel('Tooth', { exact: true }).selectOption(tooth);
+      await g.getByLabel('Phase').selectOption(phase);
+      await g.getByLabel('Priority').selectOption(priority);
+    }
+  };
+  await fill('Option 1', 'Save the tooth', 'Keeps the natural tooth and chewing on that side.', 'Several visits; a small chance the root canal needs retreatment.', [
+    ['Cleaning / scaling', '36', '2', 'High'],
+    ['Root canal evaluation', '36', '2', 'High'],
+    ['Crown planning', '36', '3', 'Routine'],
+    ['Preventive follow-up', '36', '4', 'Elective'],
+  ]);
+  await page.getByRole('button', { name: 'Add an alternative' }).click();
+  await fill('Option 2', 'Remove the tooth', 'Fewer visits; removes the source of pain quickly.', 'Leaves a gap; neighbouring teeth may drift without a replacement.', [
+    ['Simple extraction', '36', '1', 'Urgent'],
+    ['Preventive follow-up', '36', '4', 'Routine'],
+  ]);
+  await page.getByRole('region', { name: 'Option 1' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot(page, 'treatment-plan-editor-two-options');
+  await page.getByRole('button', { name: 'Present to patient' }).click();
+  await expect(page.getByText('Awaiting decision')).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, 'treatment-plan-options-compared');
+
+  await page.getByRole('button', { name: 'Record patient decision' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Patient decision' });
+  for (const l of ['Benefits and risks of the proposed treatment', 'Alternatives, including no treatment', 'The patient’s questions were answered']) await dialog.getByLabel(l).check();
+  const pad = dialog.getByRole('img', { name: /Signature: sign here/ });
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 110);
+  await page.mouse.down();
+  for (const [dx, dy] of [[30, -50], [60, 10], [95, -45], [130, 5], [170, -30], [210, 0], [250, -35], [300, -5]] as const) await page.mouse.move(box.x + 40 + dx, box.y + 110 + dy, { steps: 6 });
+  await page.mouse.up();
+  await shot(page, 'consent-signed-on-screen');
+  await dialog.getByRole('button', { name: 'Record consent' }).click();
+  await expect(page.getByText('Record unchanged since signing')).toBeVisible();
+  await page.getByRole('heading', { name: 'Consent to treatment' }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await shot(page, 'consent-record-with-integrity-check');
+
+  await page.goto('/doctor');
+  await page.getByRole('row', { name: new RegExp(patient.fullName) }).getByRole('button', { name: /Start visit|Continue visit/ }).click();
+  await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Treatment/ }).click();
+  await page.getByRole('region', { name: 'Accepted treatment plan' }).getByRole('checkbox', { name: /Cleaning \/ scaling/ }).check();
+  await expect(page.getByText('from the accepted treatment plan')).toBeVisible();
+  await shot(page, 'visit-carries-out-accepted-plan-items');
+});

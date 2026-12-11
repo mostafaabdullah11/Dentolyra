@@ -168,6 +168,8 @@ export const portalApi = {
     api.get<{
       steps: { id: string; procedure: string; tooth: number | null; status: 'Planned' | 'Completed'; date: IsoDate | null; doctorName: string }[];
       referrals: { id: string; destination: string; status: string; date: IsoDate | null }[];
+      /** Presented or accepted treatment plans (older servers may omit it). */
+      plans?: PortalPlan[];
     }>(`/api/portal/care${q({ patientId })}`),
   prescriptions: (patientId: string) =>
     api.get<{ id: string; medication: string; instructions: string; date: IsoDate; doctorName: string }[]>(`/api/portal/prescriptions${q({ patientId })}`),
@@ -185,7 +187,7 @@ export interface DraftPayload {
   findings: string[];
   notes: string;
   toothFindings: { tooth: number; finding: string; note: string }[];
-  plan: { procedure: string; tooth: string; status: 'Planned' | 'Completed'; shared: boolean }[];
+  plan: { procedure: string; tooth: string; status: 'Planned' | 'Completed'; shared: boolean; /** Set when this step carries out an accepted treatment-plan item. */ planItemId?: string | null }[];
   prescriptions: { medication: string; instructions: string; shared: boolean }[];
   referrals: { destination: string; reason: string; shared: boolean }[];
   /** Ids of steps planned in earlier signed visits that were done in this visit. */
@@ -269,6 +271,8 @@ export interface VisitDetail {
   isAuthor: boolean;
   canAmend: boolean;
   openPlannedSteps: OpenPlannedStep[];
+  /** Open items of the patient's accepted treatment plans (author's draft only). */
+  openPlanItems?: OpenPlanItem[];
   completedSteps: CompletedStep[];
   assistantNote: RecordAssistantNote | null;
   updatedAt: string;
@@ -475,3 +479,170 @@ export const templateApi = {
   update: (id: string, t: { version: number; name: string; description: string | null; active: boolean; content?: TemplateContent }) => api.put<VisitTemplate>(`/api/templates/${id}`, t),
   applied: (visitId: string, templateId: string) => api.post<void>(`/api/visits/${visitId}/templates/${templateId}/applied`),
 };
+
+/* ---------------- Multi-visit treatment plans (Phase 2e) ---------------- */
+export type PlanStatus = 'Draft' | 'Presented' | 'Accepted' | 'Declined' | 'Superseded' | 'Withdrawn';
+export const PLAN_PHASES = ['Urgent care', 'Disease control', 'Definitive treatment', 'Maintenance'] as const;
+export const PLAN_PRIORITIES = ['Urgent', 'High', 'Routine', 'Elective'] as const;
+export const SIGNER_RELATIONSHIPS = ['Patient', 'Parent', 'Guardian', 'Representative'] as const;
+export type PlanPriority = (typeof PLAN_PRIORITIES)[number];
+
+export interface PlanItemProgress {
+  state: 'open' | 'inVisit' | 'done';
+  visitId: string | null;
+  date: IsoDate | null;
+  doctor: string | null;
+}
+
+export interface PlanItem {
+  id: string;
+  /** 1–4, see PLAN_PHASES. */
+  phase: number;
+  priority: PlanPriority;
+  procedure: string;
+  tooth: number | null;
+  estimatedVisits: number;
+  note: string | null;
+  progress: PlanItemProgress;
+}
+
+export interface PlanOption {
+  id: string;
+  title: string;
+  recommended: boolean;
+  benefits: string | null;
+  considerations: string | null;
+  items: PlanItem[];
+  summary: { items: number; visits: number; teeth: number[]; phases: number[]; invasive: string[] };
+  alerts: SafetyAlert[];
+}
+
+export interface PlanConsent {
+  decision: 'Accepted' | 'Declined';
+  optionId: string | null;
+  signerName: string;
+  signerRelationship: string;
+  discussedRisks: boolean;
+  discussedAlternatives: boolean;
+  questionsAnswered: boolean;
+  consentText: string;
+  signature: string;
+  recordedAt: string;
+  recordedBy: string | null;
+  contentHash: string;
+  integrity: 'verified' | 'mismatch';
+}
+
+export interface TreatmentPlan {
+  id: string;
+  patientId: string;
+  patient: { id: string; fullName: string; code: string };
+  title: string;
+  notes: string | null;
+  status: PlanStatus;
+  version: number;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy: string | null;
+  presentedAt: string | null;
+  decidedAt: string | null;
+  acceptedOptionId: string | null;
+  revisesPlanId: string | null;
+  revisedBy: string | null;
+  canEdit: boolean;
+  options: PlanOption[];
+  progress: { done: number; total: number } | null;
+  consent: PlanConsent | null;
+  consentTemplates: { accept: string; decline: string; doctor: string };
+}
+
+export interface PlanListItem {
+  id: string;
+  title: string;
+  status: PlanStatus;
+  updatedAt: string;
+  createdBy: string | null;
+  presentedAt: string | null;
+  decidedAt: string | null;
+  options: number;
+  acceptedOption: string | null;
+  progress: { done: number; total: number } | null;
+}
+
+export interface OpenPlanItem {
+  id: string;
+  planId: string;
+  planTitle: string;
+  procedure: string;
+  tooth: number | null;
+  phase: number;
+  priority: PlanPriority;
+}
+
+export interface PlanItemInput {
+  phase: number;
+  priority: PlanPriority;
+  procedure: string;
+  tooth: number | null;
+  estimatedVisits: number;
+  note: string | null;
+}
+export interface PlanOptionInput {
+  title: string;
+  recommended: boolean;
+  benefits: string | null;
+  considerations: string | null;
+  items: PlanItemInput[];
+}
+
+export interface PlanDecisionInput {
+  decision: 'Accepted' | 'Declined';
+  optionId: string | null;
+  signerName: string;
+  signerRelationship: (typeof SIGNER_RELATIONSHIPS)[number];
+  discussedRisks: boolean;
+  discussedAlternatives: boolean;
+  questionsAnswered: boolean;
+  signature: string;
+}
+
+export interface PortalPlan {
+  id: string;
+  title: string;
+  notes: string | null;
+  status: 'Presented' | 'Accepted';
+  presentedOn: IsoDate | null;
+  decidedOn: IsoDate | null;
+  acceptedOptionId: string | null;
+  options: {
+    id: string;
+    title: string;
+    recommended: boolean;
+    benefits: string | null;
+    considerations: string | null;
+    items: { id: string; phase: string; procedure: string; tooth: number | null; estimatedVisits: number; done: boolean; completedOn: IsoDate | null }[];
+  }[];
+}
+
+export const planApi = {
+  list: (patientId: string) => api.get<PlanListItem[]>(`/api/doctor/patients/${patientId}/plans`),
+  create: (patientId: string, title: string) => api.post<TreatmentPlan>(`/api/doctor/patients/${patientId}/plans`, { title }),
+  get: (id: string) => api.get<TreatmentPlan>(`/api/doctor/plans/${id}`),
+  update: (id: string, body: { version: number; title: string; notes: string | null; options: PlanOptionInput[] }) => api.put<TreatmentPlan>(`/api/doctor/plans/${id}`, body),
+  present: (id: string, version: number) => api.post<TreatmentPlan>(`/api/doctor/plans/${id}/present`, { version }),
+  returnToDraft: (id: string, version: number) => api.post<TreatmentPlan>(`/api/doctor/plans/${id}/return-to-draft`, { version }),
+  decide: (id: string, version: number, body: PlanDecisionInput) => api.post<TreatmentPlan>(`/api/doctor/plans/${id}/decision`, { version, ...body }),
+  revise: (id: string, version: number) => api.post<TreatmentPlan>(`/api/doctor/plans/${id}/revise`, { version }),
+  withdraw: (id: string, version: number) => api.post<void>(`/api/doctor/plans/${id}/withdraw`, { version }),
+};
+
+/** Fills the server's consent wording exactly as the server does when it stores the record. */
+export function fillConsent(template: string, signer: string, relationship: string, patient: string, doctor: string, option: string | null) {
+  return template
+    .replaceAll('{signer}', signer)
+    .replaceAll('{relationship}', relationship.toLowerCase())
+    .replaceAll('{patient}', patient)
+    .replaceAll('{doctor}', doctor)
+    .replaceAll('{option}', option ?? '');
+}

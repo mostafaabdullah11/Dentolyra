@@ -51,6 +51,10 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<AssistantNote> AssistantNotes => Set<AssistantNote>();
     public DbSet<CatalogEntry> Catalog => Set<CatalogEntry>();
     public DbSet<VisitTemplate> VisitTemplates => Set<VisitTemplate>();
+    public DbSet<TreatmentPlan> TreatmentPlans => Set<TreatmentPlan>();
+    public DbSet<TreatmentPlanOption> TreatmentPlanOptions => Set<TreatmentPlanOption>();
+    public DbSet<TreatmentPlanItem> TreatmentPlanItems => Set<TreatmentPlanItem>();
+    public DbSet<TreatmentConsent> TreatmentConsents => Set<TreatmentConsent>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -157,6 +161,41 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             // Name uniqueness per scope (case-insensitive) is a raw index created in the migration.
         });
 
+        b.Entity<TreatmentPlan>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.Title).HasMaxLength(100);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasMany(x => x.Options).WithOne().HasForeignKey(o => o.PlanId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<TreatmentPlanOption>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(100);
+            e.Property(x => x.Benefits).HasMaxLength(600);
+            e.Property(x => x.Considerations).HasMaxLength(600);
+            e.HasMany(x => x.Items).WithOne().HasForeignKey(i => i.OptionId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<TreatmentPlanItem>(e =>
+        {
+            e.HasIndex(x => x.PlanId);
+            e.Property(x => x.Priority).HasMaxLength(10);
+            e.Property(x => x.Procedure).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(300);
+        });
+        b.Entity<TreatmentConsent>(e =>
+        {
+            e.HasIndex(x => x.PlanId).IsUnique(); // one decision per presented plan
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.Decision).HasMaxLength(10);
+            e.Property(x => x.SignerName).HasMaxLength(120);
+            e.Property(x => x.SignerRelationship).HasMaxLength(20);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.HasOne<TreatmentPlan>().WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         b.Entity<MedicalHistoryEntry>(e =>
         {
             e.HasIndex(x => new { x.PatientId, x.RecordedAt });
@@ -219,6 +258,8 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
         b.Entity<TreatmentStep>(e =>
         {
             e.HasIndex(x => x.PatientId);
+            e.HasIndex(x => x.PlanItemId).IsUnique().HasFilter("\"PlanItemId\" IS NOT NULL"); // a plan item is carried out by one visit
+            e.HasOne<TreatmentPlanItem>().WithMany().HasForeignKey(x => x.PlanItemId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
         });
         b.Entity<Prescription>(e => e.HasIndex(x => x.PatientId));

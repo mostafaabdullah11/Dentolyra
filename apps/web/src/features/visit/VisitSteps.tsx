@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useMemo, useState, type Dispatch, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatDate } from '../../data/dates';
-import { clinicalApi, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
+import { clinicalApi, PLAN_PHASES, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
 import { labels } from '../../data/catalog';
 import type { AllergyStatus, MedicalHistory, Medication } from '../../data/model';
 import { errorMessage } from '../../lib/api';
@@ -486,6 +486,55 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
 }
 
 /* ---------------- 4. Treatment ---------------- */
+/** Items of the patient's accepted treatment plans: tick what was carried out today (recorded in this visit when signed). */
+function AcceptedPlanItems({ draft, dispatch, visit }: Pick<StepProps, 'draft' | 'dispatch' | 'visit'>) {
+  const open = visit.openPlanItems ?? [];
+  if (!open.length) return null;
+  const plans = [...new Map(open.map((i) => [i.planId, i.planTitle])).entries()];
+  return (
+    <section className="stack" aria-label="Accepted treatment plan">
+      <h3>Accepted treatment plan ({open.length} open)</h3>
+      <p className="field__hint">Tick what you carried out today. Each item is added as done in this visit and the plan’s progress updates when you sign.</p>
+      {plans.map(([planId, title]) => (
+        <div key={planId} className="stack stack--sm">
+          <Link to={`/doctor/plans/${planId}`} className="list__meta">
+            {title}
+          </Link>
+          <ul className="list list--boxed">
+            {open
+              .filter((i) => i.planId === planId)
+              .map((item) => {
+                const index = draft.plan.findIndex((p) => p.planItemId === item.id);
+                return (
+                  <li key={item.id} className="list__item">
+                    <CheckboxField
+                      checked={index >= 0}
+                      onChange={(on) =>
+                        on
+                          ? dispatch({ type: 'addPlan', item: { procedure: item.procedure, tooth: item.tooth ? String(item.tooth) : '', status: 'Completed', shared: false, planItemId: item.id } })
+                          : dispatch({ type: 'removePlan', index })
+                      }
+                      label={
+                        <span>
+                          <strong>{item.procedure}</strong>
+                          {item.tooth ? ` · tooth ${item.tooth}` : ''}
+                          <span className="list__meta">
+                            {' '}
+                            — {PLAN_PHASES[item.phase - 1]} · {item.priority}
+                          </span>
+                        </span>
+                      }
+                    />
+                  </li>
+                );
+              })}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /** Steps planned in this patient's earlier signed visits: mark the ones done today (the original plan stays unchanged). */
 function EarlierPlan({ draft, dispatch, visit, readOnly }: Pick<StepProps, 'draft' | 'dispatch' | 'visit' | 'readOnly'>) {
   const done = draft.completedSteps ?? [];
@@ -550,6 +599,7 @@ export function TreatmentStep({ draft, dispatch, visit, catalog, alerts, readOnl
       </StepIntro>
       {!readOnly && <SafetyAlerts alerts={alerts.filter((a) => a.level !== 'info')} />}
       <EarlierPlan draft={draft} dispatch={dispatch} visit={visit} readOnly={readOnly} />
+      {!readOnly && <AcceptedPlanItems draft={draft} dispatch={dispatch} visit={visit} />}
       {!readOnly && (
         <>
           <div className="form-grid">
@@ -581,6 +631,7 @@ export function TreatmentStep({ draft, dispatch, visit, catalog, alerts, readOnl
                 <div className="list__title">{p.procedure}</div>
                 <div className="list__meta">
                   {p.tooth ? `Tooth ${p.tooth}` : 'General plan'} · {p.status === 'Completed' ? 'Done today' : 'Planned'}
+                  {p.planItemId ? ' · from the accepted treatment plan' : ''}
                 </div>
               </div>
               <span className="actions">

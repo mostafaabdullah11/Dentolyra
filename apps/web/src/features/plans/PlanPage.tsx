@@ -1,0 +1,586 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { labels, loadCatalog } from '../../data/catalog';
+import { formatDate } from '../../data/dates';
+import {
+  fillConsent,
+  PLAN_PHASES,
+  PLAN_PRIORITIES,
+  planApi,
+  SIGNER_RELATIONSHIPS,
+  type Catalog,
+  type PlanDecisionInput,
+  type PlanItem,
+  type PlanOption,
+  type PlanOptionInput,
+  type PlanPriority,
+  type PlanStatus,
+  type TreatmentPlan,
+} from '../../data/endpoints';
+import { ApiError, errorMessage } from '../../lib/api';
+import { useAsync } from '../../lib/useAsync';
+import { SafetyAlerts } from '../../components/domain/Clinical';
+import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName } from '../../components/domain/ToothChart';
+import { Button, cx } from '../../components/ui/Button';
+import { Segmented } from '../../components/ui/Choice';
+import { Alert, Badge, Card, type Tone } from '../../components/ui/Display';
+import { Dialog } from '../../components/ui/Dialog';
+import { CheckboxField, SelectField, TextareaField, TextField } from '../../components/ui/Field';
+import { Icon } from '../../components/ui/Icon';
+import { Async } from '../../components/ui/States';
+import { useToast } from '../../components/ui/Toast';
+import { SignaturePad } from './SignaturePad';
+
+export const PLAN_STATUS: Record<PlanStatus, { label: string; tone: Tone }> = {
+  Draft: { label: 'Draft', tone: 'neutral' },
+  Presented: { label: 'Awaiting decision', tone: 'warning' },
+  Accepted: { label: 'Accepted', tone: 'success' },
+  Declined: { label: 'Declined', tone: 'danger' },
+  Superseded: { label: 'Replaced by a revision', tone: 'neutral' },
+  Withdrawn: { label: 'Withdrawn', tone: 'neutral' },
+};
+const PRIORITY_TONE: Record<PlanPriority, Tone> = { Urgent: 'danger', High: 'warning', Routine: 'info', Elective: 'neutral' };
+const TEETH = [...ALL_TEETH, ...ALL_PRIMARY_TEETH].map((n) => ({ value: String(n), label: toothName(n) }));
+const when = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+export function PlanPage() {
+  const { planId = '' } = useParams();
+  const [reload, setReload] = useState(0);
+  const state = useAsync(() => Promise.all([planApi.get(planId), loadCatalog()]), [planId, reload]);
+  return (
+    <Async state={state} loadingLabel="Opening treatment plan" rows={4}>
+      {([plan, catalog]) => <Plan key={`${plan.id}-${plan.version}`} initial={plan} catalog={catalog} reload={() => setReload((r) => r + 1)} />}
+    </Async>
+  );
+}
+
+function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: Catalog; reload: () => void }) {
+  const [plan, setPlan] = useState(initial);
+  const [deciding, setDeciding] = useState(false);
+  const [busy, setBusy] = useState<string>();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const status = PLAN_STATUS[plan.status];
+  const editing = plan.status === 'Draft' && plan.canEdit;
+
+  async function run(label: string, action: () => Promise<TreatmentPlan | void>, done?: string) {
+    setBusy(label);
+    try {
+      const next = await action();
+      if (next) setPlan(next);
+      if (done) toast(done);
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+      if (err instanceof ApiError && err.isConflict) reload();
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  return (
+    <>
+      <Link to={`/doctor/patients/${plan.patientId}`} className="back-link">
+        <Icon name="back" size={16} /> {plan.patient.fullName}
+      </Link>
+      <div className="page-header">
+        <div>
+          <div className="eyebrow">Treatment plan · {plan.patient.code}</div>
+          <h1 className="page-header__title">{plan.title}</h1>
+          <p className="page-header__subtitle">
+            <Badge tone={status.tone}>{status.label}</Badge> Created by {plan.createdBy ?? '—'} · updated {when(plan.updatedAt)}
+          </p>
+        </div>
+        <div className="page-header__actions">
+          {plan.status === 'Presented' && (
+            <>
+              {plan.canEdit && (
+                <Button variant="secondary" loading={busy === 'draft'} onClick={() => void run('draft', () => planApi.returnToDraft(plan.id, plan.version), 'Plan returned to draft')}>
+                  Edit again
+                </Button>
+              )}
+              <Button icon={<Icon name="edit" size={18} />} onClick={() => setDeciding(true)}>
+                Record patient decision
+              </Button>
+            </>
+          )}
+          {(plan.status === 'Accepted' || plan.status === 'Declined') && (
+            <Button
+              variant="secondary"
+              loading={busy === 'revise'}
+              onClick={() =>
+                void run('revise', async () => {
+                  const next = await planApi.revise(plan.id, plan.version);
+                  toast('A revised draft was created. The signed decision stays on record.');
+                  navigate(`/doctor/plans/${next.id}`);
+                })
+              }
+            >
+              Revise plan
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {plan.revisedBy && (
+        <Alert tone="info" title="This plan was revised">
+          It is kept for the record. <Link to={`/doctor/plans/${plan.revisedBy}`}>Open the current version</Link>.
+        </Alert>
+      )}
+      {plan.revisesPlanId && plan.status === 'Draft' && (
+        <Alert tone="info">
+          Revision of an earlier plan (<Link to={`/doctor/plans/${plan.revisesPlanId}`}>view it</Link>). Work already carried out is not repeated here.
+        </Alert>
+      )}
+
+      {editing ? (
+        <PlanEditor plan={plan} catalog={catalog} onSaved={setPlan} />
+      ) : (
+        <div className="stack">
+          {plan.notes && <p className="plan-notes">{plan.notes}</p>}
+          {plan.progress && <PlanProgress done={plan.progress.done} total={plan.progress.total} />}
+          <PlanComparison plan={plan} />
+          {plan.consent && <ConsentRecord plan={plan} />}
+          {plan.status === 'Draft' && <Alert tone="info">This draft belongs to {plan.createdBy}. Only they or the clinical lead can edit or present it.</Alert>}
+          {plan.status === 'Presented' && plan.canEdit && (
+            <div>
+              <Button variant="ghost" loading={busy === 'withdraw'} onClick={() => void run('withdraw', async () => { await planApi.withdraw(plan.id, plan.version); reload(); }, 'Plan withdrawn')}>
+                Withdraw plan
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {deciding && (
+        <ConsentDialog
+          plan={plan}
+          onClose={() => setDeciding(false)}
+          onDecided={(next) => {
+            setPlan(next);
+            setDeciding(false);
+            toast(next.status === 'Accepted' ? 'Consent recorded. The accepted items now appear in this patient’s visits.' : 'The patient’s decision to decline was recorded.');
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+export function PlanProgress({ done, total }: { done: number; total: number }) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  return (
+    <div className="plan-progress" role="group" aria-label="Plan progress">
+      <div className="row row--between">
+        <strong>
+          {done} of {total} items done
+        </strong>
+        <span className="muted">{pct}%</span>
+      </div>
+      <div className="plan-progress__bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="Items done">
+        <span style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Side-by-side comparison of the options ---------------- */
+function PlanComparison({ plan }: { plan: TreatmentPlan }) {
+  const decided = plan.acceptedOptionId;
+  return (
+    <div className={cx('plan-compare', plan.options.length === 1 && 'plan-compare--single')}>
+      {plan.options.map((o) => (
+        <OptionCard key={o.id} option={o} chosen={decided === o.id} dimmed={!!decided && decided !== o.id} />
+      ))}
+    </div>
+  );
+}
+
+function OptionCard({ option: o, chosen, dimmed }: { option: PlanOption; chosen: boolean; dimmed: boolean }) {
+  const byPhase = PLAN_PHASES.map((name, i) => ({ name, items: o.items.filter((it) => it.phase === i + 1) })).filter((p) => p.items.length);
+  return (
+    <section className={cx('plan-option', chosen && 'is-chosen', dimmed && 'is-dimmed')} aria-label={`Option: ${o.title}`}>
+      <header className="plan-option__head">
+        <h2>{o.title}</h2>
+        <span className="row">
+          {o.recommended && <Badge tone="teal">Recommended</Badge>}
+          {chosen && <Badge tone="success">Accepted</Badge>}
+        </span>
+      </header>
+      <dl className="plan-facts">
+        <div>
+          <dt>Items</dt>
+          <dd>{o.summary.items}</dd>
+        </div>
+        <div>
+          <dt>Estimated visits</dt>
+          <dd>{o.summary.visits}</dd>
+        </div>
+        <div>
+          <dt>Teeth</dt>
+          <dd>{o.summary.teeth.length ? o.summary.teeth.join(', ') : '—'}</dd>
+        </div>
+      </dl>
+      {o.summary.invasive.length > 0 && (
+        <p className="plan-option__flag">
+          <Icon name="alert" size={16} /> Includes invasive or surgical care: {o.summary.invasive.join(', ')}
+        </p>
+      )}
+      {o.alerts.length > 0 && <SafetyAlerts compact title="Medical safety checks" alerts={o.alerts} />}
+      {(o.benefits || o.considerations) && (
+        <div className="plan-option__text">
+          {o.benefits && (
+            <p>
+              <strong>Benefits:</strong> {o.benefits}
+            </p>
+          )}
+          {o.considerations && (
+            <p>
+              <strong>Risks and considerations:</strong> {o.considerations}
+            </p>
+          )}
+        </div>
+      )}
+      {byPhase.map((p) => (
+        <div key={p.name} className="plan-phase">
+          <h3>{p.name}</h3>
+          <ul className="plan-items">
+            {p.items.map((it) => (
+              <ItemRow key={it.id} item={it} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function ItemRow({ item }: { item: PlanItem }) {
+  const pr = item.progress;
+  return (
+    <li className={cx('plan-item', pr.state === 'done' && 'is-done')}>
+      <div>
+        <strong>{item.procedure}</strong>
+        {item.tooth ? ` · tooth ${item.tooth}` : ''}
+        <div className="list__meta">
+          <Badge tone={PRIORITY_TONE[item.priority]} dot={false}>
+            {item.priority}
+          </Badge>{' '}
+          {item.estimatedVisits === 1 ? '1 visit' : `${item.estimatedVisits} visits`}
+          {item.note ? ` · ${item.note}` : ''}
+        </div>
+      </div>
+      {pr.state === 'done' ? (
+        <Link to={`/doctor/visits/${pr.visitId}/review`} className="plan-item__status">
+          <Badge tone="success">Done {pr.date ? formatDate(pr.date) : ''}</Badge>
+        </Link>
+      ) : pr.state === 'inVisit' ? (
+        <Badge tone="info">In a visit draft</Badge>
+      ) : null}
+    </li>
+  );
+}
+
+/* ---------------- Consent record (read-only, with integrity check) ---------------- */
+function ConsentRecord({ plan }: { plan: TreatmentPlan }) {
+  const c = plan.consent!;
+  return (
+    <Card title={c.decision === 'Accepted' ? 'Consent to treatment' : 'Informed refusal'} subtitle={`Recorded ${when(c.recordedAt)} by ${c.recordedBy ?? '—'}`}>
+      <div className="consent-record">
+        <blockquote className="consent-text">{c.consentText}</blockquote>
+        <figure className="consent-signature">
+          <img src={c.signature} alt={`Signature of ${c.signerName}`} />
+          <figcaption>
+            {c.signerName} · {c.signerRelationship}
+          </figcaption>
+        </figure>
+        <ul className="checklist">
+          <li>Benefits and risks explained</li>
+          <li>Alternatives, including no treatment, explained</li>
+          <li>Questions answered</li>
+        </ul>
+        <p className="field__hint">
+          {c.integrity === 'verified' ? (
+            <Badge tone="success">Record unchanged since signing</Badge>
+          ) : (
+            <Badge tone="danger">Integrity check failed: the stored record no longer matches its hash</Badge>
+          )}{' '}
+          SHA-256 <code className="hash">{c.contentHash.slice(0, 16)}…</code>
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------------- Editor (draft only) ---------------- */
+type EditOption = PlanOptionInput & { key: string };
+const toEdit = (o: PlanOption): EditOption => ({
+  key: o.id,
+  title: o.title,
+  recommended: o.recommended,
+  benefits: o.benefits,
+  considerations: o.considerations,
+  items: o.items.map((i) => ({ phase: i.phase, priority: i.priority, procedure: i.procedure, tooth: i.tooth, estimatedVisits: i.estimatedVisits, note: i.note })),
+});
+let keySeq = 0;
+
+function PlanEditor({ plan, catalog, onSaved }: { plan: TreatmentPlan; catalog: Catalog; onSaved: (p: TreatmentPlan) => void }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [title, setTitle] = useState(plan.title);
+  const [notes, setNotes] = useState(plan.notes ?? '');
+  const [options, setOptions] = useState<EditOption[]>(() => plan.options.map(toEdit));
+  const [version, setVersion] = useState(plan.version);
+  const [busy, setBusy] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify({ title: plan.title, notes: plan.notes ?? '', options: plan.options.map(toEdit) }));
+  const dirty = JSON.stringify({ title, notes, options }) !== savedJson;
+  const procedures = labels(catalog.procedure, options.flatMap((o) => o.items.map((i) => i.procedure)));
+  const setOption = (key: string, patch: Partial<EditOption>) => setOptions((cur) => cur.map((o) => (o.key === key ? { ...o, ...patch } : o)));
+
+  async function save(): Promise<TreatmentPlan | null> {
+    setError(undefined);
+    const body = {
+      version,
+      title: title.trim(),
+      notes: notes.trim() || null,
+      options: options.map(({ key: _key, ...o }) => ({ ...o, title: o.title.trim(), benefits: o.benefits?.trim() || null, considerations: o.considerations?.trim() || null, items: o.items.filter((i) => i.procedure) })),
+    };
+    try {
+      const next = await planApi.update(plan.id, body);
+      setVersion(next.version);
+      const edited = next.options.map(toEdit);
+      setOptions(edited);
+      setSavedJson(JSON.stringify({ title: next.title, notes: next.notes ?? '', options: edited }));
+      return next;
+    } catch (err) {
+      setError(errorMessage(err));
+      return null;
+    }
+  }
+
+  async function present() {
+    setBusy('present');
+    const saved = dirty ? await save() : { version };
+    if (saved) {
+      try {
+        onSaved(await planApi.present(plan.id, saved.version));
+        toast('Plan presented. Record the patient’s decision when they have chosen.');
+      } catch (err) {
+        setError(errorMessage(err));
+      }
+    }
+    setBusy(undefined);
+  }
+
+  return (
+    <div className="stack">
+      <Card>
+        <div className="stack">
+          {error && (
+            <Alert tone="error" live>
+              {error}
+            </Alert>
+          )}
+          <TextField label="Plan title" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <TextareaField label="Explanation for the patient (optional)" hint="Shown with the plan and in the patient portal once presented." maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+      </Card>
+
+      <div className="plan-compare">
+        {options.map((o, oi) => (
+          <section key={o.key} className="plan-option plan-option--edit" aria-label={`Option ${oi + 1}`}>
+            <TextField label="Option title" maxLength={100} value={o.title} onChange={(e) => setOption(o.key, { title: e.target.value })} />
+            <CheckboxField label="Recommended option" checked={o.recommended} onChange={(on) => setOptions((cur) => cur.map((x) => ({ ...x, recommended: x.key === o.key ? on : on ? false : x.recommended })))} />
+            <TextareaField label="Benefits" maxLength={600} value={o.benefits ?? ''} onChange={(e) => setOption(o.key, { benefits: e.target.value })} />
+            <TextareaField label="Risks and considerations" maxLength={600} value={o.considerations ?? ''} onChange={(e) => setOption(o.key, { considerations: e.target.value })} />
+            <h3>Treatment items</h3>
+            {o.items.map((it, ii) => {
+              const setItem = (patch: Partial<typeof it>) => setOption(o.key, { items: o.items.map((x, j) => (j === ii ? { ...x, ...patch } : x)) });
+              return (
+                <div key={ii} className="plan-edit-item" role="group" aria-label={`${o.title || `Option ${oi + 1}`} item ${ii + 1}`}>
+                  <SelectField label="Procedure" placeholder="Choose a procedure" value={it.procedure} onChange={(e) => setItem({ procedure: e.target.value })} options={procedures.map((p) => ({ value: p, label: p }))} />
+                  <SelectField label="Tooth" placeholder="Not tooth-specific" value={it.tooth ? String(it.tooth) : ''} onChange={(e) => setItem({ tooth: e.target.value ? Number(e.target.value) : null })} options={TEETH} />
+                  <SelectField label="Phase" value={String(it.phase)} onChange={(e) => setItem({ phase: Number(e.target.value) })} options={PLAN_PHASES.map((p, i) => ({ value: String(i + 1), label: `${i + 1}. ${p}` }))} />
+                  <SelectField label="Priority" value={it.priority} onChange={(e) => setItem({ priority: e.target.value as PlanPriority })} options={PLAN_PRIORITIES.map((p) => ({ value: p, label: p }))} />
+                  <TextField label="Visits" type="number" min={1} max={20} value={it.estimatedVisits} onChange={(e) => setItem({ estimatedVisits: Math.min(20, Math.max(1, Number(e.target.value) || 1)) })} />
+                  <TextField label="Note" maxLength={300} value={it.note ?? ''} onChange={(e) => setItem({ note: e.target.value || null })} />
+                  <Button variant="ghost" size="sm" aria-label={`Remove item ${ii + 1} from ${o.title || `option ${oi + 1}`}`} onClick={() => setOption(o.key, { items: o.items.filter((_, j) => j !== ii) })}>
+                    Remove
+                  </Button>
+                </div>
+              );
+            })}
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Icon name="plus" size={16} />}
+                disabled={o.items.length >= 30}
+                onClick={() => setOption(o.key, { items: [...o.items, { phase: 3, priority: 'Routine', procedure: '', tooth: o.items.at(-1)?.tooth ?? null, estimatedVisits: 1, note: null }] })}
+              >
+                Add item
+              </Button>
+              {options.length > 1 && (
+                <Button variant="ghost" size="sm" onClick={() => setOptions((cur) => cur.filter((x) => x.key !== o.key))}>
+                  Remove this option
+                </Button>
+              )}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <Button
+          variant="secondary"
+          icon={<Icon name="plus" size={18} />}
+          disabled={options.length >= 3}
+          onClick={() => setOptions((cur) => [...cur, { key: `new-${keySeq++}`, title: `Option ${String.fromCharCode(65 + cur.length)}`, recommended: false, benefits: null, considerations: null, items: [] }])}
+        >
+          Add an alternative
+        </Button>
+        <span className="spacer" />
+        <Button
+          variant="ghost"
+          loading={busy === 'delete'}
+          onClick={async () => {
+            setBusy('delete');
+            try {
+              await planApi.withdraw(plan.id, version);
+              toast('Draft plan deleted');
+              navigate(`/doctor/patients/${plan.patientId}`);
+            } catch (err) {
+              setError(errorMessage(err));
+              setBusy(undefined);
+            }
+          }}
+        >
+          Delete draft
+        </Button>
+        <Button
+          variant="secondary"
+          loading={busy === 'save'}
+          disabled={!dirty}
+          onClick={async () => {
+            setBusy('save');
+            if (await save()) toast('Draft plan saved');
+            setBusy(undefined);
+          }}
+        >
+          Save draft
+        </Button>
+        <Button loading={busy === 'present'} onClick={() => void present()}>
+          Present to patient
+        </Button>
+      </div>
+      <p className="field__hint">Presenting freezes the plan so the patient decides on exactly what they were shown. Changes after that are made by revising it.</p>
+    </div>
+  );
+}
+
+/* ---------------- Recording the decision ---------------- */
+function ConsentDialog({ plan, onClose, onDecided }: { plan: TreatmentPlan; onClose: () => void; onDecided: (p: TreatmentPlan) => void }) {
+  const [decision, setDecision] = useState<'Accepted' | 'Declined'>('Accepted');
+  const [optionId, setOptionId] = useState<string | null>(plan.options.length === 1 ? plan.options[0]!.id : (plan.options.find((o) => o.recommended)?.id ?? null));
+  const [signerName, setSignerName] = useState(plan.patient.fullName);
+  const [relationship, setRelationship] = useState<PlanDecisionInput['signerRelationship']>('Patient');
+  const [checks, setChecks] = useState({ risks: false, alternatives: false, questions: false });
+  const [signature, setSignature] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const option = plan.options.find((o) => o.id === optionId);
+  const text = fillConsent(decision === 'Accepted' ? plan.consentTemplates.accept : plan.consentTemplates.decline, signerName.trim() || '…', relationship, plan.patient.fullName, plan.consentTemplates.doctor, option?.title ?? '…');
+  const ready = (decision === 'Declined' || !!option) && signerName.trim().length >= 2 && checks.risks && checks.alternatives && checks.questions && !!signature;
+
+  async function submit() {
+    if (!ready || !signature) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      onDecided(
+        await planApi.decide(plan.id, plan.version, {
+          decision,
+          optionId: decision === 'Accepted' ? optionId : null,
+          signerName: signerName.trim(),
+          signerRelationship: relationship,
+          discussedRisks: checks.risks,
+          discussedAlternatives: checks.alternatives,
+          questionsAnswered: checks.questions,
+          signature,
+        }),
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      wide
+      onClose={onClose}
+      title="Patient decision"
+      description="Hand the screen to the patient (or their parent, guardian or representative) to read and sign. The signed record cannot be changed afterwards."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => void submit()} loading={busy} disabled={!ready}>
+            {decision === 'Accepted' ? 'Record consent' : 'Record refusal'}
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        {error && (
+          <Alert tone="error" live>
+            {error}
+          </Alert>
+        )}
+        <Segmented
+          label="Decision"
+          value={decision}
+          onChange={setDecision}
+          options={[
+            { value: 'Accepted', label: 'Accepts an option' },
+            { value: 'Declined', label: 'Declines treatment' },
+          ]}
+        />
+        {decision === 'Accepted' && plan.options.length > 1 && (
+          <fieldset className="stack stack--sm">
+            <legend className="field__label">Option chosen</legend>
+            {plan.options.map((o) => (
+              <label key={o.id} className={cx("choice-card plan-choice", optionId === o.id && "is-selected")}>
+                <input type="radio" name="option" checked={optionId === o.id} onChange={() => setOptionId(o.id)} />
+                <span>
+                  <strong>{o.title}</strong>
+                  {o.recommended ? ' (recommended)' : ''}
+                  <span className="list__meta">
+                    {' '}
+                    — {o.summary.items} item(s), about {o.summary.visits} visit(s)
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        <div className="grid-2">
+          <TextField label="Name of the person signing" maxLength={120} value={signerName} onChange={(e) => setSignerName(e.target.value)} />
+          <SelectField label="Signing as" value={relationship} onChange={(e) => setRelationship(e.target.value as typeof relationship)} options={SIGNER_RELATIONSHIPS.map((r) => ({ value: r, label: r }))} />
+        </div>
+        <fieldset className="stack stack--sm">
+          <legend className="field__label">Discussed with the patient</legend>
+          <CheckboxField label="Benefits and risks of the proposed treatment" checked={checks.risks} onChange={(risks) => setChecks((c) => ({ ...c, risks }))} />
+          <CheckboxField label="Alternatives, including no treatment" checked={checks.alternatives} onChange={(alternatives) => setChecks((c) => ({ ...c, alternatives }))} />
+          <CheckboxField label="The patient’s questions were answered" checked={checks.questions} onChange={(questions) => setChecks((c) => ({ ...c, questions }))} />
+        </fieldset>
+        <blockquote className="consent-text" aria-label="Consent statement">
+          {text}
+        </blockquote>
+        <SignaturePad label="Signature" onChange={setSignature} />
+      </div>
+    </Dialog>
+  );
+}

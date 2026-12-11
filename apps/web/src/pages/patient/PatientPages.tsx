@@ -16,6 +16,7 @@ import { Async, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { BookingWizard } from '../../features/booking/BookingWizard';
 import { SlotPicker } from '../../features/booking/SlotPicker';
+import { PortalPlans } from '../../features/plans/PortalPlans';
 
 type Me = Awaited<ReturnType<typeof portalApi.me>>;
 type PortalAppointment = Awaited<ReturnType<typeof portalApi.appointments>>[number];
@@ -401,6 +402,8 @@ export function PatientCarePlanPage() {
             <NotLinked />
           ) : (
             <div className="grid-main">
+              <div className="stack">
+              {care.data?.plans?.length ? <PortalPlans plans={care.data.plans} /> : null}
               <Card title={`Care milestones · ${link.fullName}`}>
                 <Async state={care}>
                   {(c) =>
@@ -436,6 +439,7 @@ export function PatientCarePlanPage() {
                   }
                 </Async>
               </Card>
+              </div>
               <div className="stack">
                 <Alert tone="info" icon="shield" title="Shared information only">
                   Clinical reasoning, private notes and internal alerts are not shown in your portal.

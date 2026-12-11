@@ -13,14 +13,19 @@ Legend: ●●● high · ●● medium · ● low.
 | History-at-signing for signed visits, with a "changed since" notice | Phase 2c | Fixes a silent record-integrity gap |
 | Requests never hang forever (client time limits) | Phase 2d | A stalled connection becomes a retryable error |
 | Visit templates that fill a whole structured visit, created from a real visit in one click | Phase 2d | Merge rules never overwrite what the doctor already entered; usage-ranked |
+| Treatment-plan comparison with rule-based safety checks per option | Phase 2e | Each alternative shows its own alerts (e.g. bleeding risk only on the extraction option) before the patient decides |
+| Consent record with a hash re-verified on every view | Phase 2e | Tampering with the stored consent becomes visible ("Integrity check failed") |
+| Plan progress read from signed visits, never typed twice | Phase 2e | Ticking an accepted item in the visit is the only step; the portal updates on signing |
 
 ## Candidates
 
 | Idea | Benefit | Complexity | Safety | Feasibility | Target |
 |---|---|---|---|---|---|
+| Fees, insurance share and payment plan per option in the comparison | ●●● | ●● | Prices set by the Manager role; never shown as a clinical recommendation | Needs Phase 8 finance rules | 8 |
+| Remote consent from the patient portal (read, ask questions, sign) | ●● | ●● | Needs stronger identity assurance than an email code, and a cooling-off option | Portal plan view exists (2e) | 6 |
+| "Convert open planned steps into a plan" in one click | ●● | ● | Clinician confirms each item | Avoid double tracking of steps and items | 3 |
 | Voice charting ("tooth 36, mesial caries, composite planned") with local speech-to-text (whisper.cpp) and confirmation before anything is written | ●●● | ●●● | Doctor confirms every parsed entry | Local CPU model; Arabic + English | 5 |
 | Patient-education mode of the 3D chart: big, plain-language view of the patient's own teeth and planned treatment, for the chair-side screen | ●●● | ●● | Shows only signed/shared items | Three.js already in use | 3 |
-| Treatment-plan comparison (option A vs B: visits, cost, longevity notes) shown to the patient before consent | ●●● | ●● | Clinician-authored options only | Pure UI + plan data | 2e |
 | Smart recall: next check-up date suggested from the risk profile (caries, perio, BPE ≥3) and booked by reception in one click | ●●● | ●● | Suggestion only, editable | Rules + scheduling | 6 |
 | Perio chart with voice entry and automatic comparison to the previous chart (pocket change ≥2 mm highlighted) | ●●● | ●●● | Measurements entered by clinician | Builds on BPE in 2c | 3 |
 | "What changed since last visit" card when opening a visit (new medicines, new alerts, plan progress) | ●● | ● | Read-only summary | Timeline data exists | 2e/3 |

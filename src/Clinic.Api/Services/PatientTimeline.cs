@@ -175,6 +175,23 @@ public static class PatientTimeline
             events.Add(E($"ea-{g.Id}", g.GrantedAt, TimelineTypes.Admin, "Chart opened with emergency access",
                 $"Reason: {g.Reason}", DoctorName(g.DoctorId), null, "warning"));
 
+        // ---- Treatment plans: presented, decided (with who signed) and withdrawn. Drafts are working documents and stay out. ----
+        var plans = await db.TreatmentPlans.AsNoTracking().Include(p => p.Options).Where(p => p.PatientId == patientId && (p.PresentedAt != null || p.DecidedAt != null)).ToListAsync();
+        var consents = await db.TreatmentConsents.AsNoTracking().Where(c => c.PatientId == patientId).ToDictionaryAsync(c => c.PlanId);
+        foreach (var p in plans)
+        {
+            if (p.PresentedAt is { } presented)
+                events.Add(E($"plan-{p.Id}", presented, TimelineTypes.Treatment, $"Treatment plan presented: {p.Title}",
+                    p.Options.Count == 1 ? "1 option" : $"{p.Options.Count} options to compare", Name(p.CreatedBy), rank: 2));
+            if (consents.TryGetValue(p.Id, out var c))
+                events.Add(E($"consent-{c.Id}", c.RecordedAt, TimelineTypes.Treatment,
+                    c.Decision == PlanEndpoints.Accept ? $"Treatment plan accepted: {p.Options.FirstOrDefault(o => o.Id == c.OptionId)?.Title}" : $"Treatment plan declined: {p.Title}",
+                    $"Consent signed on screen by {c.SignerName} ({c.SignerRelationship.ToLowerInvariant()})", Name(c.RecordedBy), null,
+                    c.Decision == PlanEndpoints.Accept ? "success" : "warning", rank: 2));
+            if (p.Status == PlanStatus.Withdrawn)
+                events.Add(E($"planw-{p.Id}", p.UpdatedAt, TimelineTypes.Treatment, $"Treatment plan withdrawn: {p.Title}", null, Name(p.UpdatedBy), rank: 2));
+        }
+
         var ordered = events.OrderByDescending(e => e.At).ThenBy(e => e.Rank).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();
         return ordered.Count > MaxEvents ? (ordered.Take(MaxEvents).ToList(), true) : (ordered, false);
     }

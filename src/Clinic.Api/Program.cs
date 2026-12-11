@@ -135,6 +135,7 @@ app.MapAssistantEndpoints();
 app.MapAuditEndpoints();
 app.MapCatalogEndpoints();
 app.MapTemplateEndpoints();
+app.MapPlanEndpoints();
 if (devMailbox) app.MapDevMailbox();
 if (serveSpa)
 {

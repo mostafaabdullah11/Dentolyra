@@ -140,10 +140,29 @@ public static class PortalEndpoints
             var referrals = await db.Referrals.AsNoTracking().Where(r => r.SharedWithPatient)
                 .Join(signed, r => r.VisitId, v => v.Id, (r, v) => new { r.Id, r.Destination, status = r.Status.ToString(), v.SignedAt })
                 .ToListAsync();
+            // Treatment plans the patient has been shown (presented) or has accepted; drafts and replaced plans stay internal.
+            var plans = await db.TreatmentPlans.AsNoTracking().Include(p => p.Options.OrderBy(o => o.SortOrder)).ThenInclude(o => o.Items.OrderBy(i => i.SortOrder)).AsSplitQuery()
+                .Where(p => p.PatientId == patientId && (p.Status == PlanStatus.Presented || p.Status == PlanStatus.Accepted)).OrderByDescending(p => p.UpdatedAt).ToListAsync();
+            var planProgress = await PlanEndpoints.Progress(db, time, plans.Select(p => p.Id));
             AuditLog.Add(db, http.User, "PortalCareViewed", "Patient", patientId);
             await db.SaveChangesAsync();
             return Results.Ok(new
             {
+                plans = plans.Select(p => new
+                {
+                    p.Id, p.Title, p.Notes, status = p.Status.ToString(), presentedOn = p.PresentedAt is { } pa ? time.Date(pa) : null,
+                    decidedOn = p.DecidedAt is { } da ? time.Date(da) : null, p.AcceptedOptionId,
+                    options = p.Options.Where(o => p.AcceptedOptionId is null || o.Id == p.AcceptedOptionId).Select(o => new
+                    {
+                        o.Id, o.Title, o.Recommended, o.Benefits, o.Considerations,
+                        items = o.Items.Select(i => new
+                        {
+                            i.Id, phase = PlanOptions.Phases[i.Phase - 1], i.Procedure, i.Tooth, i.EstimatedVisits,
+                            done = planProgress.GetValueOrDefault(i.Id)?.State == "done",
+                            completedOn = planProgress.GetValueOrDefault(i.Id) is { State: "done" } pr ? pr.Date : null,
+                        }),
+                    }),
+                }),
                 steps = steps.Select(s => new
                 {
                     s.Id, s.Procedure, s.Tooth,

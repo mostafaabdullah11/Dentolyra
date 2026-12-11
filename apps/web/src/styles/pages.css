@@ -379,3 +379,45 @@ h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
   .template-pick { grid-template-columns: 1fr; }
   .template-row { grid-template-columns: 1fr; }
 }
+
+/* ---------- Treatment plans, comparison and consent (Phase 2e) ---------- */
+.plan-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sp-4); align-items: start; }
+.plan-compare--single { grid-template-columns: minmax(0, 760px); }
+.plan-option { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--r-card); padding: var(--sp-4) var(--sp-5); display: grid; gap: var(--sp-3); }
+.plan-option.is-chosen { border-color: var(--c-success); box-shadow: inset 0 4px 0 var(--c-success); }
+.plan-option.is-dimmed { opacity: 0.62; }
+.plan-option__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.plan-option__head h2 { margin: 0; font-size: var(--fs-lg); }
+.plan-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin: 0; }
+.plan-facts > div { background: var(--c-mint); border-radius: var(--r-control); padding: var(--sp-2) var(--sp-3); }
+.plan-facts dt { font-size: var(--fs-xs); color: var(--c-muted); }
+.plan-facts dd { margin: 0; font-weight: 700; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.plan-option__flag { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; color: var(--c-warning); font-size: var(--fs-sm); font-weight: 600; }
+.plan-option__text p { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); }
+.plan-phase h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.04em; color: var(--c-muted); }
+.plan-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.plan-item { display: flex; justify-content: space-between; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--r-control); }
+.plan-item.is-done { background: #f3fbf6; border-color: #cfe9d9; }
+.plan-item__status { flex: none; text-decoration: none; }
+.plan-progress { display: grid; gap: var(--sp-1); }
+.plan-progress__bar { height: 10px; border-radius: 999px; background: var(--c-border); overflow: hidden; }
+.plan-progress__bar span { display: block; height: 100%; background: var(--c-success); border-radius: inherit; transition: width 300ms var(--ease); }
+.plan-notes { margin: 0; max-width: 72ch; }
+.plan-new { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+.plan-new .field { flex: 1 1 280px; }
+.plan-option--edit h3 { margin: var(--sp-2) 0 0; font-size: var(--fs-md); }
+.plan-edit-item { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); border: 1px dashed var(--c-border); border-radius: var(--r-control); align-items: end; }
+.plan-edit-item > button { justify-self: start; }
+.plan-choice { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.plan-choice.is-selected { border-color: var(--c-teal); box-shadow: 0 0 0 3px rgba(8, 126, 131, 0.14); background: #f7fcfb; }
+.spacer { flex: 1; }
+.consent-record { display: grid; gap: var(--sp-3); }
+.consent-text { margin: 0; padding: var(--sp-3) var(--sp-4); border-inline-start: 4px solid var(--c-teal); background: var(--c-mint); border-radius: var(--r-control); line-height: 1.55; }
+.consent-signature { margin: 0; display: grid; gap: var(--sp-1); justify-items: start; }
+.consent-signature img { max-width: 320px; width: 100%; height: auto; border-bottom: 2px solid var(--c-border); background: #fff; }
+.consent-signature figcaption { font-size: var(--fs-sm); color: var(--c-muted); }
+.hash { font-size: var(--fs-xs); }
+.signature { display: grid; gap: var(--sp-1); }
+.signature__pad { width: 100%; height: 180px; touch-action: none; background: #fff; border: 1px solid var(--c-border); border-radius: var(--r-control); cursor: crosshair; }
+@media (max-width: 560px) { .plan-edit-item, .plan-facts { grid-template-columns: 1fr; } }
+.consent-record .checklist li::before { content: '✓'; color: var(--c-teal); font-weight: 700; }

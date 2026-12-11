@@ -7,6 +7,7 @@ import { VisitWorkspacePage } from './features/visit/VisitWorkspace';
 import { DoctorAuditPage, DoctorTeamPage } from './pages/doctor/AdminPages';
 import { DoctorTerminologyPage } from './pages/doctor/TerminologyPage';
 import { DoctorTemplatesPage } from './pages/doctor/TemplatesPage';
+import { PlanPage } from './features/plans/PlanPage';
 import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
 import { AccountPage } from './pages/AccountPages';
 import { DoctorTodayPage } from './pages/doctor/DoctorToday';
@@ -65,6 +66,7 @@ export const routes: RouteObject[] = [
         { path: 'visits/:visitId/:step?', element: <VisitWorkspacePage />, handle: crumb('Patient visit') },
         { path: 'patients', element: <DoctorPatientsPage /> },
         { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
+        { path: 'plans/:planId', element: <PlanPage />, handle: crumb('Treatment plan') },
         { path: 'schedule', element: <DoctorSchedulePage /> },
         { path: 'follow-ups', element: <DoctorFollowUpsPage /> },
         { path: 'templates', element: <DoctorTemplatesPage />, handle: crumb('Visit templates') },

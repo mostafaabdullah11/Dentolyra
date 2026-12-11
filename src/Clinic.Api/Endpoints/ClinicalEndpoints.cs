@@ -12,7 +12,7 @@ public sealed record MedicationInput(string? Name, string? Dose, string? Frequen
 public sealed record HistoryRequest(string? AllergyStatus, string[]? Allergies, string[]? Conditions, string? Notes, MedicationInput[]? Medications = null);
 public sealed record OpenVisitRequest(Guid AppointmentId);
 public sealed record ToothFindingInput(int Tooth, string? Finding, string? Note);
-public sealed record PlanInput(string? Procedure, int? Tooth, string? Status, bool Shared);
+public sealed record PlanInput(string? Procedure, int? Tooth, string? Status, bool Shared, Guid? PlanItemId = null);
 public sealed record PrescriptionInput(string? Medication, string? Instructions, bool Shared);
 public sealed record ReferralInput(string? Destination, string? Reason, bool Shared);
 public sealed record DraftInput(
@@ -307,6 +307,7 @@ public static class ClinicalEndpoints
                 isAuthor,
                 canAmend = v.Status == VisitStatus.Signed && (isAuthor || Clinical.IsClinicalLead(http.User)),
                 openPlannedSteps = open.Select(s => new { s.Id, s.Procedure, s.Tooth, s.PlannedAt, plannedBy = names.GetValueOrDefault(s.PlannedByUserId) }),
+                openPlanItems = isAuthor && v.Status == VisitStatus.Draft ? await PlanEndpoints.OpenItems(db, v.PatientId, v.Id) : [],
                 completedSteps = Clinical.CompletionDtos(v, steps),
                 assistantNote = note,
                 alerts = ClinicalSafety.Evaluate(history, await ClinicalSafety.LoadCatalog(db), await ClinicalSafety.ContextFor(db, v)),
@@ -334,6 +335,15 @@ public static class ClinicalEndpoints
             if (v.Status == VisitStatus.Signed)
                 return Results.Problem("Signed visits cannot be changed. Add an amendment instead.", statusCode: 409, title: "Visit is signed");
             if (Clinical.ValidateDraft(body.Draft) is { } errors) return Results.ValidationProblem(errors);
+            // Steps that carry out an accepted treatment-plan item take the item's procedure and tooth.
+            var linked = (body.Draft.Plan ?? []).Where(p => p.PlanItemId is not null).ToList();
+            if (linked.Count > 0)
+            {
+                var openItems = (await PlanEndpoints.OpenItems(db, v.PatientId, v.Id)).ToDictionary(i => i.Id);
+                if (linked.Select(p => p.PlanItemId).Distinct().Count() != linked.Count || linked.Any(p => p.Status != "Completed" || !openItems.ContainsKey(p.PlanItemId!.Value)))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["plan"] = ["Only open items of this patient's accepted treatment plans can be marked done, once each."] });
+                body = body with { Draft = body.Draft with { Plan = body.Draft.Plan!.Select(p => p.PlanItemId is { } pid ? p with { Procedure = openItems[pid].Procedure, Tooth = openItems[pid].Tooth } : p).ToArray() } };
+            }
             HashSet<Guid>? completed = null;
             if (body.Draft.CompletedSteps is { } requested)
             {
@@ -355,6 +365,10 @@ public static class ClinicalEndpoints
             catch (DbUpdateException ex) when (Clinical.IsDuplicateCompletion(ex))
             {
                 return Results.Problem("One of these planned steps was just marked done in another visit. Reload to see the current plan.", statusCode: 409, title: "Already completed");
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation } pg && pg.ConstraintName == "IX_TreatmentSteps_PlanItemId")
+            {
+                return Results.Problem("A treatment-plan item was just marked done in another visit. Reload to see the current plan.", statusCode: 409, title: "Already completed");
             }
             return Results.Ok(new { version = v.Version, updatedAt = v.UpdatedAt, alerts = await ClinicalSafety.ForVisit(db, v) });
         });
@@ -396,6 +410,14 @@ public static class ClinicalEndpoints
                     blockers = missing.Select(a => $"Acknowledge \"{a.Title}\" with a reason (at least 5 characters)."),
                     requiredAcknowledgements = missing,
                 }, statusCode: 422);
+            // A linked plan item must still belong to an accepted plan (it may have been revised since the draft was saved).
+            var planItemIds = v.TreatmentSteps.Where(t => t.PlanItemId is not null).Select(t => t.PlanItemId!.Value).ToList();
+            if (planItemIds.Count > 0)
+            {
+                var stillOpen = (await PlanEndpoints.OpenItems(db, v.PatientId, v.Id)).Select(i => i.Id).ToHashSet();
+                if (!planItemIds.All(stillOpen.Contains))
+                    return Results.Problem("A treatment plan linked to this visit was revised or replaced. Open the Treatment step, update the linked items and sign again.", statusCode: 409, title: "Treatment plan changed");
+            }
             v.SafetyAcknowledgements = high.Select(a => new SafetyAcknowledgement(a.Code, a.Title, given[a.Code]!, now)).ToList();
             foreach (var a in high) AuditLog.Add(db, http.User, "SafetyAlertOverridden", "Visit", v.Id, a.Code);
 
@@ -541,7 +563,7 @@ public static class Clinical
         findings = v.Findings,
         notes = v.Notes ?? "",
         toothFindings = v.ToothFindings.OrderBy(f => f.CreatedAt).Select(f => new { f.Tooth, f.Finding, note = f.Note ?? "" }),
-        plan = v.TreatmentSteps.OrderBy(t => t.CreatedAt).Select(t => new { t.Procedure, tooth = t.Tooth?.ToString() ?? "", status = t.Status.ToString(), shared = t.SharedWithPatient }),
+        plan = v.TreatmentSteps.OrderBy(t => t.CreatedAt).Select(t => new { t.Procedure, tooth = t.Tooth?.ToString() ?? "", status = t.Status.ToString(), shared = t.SharedWithPatient, planItemId = t.PlanItemId }),
         prescriptions = v.Prescriptions.OrderBy(p => p.CreatedAt).Select(p => new { p.Medication, p.Instructions, shared = p.SharedWithPatient }),
         referrals = v.Referrals.OrderBy(r => r.CreatedAt).Select(r => new { r.Destination, reason = r.Reason ?? "", shared = r.SharedWithPatient }),
         completedSteps = v.Completions.Select(c => c.StepId),
@@ -690,7 +712,7 @@ public static class Clinical
         db.ToothFindings.AddRange((d.ToothFindings ?? []).GroupBy(f => f.Tooth).Select(g => g.Last()).Select(f =>
             new ToothFinding { VisitId = v.Id, PatientId = v.PatientId, Tooth = f.Tooth, Finding = f.Finding!.Trim(), Note = PublicEndpoints.Trim(f.Note, 300), AuthorId = authorId, CreatedAt = Order() }));
         db.TreatmentSteps.AddRange((d.Plan ?? []).Select(p =>
-            new TreatmentStep { VisitId = v.Id, PatientId = v.PatientId, Procedure = p.Procedure!.Trim(), Tooth = p.Tooth, Status = p.Status == "Completed" ? TreatmentStatus.Completed : TreatmentStatus.Planned, SharedWithPatient = p.Shared, CreatedAt = Order() }));
+            new TreatmentStep { VisitId = v.Id, PatientId = v.PatientId, Procedure = p.Procedure!.Trim(), Tooth = p.Tooth, Status = p.Status == "Completed" ? TreatmentStatus.Completed : TreatmentStatus.Planned, SharedWithPatient = p.Shared, PlanItemId = p.PlanItemId, CreatedAt = Order() }));
         db.Prescriptions.AddRange((d.Prescriptions ?? []).Select(p =>
             new Prescription { VisitId = v.Id, PatientId = v.PatientId, DoctorId = v.DoctorId, Medication = p.Medication!.Trim(), Instructions = p.Instructions!.Trim(), SharedWithPatient = p.Shared, CreatedAt = Order() }));
         db.Referrals.AddRange((d.Referrals ?? []).Select(r =>

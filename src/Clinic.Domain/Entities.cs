@@ -347,6 +347,8 @@ public sealed class TreatmentStep
     public TreatmentStatus Status { get; set; } = TreatmentStatus.Planned;
     /// <summary>Patient publication is opt-in per item (default false).</summary>
     public bool SharedWithPatient { get; set; }
+    /// <summary>The accepted treatment-plan item this step carries out (completed steps only).</summary>
+    public Guid? PlanItemId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
@@ -588,3 +590,92 @@ public sealed class TemplateContent
 public sealed record TemplatePlanItem(string Procedure, bool OnVisitTooth, string Status);
 
 public sealed record TemplatePrescription(string Medication, string Instructions);
+
+/* ---------------- Multi-visit treatment plans (Phase 2e) ---------------- */
+
+/// <summary>
+/// Draft (editable) → Presented (content frozen, awaiting the patient's decision) → Accepted / Declined (with an immutable
+/// consent record). A decided plan is changed only by revising it, which supersedes it with a new draft.
+/// </summary>
+public enum PlanStatus { Draft, Presented, Accepted, Declined, Superseded, Withdrawn }
+
+public sealed class TreatmentPlan
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PatientId { get; set; }
+    public string Title { get; set; } = "";
+    /// <summary>Explanation for the patient (shown on the plan and in the portal).</summary>
+    public string? Notes { get; set; }
+    public PlanStatus Status { get; set; } = PlanStatus.Draft;
+    public Guid CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid UpdatedBy { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? PresentedAt { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public Guid? AcceptedOptionId { get; set; }
+    /// <summary>The plan this one revises (that plan is Superseded).</summary>
+    public Guid? RevisesPlanId { get; set; }
+    public uint Version { get; set; }
+    public List<TreatmentPlanOption> Options { get; set; } = [];
+}
+
+/// <summary>One alternative within a plan (e.g. "Root canal and crown" vs "Extraction and implant").</summary>
+public sealed class TreatmentPlanOption
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PlanId { get; set; }
+    public string Title { get; set; } = "";
+    public bool Recommended { get; set; }
+    public string? Benefits { get; set; }
+    public string? Considerations { get; set; }
+    public int SortOrder { get; set; }
+    public List<TreatmentPlanItem> Items { get; set; } = [];
+}
+
+public sealed class TreatmentPlanItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OptionId { get; set; }
+    public Guid PlanId { get; set; }
+    /// <summary>1 Urgent care · 2 Disease control · 3 Definitive treatment · 4 Maintenance.</summary>
+    public int Phase { get; set; } = 3;
+    public string Priority { get; set; } = "Routine";
+    public string Procedure { get; set; } = "";
+    public int? Tooth { get; set; }
+    public int EstimatedVisits { get; set; } = 1;
+    public string? Note { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>
+/// The patient's documented decision on a presented plan (acceptance or informed refusal). Append-only: the exact consent
+/// text, a snapshot of the plan as presented and the on-screen signature are stored with a SHA-256 hash over all of them.
+/// </summary>
+public sealed class TreatmentConsent
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PlanId { get; set; }
+    public Guid PatientId { get; set; }
+    public string Decision { get; set; } = "";
+    public Guid? OptionId { get; set; }
+    public string SignerName { get; set; } = "";
+    public string SignerRelationship { get; set; } = "Patient";
+    public bool DiscussedRisks { get; set; }
+    public bool DiscussedAlternatives { get; set; }
+    public bool QuestionsAnswered { get; set; }
+    public string ConsentText { get; set; } = "";
+    public string PlanSnapshot { get; set; } = "";
+    /// <summary>PNG data URL of the signature drawn on screen.</summary>
+    public string Signature { get; set; } = "";
+    public string ContentHash { get; set; } = "";
+    public Guid RecordedBy { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+}
+
+public static class PlanOptions
+{
+    public static readonly string[] Phases = ["Urgent care", "Disease control", "Definitive treatment", "Maintenance"];
+    public static readonly string[] Priorities = ["Urgent", "High", "Routine", "Elective"];
+    public static readonly string[] SignerRelationships = ["Patient", "Parent", "Guardian", "Representative"];
+}

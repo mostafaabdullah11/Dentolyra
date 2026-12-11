@@ -60,6 +60,7 @@ Screenshots of every step are in [`docs/presentation/`](docs/presentation). To r
    - Rotate and zoom the 3D model, and record a finding on tooth 46.
    - Show the 2D chart and the primary (child) teeth.
 8. **Treatment:** add a composite restoration on 46 and turn on **Shared with patient**. Add a second step and leave it private.
+8b. **Treatment plan** (optional): on the patient record choose **Treatment plans → Create plan**, add two options, **Present to patient**, then **Record patient decision** and let the patient sign on screen. Accepted items then appear in the visit's Treatment step to tick when done.
 9. **Prescription** (optional): the allergy banner stays visible. Then go to **Review & sign** → confirm → **Sign & finalize**. Optionally add an amendment.
 10. **Patient portal:** sign in with the booking email and code. The Care plan and Prescriptions show only the shared items.
 
