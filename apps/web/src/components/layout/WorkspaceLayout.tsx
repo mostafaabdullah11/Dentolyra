@@ -7,6 +7,7 @@ import { initials } from '../ui/Display';
 import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
 import { activeNavItem, NAVIGATION } from './navigation';
+import { useDemoMode } from '../../data/clinicClock';
 
 export interface RouteHandle {
   /** Extra breadcrumb for detail pages, e.g. "Patient visit". */
@@ -19,12 +20,23 @@ export interface RouteHandle {
  */
 export function WorkspaceLayout({ role }: { role: Role }) {
   const { session, signOut } = useAuth();
+  const demo = useDemoMode();
   const navigate = useNavigate();
   const location = useLocation();
   const matches = useMatches();
   const base = NAVIGATION[role];
   // Staff provisioning is a permission of the primary doctor, not a role: show its page only then.
-  const nav = role === 'Doctor' && session?.user.canProvisionStaff ? { ...base, items: [...base.items, { to: '/doctor/team', label: 'Clinic team', icon: 'users' as const }] } : base;
+  const nav =
+    role === 'Doctor' && session?.user.canProvisionStaff
+      ? {
+          ...base,
+          items: [
+            ...base.items,
+            { to: '/doctor/team', label: 'Clinic team', icon: 'users' as const },
+            { to: '/doctor/audit', label: 'Audit log', icon: 'shield' as const },
+          ],
+        }
+      : base;
   const name = session?.user.displayName ?? '';
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -74,9 +86,15 @@ export function WorkspaceLayout({ role }: { role: Role }) {
             <Icon name="home" className="ws__nav-icon" />
             <span>Public website</span>
           </Link>
+          {role !== 'Patient' && (
+            <NavLink to={`/${role.toLowerCase()}/account`} className="ws__nav-link">
+              <Icon name="lock" className="ws__nav-icon" />
+              <span>My account</span>
+            </NavLink>
+          )}
         </nav>
         <div className="ws__sidebar-foot">
-          <p className="ws__note">Synthetic data only. Not for real patients.</p>
+          {demo && <p className="ws__note">Demonstration environment: synthetic data only.</p>}
           <div className="ws__profile">
             <span className="avatar" aria-hidden="true">
               {initials(name)}

@@ -1,6 +1,4 @@
 import { defineConfig, devices } from '@playwright/test';
-import os from 'node:os';
-import path from 'node:path';
 
 /**
  * Browser end-to-end tests against the REAL system: ASP.NET Core API + PostgreSQL + React.
@@ -38,7 +36,6 @@ export default defineConfig({
         ConnectionStrings__Clinic: 'Host=localhost;Port=5432;Database=dental_clinic_e2e;Username=dental_clinic;Password=dental_clinic_dev_only',
         Database__ResetOnStartup: 'true',
         Dev__ClockStartsAt: '09:05',
-        DataProtection__KeysPath: path.join(os.tmpdir(), 'dental-clinic-e2e-keys'),
         RateLimits__AuthPerMinute: '200',
         RateLimits__OtpPerMinute: '200',
       },

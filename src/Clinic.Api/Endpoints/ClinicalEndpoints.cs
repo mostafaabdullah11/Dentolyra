@@ -16,10 +16,13 @@ public sealed record PrescriptionInput(string? Medication, string? Instructions,
 public sealed record ReferralInput(string? Destination, string? Reason, bool Shared);
 public sealed record DraftInput(
     bool HistoryReviewed, string[]? Complaints, string? Category, string? Severity, int? Tooth, string[]? Findings, string? Notes,
-    ToothFindingInput[]? ToothFindings, PlanInput[]? Plan, PrescriptionInput[]? Prescriptions, ReferralInput[]? Referrals);
+    ToothFindingInput[]? ToothFindings, PlanInput[]? Plan, PrescriptionInput[]? Prescriptions, ReferralInput[]? Referrals,
+    /// <summary>Ids of planned steps from earlier signed visits done in this visit. Null = leave unchanged.</summary>
+    Guid[]? CompletedSteps = null);
 public sealed record SaveDraftRequest(uint Version, DraftInput Draft);
 public sealed record SignRequest(uint Version, bool Confirmed);
 public sealed record AmendmentRequest(string? Reason, string? Text);
+public sealed record EmergencyAccessRequest(string? Reason);
 
 public static class DoctorEndpoints
 {
@@ -71,28 +74,61 @@ public static class DoctorEndpoints
             return Results.Ok(Availability(d));
         });
 
-        // Only patients this doctor is authorized for (has an appointment with). No contact details.
+        // Only patients this doctor has a care relationship with (see Clinical.AccessiblePatients). No contact details.
         g.MapGet("/patients", async (string? q, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
             var doctorId = http.User.DoctorId();
+            var now = time.UtcNow;
             var term = (q ?? "").Trim().ToLower();
-            var query = db.Patients.AsNoTracking().Where(p => db.Appointments.Any(a => a.PatientId == p.Id && a.DoctorId == doctorId));
+            var query = Clinical.AccessiblePatients(db, doctorId, now).AsNoTracking();
             if (term.Length > 0) query = query.Where(p => p.FullName.ToLower().Contains(term) || p.Code.ToLower().Contains(term));
             var patients = await query.OrderBy(p => p.FullName).Take(50).ToListAsync();
             var ids = patients.Select(p => p.Id).ToList();
             var appts = await db.Appointments.AsNoTracking().Where(a => a.PatientId != null && ids.Contains(a.PatientId.Value)).Select(a => new { a.PatientId, a.StartsAt, a.Status }).ToListAsync();
-            var now = time.UtcNow;
+            var grants = await db.EmergencyAccess.AsNoTracking().Where(x => x.DoctorId == doctorId && ids.Contains(x.PatientId) && x.ExpiresAt > now)
+                .GroupBy(x => x.PatientId).Select(gr => new { gr.Key, Until = gr.Max(x => x.ExpiresAt) }).ToDictionaryAsync(x => x.Key, x => x.Until);
             return Results.Ok(patients.Select(p => new
             {
                 patient = p.ToDto(false),
                 lastVisit = appts.Where(a => a.PatientId == p.Id && a.Status == AppointmentStatus.Completed).Select(a => (DateTimeOffset?)a.StartsAt).Max(),
                 nextAppointment = appts.Where(a => a.PatientId == p.Id && a.StartsAt > now && AppointmentRules.Active.Contains(a.Status)).Select(a => (DateTimeOffset?)a.StartsAt).Min(),
+                emergencyAccessUntil = grants.TryGetValue(p.Id, out var until) ? (DateTimeOffset?)until : null,
             }));
         }).RequireRateLimiting("search");
 
+        // Exact chart-number lookup, so a doctor without a care relationship can request emergency access.
+        // Returns identity only (no clinical data) and is audited.
+        g.MapGet("/patients/lookup", async (string? code, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var c = (code ?? "").Trim().ToUpperInvariant();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(c, @"^P-\d{4,9}$"))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["code"] = ["Enter the full chart number, for example P-1001."] });
+            var p = await db.Patients.AsNoTracking().FirstOrDefaultAsync(x => x.Code == c);
+            AuditLog.Add(db, http.User, "PatientLookup", "Patient", p?.Id);
+            await db.SaveChangesAsync();
+            if (p is null) return Results.NotFound();
+            var hasAccess = await Clinical.CanAccessPatient(db, http.User, p.Id, time.UtcNow);
+            return Results.Ok(new { id = p.Id, p.Code, p.FullName, hasAccess });
+        }).RequireRateLimiting("search");
+
+        // Break-glass: time-limited access with a recorded reason. Visible to the clinical lead in the audit log.
+        g.MapPost("/patients/{id:guid}/emergency-access", async (Guid id, EmergencyAccessRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var reason = PublicEndpoints.Trim(body.Reason, 300);
+            if (reason is null || reason.Length < 10)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["Explain why you need this chart (at least 10 characters)."] });
+            if (!await db.Patients.AnyAsync(p => p.Id == id)) return Results.NotFound();
+            var now = time.UtcNow;
+            var grant = new EmergencyAccessGrant { DoctorId = http.User.DoctorId(), PatientId = id, Reason = reason, GrantedAt = now, ExpiresAt = now.Add(Clinical.EmergencyAccessLifetime) };
+            db.EmergencyAccess.Add(grant);
+            AuditLog.Add(db, http.User, "EmergencyAccessGranted", "Patient", id, $"grant:{grant.Id}");
+            await db.SaveChangesAsync();
+            return Results.Ok(new { grant.Id, grant.ExpiresAt });
+        });
+
         g.MapGet("/patients/{id:guid}/record", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            if (!await Clinical.CanAccessPatient(db, http.User, id)) return Results.Forbid();
+            if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
             var p = await db.Patients.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
             var history = await db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == id).OrderByDescending(h => h.RecordedAt).ToListAsync();
@@ -103,6 +139,9 @@ public static class DoctorEndpoints
             var appts = await db.Appointments.AsNoTracking().Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Service).Include(a => a.Patient)
                 .Where(a => a.PatientId == id).OrderByDescending(a => a.StartsAt).ToListAsync();
             var names = await Clinical.StaffNames(db);
+            var steps = await Clinical.StepDetails(db, visits);
+            var notes = await Clinical.ApprovedNotes(db, visits);
+            var identity = await db.PatientIdentityChanges.AsNoTracking().Where(c => c.PatientId == id).OrderBy(c => c.ChangedAt).ToListAsync();
             AuditLog.Add(db, http.User, "PatientRecordViewed", "Patient", id);
             await db.SaveChangesAsync();
             return Results.Ok(new
@@ -110,14 +149,15 @@ public static class DoctorEndpoints
                 patient = p.ToDto(false),
                 history = Clinical.HistoryDto(history.FirstOrDefault(), names),
                 historyVersions = history.Count,
-                visits = visits.Select(v => Clinical.VisitSummary(v, time, names)),
+                visits = visits.Select(v => Clinical.VisitSummary(v, time, names, steps, notes.GetValueOrDefault(v.Id))),
                 appointments = appts.Select(a => a.ToDto(time, false)),
+                identityCorrections = identity.Select(c => new { c.Field, c.OldValue, c.NewValue, c.Reason, c.ChangedAt, changedBy = names.GetValueOrDefault(c.ChangedBy) }),
             });
         });
 
         g.MapPut("/patients/{id:guid}/history", async (Guid id, HistoryRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            if (!await Clinical.CanAccessPatient(db, http.User, id)) return Results.Forbid();
+            if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
             if (!Enum.TryParse<AllergyStatus>(body.AllergyStatus, out var status))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["allergyStatus"] = ["Choose Known, None or Unknown."] });
             var allergies = Clean(body.Allergies, 20, 60);
@@ -145,6 +185,8 @@ public static class DoctorEndpoints
             var planned = await db.TreatmentSteps.AsNoTracking()
                 .Join(db.Visits.Where(v => v.DoctorId == doctorId && v.Status == VisitStatus.Signed), t => t.VisitId, v => v.Id, (t, v) => new { t, v.SignedAt })
                 .Where(x => x.t.Status == TreatmentStatus.Planned)
+                // Done in a later signed visit ⇒ no longer outstanding.
+                .Where(x => !db.TreatmentCompletions.Any(c => c.StepId == x.t.Id && db.Visits.Any(cv => cv.Id == c.VisitId && cv.Status == VisitStatus.Signed)))
                 .Join(db.Patients, x => x.t.PatientId, p => p.Id, (x, p) => new
                 {
                     stepId = x.t.Id, x.t.Procedure, x.t.Tooth, patientId = p.Id, patientName = p.FullName, patientCode = p.Code, plannedAt = x.SignedAt,
@@ -206,11 +248,15 @@ public static class ClinicalEndpoints
             if (v is null) return Results.NotFound();
             // Drafts are private to their author; signed visits to any authorized doctor.
             var isAuthor = v.Doctor.UserId == http.User.SubjectId();
-            if (!(isAuthor || (v.Status == VisitStatus.Signed && await Clinical.CanAccessPatient(db, http.User, v.PatientId)))) return Results.Forbid();
+            if (!(isAuthor || (v.Status == VisitStatus.Signed && await Clinical.CanAccessPatient(db, http.User, v.PatientId, time.UtcNow)))) return Results.Forbid();
             var history = await db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == v.PatientId).OrderByDescending(h => h.RecordedAt).FirstOrDefaultAsync();
             var names = await Clinical.StaffNames(db);
             var previous = await Clinical.FullVisits(db).AsNoTracking()
                 .Where(x => x.PatientId == v.PatientId && x.Id != v.Id && x.Status == VisitStatus.Signed).OrderByDescending(x => x.SignedAt).Take(10).ToListAsync();
+            // Planned work from earlier signed visits that can be marked done in this (draft) visit.
+            var open = isAuthor && v.Status == VisitStatus.Draft ? await Clinical.OpenPlannedSteps(db, v.PatientId, v.Id) : [];
+            var steps = await Clinical.StepDetails(db, [v]);
+            var note = (await Clinical.ApprovedNotes(db, [v])).GetValueOrDefault(v.Id);
             AuditLog.Add(db, http.User, "VisitViewed", "Visit", v.Id);
             await db.SaveChangesAsync();
             return Results.Ok(new
@@ -219,6 +265,10 @@ public static class ClinicalEndpoints
                 status = v.Status.ToString(),
                 version = v.Version,
                 isAuthor,
+                canAmend = v.Status == VisitStatus.Signed && (isAuthor || Clinical.IsClinicalLead(http.User)),
+                openPlannedSteps = open.Select(s => new { s.Id, s.Procedure, s.Tooth, s.PlannedAt, plannedBy = names.GetValueOrDefault(s.PlannedByUserId) }),
+                completedSteps = Clinical.CompletionDtos(v, steps),
+                assistantNote = note,
                 updatedAt = v.UpdatedAt,
                 signedAt = v.SignedAt,
                 signedBy = v.SignedBy is { } sb ? names.GetValueOrDefault(sb) : null,
@@ -240,14 +290,27 @@ public static class ClinicalEndpoints
             if (v.Status == VisitStatus.Signed)
                 return Results.Problem("Signed visits cannot be changed. Add an amendment instead.", statusCode: 409, title: "Visit is signed");
             if (Clinical.ValidateDraft(body.Draft) is { } errors) return Results.ValidationProblem(errors);
+            HashSet<Guid>? completed = null;
+            if (body.Draft.CompletedSteps is { } requested)
+            {
+                completed = requested.ToHashSet();
+                var open = (await Clinical.OpenPlannedSteps(db, v.PatientId, v.Id)).Select(s => s.Id).ToHashSet();
+                if (completed.Count > 50 || !completed.IsSubsetOf(open))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["completedSteps"] = ["Only steps planned in this patient's earlier signed visits, and not completed elsewhere, can be marked done."] });
+            }
 
             db.Entry(v).Property(x => x.Version).OriginalValue = body.Version;
             Clinical.ApplyDraft(db, v, body.Draft, http.User.SubjectId(), time.UtcNow);
+            if (completed is not null) Clinical.ApplyCompletions(db, v, completed, http.User.SubjectId(), time.UtcNow);
             AuditLog.Add(db, http.User, "VisitDraftSaved", "Visit", v.Id);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException)
             {
                 return Results.Problem("This visit was saved from another window. Reload to see the latest version.", statusCode: 409, title: "Changed elsewhere");
+            }
+            catch (DbUpdateException ex) when (Clinical.IsDuplicateCompletion(ex))
+            {
+                return Results.Problem("One of these planned steps was just marked done in another visit. Reload to see the current plan.", statusCode: 409, title: "Already completed");
             }
             return Results.Ok(new { version = v.Version, updatedAt = v.UpdatedAt });
         });
@@ -292,7 +355,10 @@ public static class ClinicalEndpoints
         {
             var v = await db.Visits.FirstOrDefaultAsync(x => x.Id == id);
             if (v is null) return Results.NotFound();
-            if (!await Clinical.CanAccessPatient(db, http.User, v.PatientId)) return Results.Forbid();
+            // Only the signing author, or the clinical lead with access to the chart, may amend.
+            var isAuthor = v.SignedBy == http.User.SubjectId();
+            if (!(isAuthor || (Clinical.IsClinicalLead(http.User) && await Clinical.CanAccessPatient(db, http.User, v.PatientId, time.UtcNow))))
+                return Results.Problem("Only the doctor who signed this visit, or the clinical lead, can amend it.", statusCode: 403, title: "Not allowed");
             if (v.Status != VisitStatus.Signed) return Results.Problem("Drafts are edited directly; amendments are for signed visits.", statusCode: 409, title: "Visit not signed");
             var reason = PublicEndpoints.Trim(body.Reason, 200);
             var text = PublicEndpoints.Trim(body.Text, 2000);
@@ -313,15 +379,67 @@ public static class Clinical
 {
     public static IQueryable<Visit> FullVisits(ClinicDbContext db) =>
         db.Visits.Include(v => v.Doctor).ThenInclude(d => d.User).Include(v => v.Patient)
-            .Include(v => v.ToothFindings).Include(v => v.TreatmentSteps).Include(v => v.Prescriptions).Include(v => v.Referrals).Include(v => v.Amendments)
+            .Include(v => v.ToothFindings).Include(v => v.TreatmentSteps).Include(v => v.Prescriptions).Include(v => v.Referrals).Include(v => v.Amendments).Include(v => v.Completions)
             .AsSplitQuery();
 
-    /// <summary>A doctor is authorized for patients they have (or had) an appointment with.</summary>
-    public static Task<bool> CanAccessPatient(ClinicDbContext db, ClaimsPrincipal user, Guid patientId)
+
+    public const int UpcomingAccessDays = 7;
+    public static readonly TimeSpan EmergencyAccessLifetime = TimeSpan.FromHours(4);
+
+    /// <summary>
+    /// Least-privilege clinical access. A doctor may open a chart only when there is a care relationship:
+    /// <list type="bullet">
+    /// <item>they have a visit with the patient (treating doctor, past or present);</item>
+    /// <item>the patient was seen by them (appointment checked in, with the doctor, or completed);</item>
+    /// <item>a confirmed appointment with them starts within the next <see cref="UpcomingAccessDays"/> days (preparation), or earlier today;</item>
+    /// <item>an unexpired, audited emergency-access grant with a stated reason.</item>
+    /// </list>
+    /// A booking that was cancelled or missed, or one far in the future, does not open the chart.
+    /// </summary>
+    public static IQueryable<Patient> AccessiblePatients(ClinicDbContext db, Guid doctorId, DateTimeOffset now)
     {
-        var doctorId = user.DoctorId();
-        return db.Appointments.AnyAsync(a => a.PatientId == patientId && a.DoctorId == doctorId);
+        var horizon = now.AddDays(UpcomingAccessDays);
+        var sameDay = now.AddHours(-12);
+        return db.Patients.Where(p =>
+            db.Visits.Any(v => v.PatientId == p.Id && v.DoctorId == doctorId)
+            || db.Appointments.Any(a => a.PatientId == p.Id && a.DoctorId == doctorId
+                && (a.Status == AppointmentStatus.CheckedIn || a.Status == AppointmentStatus.WithDoctor || a.Status == AppointmentStatus.Completed
+                    || (a.Status == AppointmentStatus.Confirmed && a.StartsAt <= horizon && a.StartsAt >= sameDay)))
+            || db.EmergencyAccess.Any(g => g.PatientId == p.Id && g.DoctorId == doctorId && g.ExpiresAt > now));
     }
+
+    public static Task<bool> CanAccessPatient(ClinicDbContext db, ClaimsPrincipal user, Guid patientId, DateTimeOffset now) =>
+        AccessiblePatients(db, user.DoctorId(), now).AnyAsync(p => p.Id == patientId);
+
+    /// <summary>The clinical lead is the doctor who holds the staff-management permission.</summary>
+    public static bool IsClinicalLead(ClaimsPrincipal user) => user.IsDoctor() && user.HasClaim(ClinicClaims.CanProvision, "true");
+
+    public sealed record OpenStep(Guid Id, string Procedure, int? Tooth, DateTimeOffset? PlannedAt, Guid PlannedByUserId, Guid PlannedInVisit);
+
+    /// <summary>Planned steps from this patient's signed visits that no other visit has completed yet.</summary>
+    public static async Task<List<OpenStep>> OpenPlannedSteps(ClinicDbContext db, Guid patientId, Guid currentVisitId)
+    {
+        var rows = await db.TreatmentSteps.AsNoTracking()
+            .Where(t => t.PatientId == patientId && t.Status == TreatmentStatus.Planned && t.VisitId != currentVisitId
+                && !db.TreatmentCompletions.Any(c => c.StepId == t.Id && c.VisitId != currentVisitId))
+            .Join(db.Visits.Where(v => v.Status == VisitStatus.Signed), t => t.VisitId, v => v.Id,
+                (t, v) => new { t.Id, t.Procedure, t.Tooth, v.SignedAt, v.DoctorId, VisitId = v.Id, t.CreatedAt })
+            .Join(db.Doctors, x => x.DoctorId, d => d.Id, (x, d) => new { x.Id, x.Procedure, x.Tooth, x.SignedAt, d.UserId, x.VisitId, x.CreatedAt })
+            .ToListAsync();
+        return rows.OrderBy(r => r.SignedAt).ThenBy(r => r.CreatedAt)
+            .Select(r => new OpenStep(r.Id, r.Procedure, r.Tooth, r.SignedAt, r.UserId, r.VisitId)).ToList();
+    }
+
+    /// <summary>Procedure details for completions shown in summaries.</summary>
+    public static async Task<Dictionary<Guid, (string Procedure, int? Tooth)>> StepDetails(ClinicDbContext db, IEnumerable<Visit> visits)
+    {
+        var ids = visits.SelectMany(v => v.Completions).Select(c => c.StepId).Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return await db.TreatmentSteps.AsNoTracking().Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => (t.Procedure, t.Tooth));
+    }
+
+    public static bool IsDuplicateCompletion(DbUpdateException ex) =>
+        ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation } pg && pg.ConstraintName == "IX_TreatmentCompletions_StepId";
 
     public static async Task<Dictionary<Guid, MedicalHistoryEntry>> CurrentHistories(ClinicDbContext db, List<Guid> patientIds)
     {
@@ -356,9 +474,11 @@ public static class Clinical
         plan = v.TreatmentSteps.OrderBy(t => t.CreatedAt).Select(t => new { t.Procedure, tooth = t.Tooth?.ToString() ?? "", status = t.Status.ToString(), shared = t.SharedWithPatient }),
         prescriptions = v.Prescriptions.OrderBy(p => p.CreatedAt).Select(p => new { p.Medication, p.Instructions, shared = p.SharedWithPatient }),
         referrals = v.Referrals.OrderBy(r => r.CreatedAt).Select(r => new { r.Destination, reason = r.Reason ?? "", shared = r.SharedWithPatient }),
+        completedSteps = v.Completions.Select(c => c.StepId),
     };
 
-    public static object VisitSummary(Visit v, ClinicTime time, Dictionary<Guid, string> names) => new
+    public static object VisitSummary(Visit v, ClinicTime time, Dictionary<Guid, string> names,
+        Dictionary<Guid, (string Procedure, int? Tooth)>? steps = null, object? assistantNote = null) => new
     {
         id = v.Id,
         appointmentId = v.AppointmentId,
@@ -368,8 +488,49 @@ public static class Clinical
         signedAt = v.SignedAt,
         signedBy = v.SignedBy is { } sb ? names.GetValueOrDefault(sb) : null,
         draft = DraftDto(v),
+        completedSteps = CompletionDtos(v, steps ?? []),
+        assistantNote,
         amendments = v.Amendments.OrderBy(a => a.CreatedAt).Select(a => new { a.Id, author = names.GetValueOrDefault(a.AuthorId), a.CreatedAt, a.Reason, a.Text }),
     };
+
+    public static IEnumerable<object> CompletionDtos(Visit v, Dictionary<Guid, (string Procedure, int? Tooth)> steps) =>
+        v.Completions.OrderBy(c => c.CompletedAt).Select(c => (object)new
+        {
+            c.StepId,
+            procedure = steps.TryGetValue(c.StepId, out var s) ? s.Procedure : "",
+            tooth = steps.TryGetValue(c.StepId, out var s2) ? s2.Tooth : null,
+            c.CompletedAt,
+        });
+
+    /// <summary>
+    /// The doctor-approved AI note of each visit, labelled as such. Shown with the record; for a signed visit it is frozen
+    /// (the database rejects changes). Unapproved or discarded suggestions never appear in the record.
+    /// </summary>
+    public static async Task<Dictionary<Guid, object>> ApprovedNotes(ClinicDbContext db, IEnumerable<Visit> visits)
+    {
+        var ids = visits.Select(v => v.Id).ToList();
+        var notes = await db.AssistantNotes.AsNoTracking().Where(n => ids.Contains(n.VisitId) && n.Status == AssistantNoteStatus.Approved)
+            .OrderByDescending(n => n.ApprovedAt).ToListAsync();
+        var names = notes.Count > 0 ? await StaffNames(db) : [];
+        return notes.GroupBy(n => n.VisitId).ToDictionary(g => g.Key, g =>
+        {
+            var n = g.First();
+            return (object)new
+            {
+                n.Id, label = "AI-assisted note, reviewed and approved by the doctor", n.Model, n.Summary, n.Subjective, n.Objective, n.Assessment, n.Plan,
+                n.EditedByDoctor, n.ApprovedAt, approvedBy = n.ApprovedBy is { } a ? names.GetValueOrDefault(a) : null,
+            };
+        });
+    }
+
+    /// <summary>Makes the visit's completions match <paramref name="stepIds"/> (already validated as open steps).</summary>
+    public static void ApplyCompletions(ClinicDbContext db, Visit v, HashSet<Guid> stepIds, Guid doctorUserId, DateTimeOffset now)
+    {
+        foreach (var c in v.Completions.Where(c => !stepIds.Contains(c.StepId)).ToList()) db.TreatmentCompletions.Remove(c);
+        var existing = v.Completions.Select(c => c.StepId).ToHashSet();
+        foreach (var id in stepIds.Where(id => !existing.Contains(id)))
+            db.TreatmentCompletions.Add(new TreatmentStepCompletion { StepId = id, VisitId = v.Id, PatientId = v.PatientId, CompletedBy = doctorUserId, CompletedAt = now });
+    }
 
     public static Dictionary<string, string[]>? ValidateDraft(DraftInput d)
     {

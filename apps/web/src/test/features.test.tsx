@@ -108,13 +108,36 @@ describe('doctor visit workspace', () => {
   });
 
   it('a signed visit is read-only and offers amendments', async () => {
-    mockApi({ 'GET /api/visits/v1': visitDetail({ status: 'Signed', signedAt: '2026-12-02T08:00:00Z', signedBy: 'Dr. Layla Ahmed' }) });
+    mockApi({ 'GET /api/visits/v1': visitDetail({ status: 'Signed', signedAt: '2026-12-02T08:00:00Z', signedBy: 'Dr. Layla Ahmed', canAmend: true }) });
     renderApp('/doctor/visits/v1/diagnosis', fakeSession('Doctor'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Signed visit' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tooth pain' })).toBeDisabled();
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Visit steps' })).getByRole('link', { name: /^review & sign/i }));
     expect(screen.getByRole('button', { name: /add dated amendment/i })).toBeInTheDocument();
+  });
+
+  it('a doctor who may not amend sees who can, and no amendment form', async () => {
+    mockApi({ 'GET /api/visits/v1': visitDetail({ status: 'Signed', isAuthor: false, signedAt: '2026-12-02T08:00:00Z', signedBy: 'Dr. Omar Ali', canAmend: false }) });
+    renderApp('/doctor/visits/v1/review', fakeSession('Doctor'));
+    expect(await screen.findByText(/only dr\. omar ali or the clinical lead can amend/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add dated amendment/i })).not.toBeInTheDocument();
+  });
+
+  it('planned steps from earlier visits can be marked done and are saved with the draft', async () => {
+    const { calls } = mockApi({
+      'GET /api/visits/v1': visitDetail({
+        openPlannedSteps: [{ id: 'step-1', procedure: 'Composite restoration', tooth: 36, plannedAt: '2026-11-20T09:00:00Z', plannedBy: 'Dr. Layla Ahmed' }],
+      }),
+      'PUT /api/visits/v1/draft': { version: 8, updatedAt: '2026-12-02T07:05:00Z' },
+    });
+    renderApp('/doctor/visits/v1/treatment', fakeSession('Doctor'));
+    const box = await screen.findByRole('checkbox', { name: /composite restoration/i });
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/visits/v1/draft')).toBe(true));
+    const saved = calls.find((c) => c.method === 'PUT' && c.url === '/api/visits/v1/draft')!.body as { draft: { completedSteps: string[] } };
+    expect(saved.draft.completedSteps).toEqual(['step-1']);
   });
 
   it('unknown allergies are shown as unknown, never as none', async () => {

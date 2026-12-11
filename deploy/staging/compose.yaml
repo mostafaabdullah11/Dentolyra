@@ -1,0 +1,80 @@
+# Dental Clinic — STAGING stack (synthetic data only).
+#   cp deploy/staging/.env.example deploy/staging/.env   # then fill in every value
+#   docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up -d --build
+# Only Caddy publishes ports; the API and PostgreSQL stay on the private network.
+name: dental-clinic-staging
+
+services:
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dental_clinic
+      POSTGRES_USER: dental_clinic
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dental_clinic -d dental_clinic"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: { context: ../.., target: api }
+    image: dental-clinic-api:staging
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      ConnectionStrings__Clinic: Host=db;Port=5432;Database=dental_clinic;Username=dental_clinic;Password=${DB_PASSWORD}
+      Otp__HashKey: ${OTP_HASH_KEY:?set OTP_HASH_KEY (>= 32 random characters)}
+      Proxy__TrustForwardedHeaders: "true"
+      Sessions__CookieSecure: Always
+      Database__MigrateOnStartup: "true"
+      # Staging only: load the synthetic demo dataset. Must be false for any deployment holding real records.
+      Database__SeedDemoData: ${SEED_SYNTHETIC_DATA:-true}
+      Clinic__DemoMode: ${SEED_SYNTHETIC_DATA:-true}
+      Clinic__TimeZone: ${CLINIC_TIMEZONE:-Africa/Cairo}
+      Email__Provider: ${EMAIL_PROVIDER:-None}
+      Email__FromAddress: ${EMAIL_FROM:-}
+      Email__FromName: Dental Clinic
+      Email__Smtp__Host: ${SMTP_HOST:-}
+      Email__Smtp__Port: ${SMTP_PORT:-587}
+      Email__Smtp__Security: ${SMTP_SECURITY:-StartTls}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+    volumes:
+      # Optional local AI model (see setup-ai-model.ps1). Without it the assistant reports "not installed".
+      - ../../models:/models:ro
+    expose: ["8080"]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS, e.g. staging.example.org}
+      CADDY_TLS: ${CADDY_TLS:-internal}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # One-shot backup tool: docker compose ... run --rm ops backup --out /backups/clinic-$(date +%F).dcbak
+  ops:
+    build: { context: ../.., target: ops }
+    image: dental-clinic-ops:staging
+    profiles: [ops]
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      ConnectionStrings__Clinic: Host=db;Port=5432;Database=dental_clinic;Username=dental_clinic;Password=${DB_PASSWORD}
+      DENTAL_BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE (>= 16 characters)}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

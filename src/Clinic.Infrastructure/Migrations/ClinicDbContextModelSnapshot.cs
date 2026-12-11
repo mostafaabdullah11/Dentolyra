@@ -18,10 +18,13 @@ namespace Clinic.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("clinic")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.HasSequence("patient_code_seq")
+                .StartsAt(1001L);
 
             modelBuilder.Entity("Clinic.Domain.Appointment", b =>
                 {
@@ -398,6 +401,38 @@ namespace Clinic.Infrastructure.Migrations
                     b.ToTable("Doctors", "clinic");
                 });
 
+            modelBuilder.Entity("Clinic.Domain.EmergencyAccessGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DoctorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("DoctorId", "PatientId", "ExpiresAt");
+
+                    b.ToTable("EmergencyAccess", "clinic");
+                });
+
             modelBuilder.Entity("Clinic.Domain.FollowUpContact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -551,6 +586,48 @@ namespace Clinic.Infrastructure.Migrations
                     b.HasIndex("Phone");
 
                     b.ToTable("Patients", "clinic");
+                });
+
+            modelBuilder.Entity("Clinic.Domain.PatientIdentityChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientId");
+
+                    b.ToTable("PatientIdentityChanges", "clinic");
                 });
 
             modelBuilder.Entity("Clinic.Domain.PortalAccount", b =>
@@ -753,6 +830,9 @@ namespace Clinic.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeactivatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -767,6 +847,12 @@ namespace Clinic.Infrastructure.Migrations
                         .HasColumnType("character varying(120)");
 
                     b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("PasswordChangedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("PasswordHash")
@@ -866,6 +952,39 @@ namespace Clinic.Infrastructure.Migrations
                     b.HasIndex("VisitId");
 
                     b.ToTable("TreatmentSteps", "clinic");
+                });
+
+            modelBuilder.Entity("Clinic.Domain.TreatmentStepCompletion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CompletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StepId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("StepId")
+                        .IsUnique();
+
+                    b.HasIndex("VisitId");
+
+                    b.ToTable("TreatmentCompletions", "clinic");
                 });
 
             modelBuilder.Entity("Clinic.Domain.Visit", b =>
@@ -971,6 +1090,25 @@ namespace Clinic.Infrastructure.Migrations
                     b.ToTable("Amendments", "clinic");
                 });
 
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys", "clinic");
+                });
+
             modelBuilder.Entity("Clinic.Domain.Appointment", b =>
                 {
                     b.HasOne("Clinic.Domain.DoctorProfile", "Doctor")
@@ -1025,7 +1163,25 @@ namespace Clinic.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Clinic.Domain.EmergencyAccessGrant", b =>
+                {
+                    b.HasOne("Clinic.Domain.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Clinic.Domain.MedicalHistoryEntry", b =>
+                {
+                    b.HasOne("Clinic.Domain.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clinic.Domain.PatientIdentityChange", b =>
                 {
                     b.HasOne("Clinic.Domain.Patient", null)
                         .WithMany()
@@ -1093,6 +1249,21 @@ namespace Clinic.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Clinic.Domain.TreatmentStepCompletion", b =>
+                {
+                    b.HasOne("Clinic.Domain.TreatmentStep", null)
+                        .WithMany()
+                        .HasForeignKey("StepId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Clinic.Domain.Visit", null)
+                        .WithMany("Completions")
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Clinic.Domain.Visit", b =>
                 {
                     b.HasOne("Clinic.Domain.Appointment", "Appointment")
@@ -1137,6 +1308,8 @@ namespace Clinic.Infrastructure.Migrations
             modelBuilder.Entity("Clinic.Domain.Visit", b =>
                 {
                     b.Navigation("Amendments");
+
+                    b.Navigation("Completions");
 
                     b.Navigation("Prescriptions");
 

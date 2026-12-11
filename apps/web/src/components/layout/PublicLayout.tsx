@@ -5,6 +5,7 @@ import { homeFor } from '../../auth/roles';
 import { buttonClass } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
+import { useDemoMode } from '../../data/clinicClock';
 
 const SECTIONS = [
   { href: '/#services', label: 'Services' },
@@ -15,6 +16,7 @@ const SECTIONS = [
 
 export function PublicLayout() {
   const { session } = useAuth();
+  const demo = useDemoMode();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -94,7 +96,7 @@ export function PublicLayout() {
         </div>
         <div className="public-container public-footer__legal">
           <span>© {new Date().getFullYear()} Dental Clinic · University clinical system</span>
-          <span>Demonstration environment — synthetic data only. No real appointments are created.</span>
+          {demo && <span>Demonstration environment with synthetic data. Do not enter real patient information.</span>}
         </div>
       </footer>
     </>

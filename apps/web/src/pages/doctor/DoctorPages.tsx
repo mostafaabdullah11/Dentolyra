@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ageFrom, formatDate, formatTime, todayIso } from '../../data/dates';
-import { clinicalApi, doctorApi, staffApi, type VisitSummary } from '../../data/endpoints';
+import { clinicalApi, doctorApi, type VisitSummary } from '../../data/endpoints';
 import type { Appointment, Availability } from '../../data/model';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
@@ -11,7 +11,7 @@ import { Button, buttonClass } from '../../components/ui/Button';
 import { ChipMultiSelect } from '../../components/ui/Choice';
 import { Alert, Badge, Card, PageHeader, Person } from '../../components/ui/Display';
 import { DateNav } from '../../components/ui/DateNav';
-import { SearchField, SelectField, TextField } from '../../components/ui/Field';
+import { SearchField, SelectField, TextareaField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
@@ -25,7 +25,12 @@ export function DoctorPatientsPage() {
   type Row = Awaited<ReturnType<typeof clinicalApi.patients>>[number];
   return (
     <>
-      <PageHeader eyebrow="Medical records" title="Patients" subtitle="Patients you have seen or are booked to see. Open a record for the full clinical timeline." />
+      <PageHeader
+        eyebrow="Medical records"
+        title="Patients"
+        subtitle="Patients in your care: seen by you, or booked with you in the next 7 days. Open a record for the full clinical timeline."
+      />
+      <div className="stack">
       <Card padded={false}>
         <div className="card__body">
           <SearchField label="Search patients" placeholder="Search by name or patient ID" value={query} onChange={setQuery} />
@@ -36,15 +41,24 @@ export function DoctorPatientsPage() {
               caption="Patients"
               rows={rows}
               rowKey={(r) => r.patient.id}
-              empty={<EmptyState compact bare icon="search" title="No matching patients" body="Only patients with an appointment with you are listed." />}
+              empty={<EmptyState compact bare icon="search" title="No matching patients" body="Only patients in your care are listed. For anyone else, use emergency access below." />}
               columns={[
                 {
                   key: 'patient',
                   header: 'Patient',
                   kind: 'primary',
-                  render: ({ patient: p }) => {
+                  render: ({ patient: p, emergencyAccessUntil }) => {
                     const age = ageFrom(p.dateOfBirth ?? undefined);
-                    return <Person name={p.fullName} meta={`${p.code}${age !== undefined ? ` · ${age} yrs` : ''}`} />;
+                    return (
+                      <span className="stack" style={{ gap: 'var(--sp-1)' }}>
+                        <Person name={p.fullName} meta={`${p.code}${age !== undefined ? ` · ${age} yrs` : ''}`} />
+                        {emergencyAccessUntil && (
+                          <span>
+                            <Badge tone="warning">Emergency access until {new Date(emergencyAccessUntil).toLocaleTimeString('en-US', { timeStyle: 'short' })}</Badge>
+                          </span>
+                        )}
+                      </span>
+                    );
                   },
                 },
                 { key: 'last', header: 'Last visit', render: (r) => (r.lastVisit ? formatDate(r.lastVisit.slice(0, 10)) : 'None') },
@@ -64,18 +78,120 @@ export function DoctorPatientsPage() {
           )}
         </Async>
       </Card>
+      <EmergencyLookupCard />
+      </div>
     </>
+  );
+}
+
+/* ---------------- Emergency (break-glass) access ---------------- */
+function EmergencyLookupCard() {
+  const navigate = useNavigate();
+  const [code, setCode] = useState('');
+  const [found, setFound] = useState<{ id: string; code: string; fullName: string; hasAccess: boolean }>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  async function lookup(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    setFound(undefined);
+    try {
+      setFound(await clinicalApi.lookup(code.trim()));
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 404 ? 'No patient has this chart number.' : errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Patient not in your list?" subtitle="Look up the exact chart number. Opening a chart outside your care needs a reason, lasts 4 hours and is reviewed by the clinical lead.">
+      <form className="row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }} onSubmit={lookup}>
+        <TextField label="Chart number" placeholder="P-1001" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+        <Button type="submit" variant="secondary" loading={busy}>
+          Look up
+        </Button>
+      </form>
+      {error && <Alert tone="error">{error}</Alert>}
+      {found &&
+        (found.hasAccess ? (
+          <p>
+            <Link to={`/doctor/patients/${found.id}`}>
+              Open {found.fullName} · {found.code}
+            </Link>{' '}
+            — this patient is already in your care.
+          </p>
+        ) : (
+          <EmergencyAccessForm patient={found} onGranted={() => navigate(`/doctor/patients/${found.id}`)} />
+        ))}
+    </Card>
+  );
+}
+
+function EmergencyAccessForm({ patient, onGranted }: { patient: { id: string; code: string; fullName: string }; onGranted: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  async function grant(e: FormEvent) {
+    e.preventDefault();
+    if (reason.trim().length < 10) {
+      setError('Explain why you need this chart (at least 10 characters).');
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const g = await clinicalApi.emergencyAccess(patient.id, reason.trim());
+      toast(`Emergency access until ${new Date(g.expiresAt).toLocaleTimeString('en-US', { timeStyle: 'short' })}`);
+      onGranted();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={grant} noValidate>
+      <Alert tone="warning" title={`${patient.fullName} · ${patient.code} is not in your care`}>
+        Use emergency access only for a clinical need (for example, covering for a colleague or an urgent problem). Your reason is recorded.
+      </Alert>
+      <TextareaField label="Reason for access" maxLength={300} value={reason} error={error} onChange={(e) => setReason(e.target.value)} />
+      <div>
+        <Button type="submit" variant="danger" loading={busy}>
+          Open with emergency access
+        </Button>
+      </div>
+    </form>
   );
 }
 
 /* ---------------- Patient record ---------------- */
 export function DoctorPatientRecordPage() {
   const { patientId = '' } = useParams();
-  const state = useAsync(() => clinicalApi.record(patientId), [patientId]);
+  const [attempt, setAttempt] = useState(0);
+  const state = useAsync(() => clinicalApi.record(patientId), [patientId, attempt]);
+
+  if (state.status === 'error' && state.error instanceof ApiError && state.error.isForbidden)
+    return (
+      <>
+        <Link to="/doctor/patients" className="back-link">
+          <Icon name="back" size={16} /> Patients
+        </Link>
+        <PageHeader title="This patient is not in your care" subtitle="You have no visit with this patient and no appointment with you in the next 7 days." />
+        <Card>
+          <EmergencyAccessForm patient={{ id: patientId, code: 'this chart', fullName: 'This patient' }} onGranted={() => setAttempt((a) => a + 1)} />
+        </Card>
+      </>
+    );
 
   return (
     <Async state={state} loadingLabel="Loading patient record" rows={4}>
-      {({ patient, history, historyVersions, visits, appointments }) => {
+      {({ patient, history, historyVersions, visits, appointments, identityCorrections }) => {
         const openVisit = appointments.find((a) => a.date === todayIso() && a.status === 'WithDoctor');
         return (
           <>
@@ -132,8 +248,26 @@ export function DoctorPatientRecordPage() {
                     {history.recordedAt ? `Updated ${formatDate(history.recordedAt.slice(0, 10))} by ${history.recordedBy} · ${historyVersions} version(s) kept` : 'Not recorded yet. Update it during the next visit.'}
                   </p>
                 </Card>
+                {identityCorrections.length > 0 && (
+                  <Card title="Identity corrections" subtitle="Made by Reception with a documented reason.">
+                    <ul className="list">
+                      {identityCorrections.map((c) => (
+                        <li key={`${c.field}-${c.changedAt}`} className="list__item">
+                          <div>
+                            <div className="list__title">
+                              {c.field === 'FullName' ? 'Name' : 'Date of birth'}: {c.oldValue ?? '—'} → {c.newValue ?? '—'}
+                            </div>
+                            <div className="list__meta">
+                              {c.reason} · {c.changedBy}, {new Date(c.changedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                )}
                 <Alert tone="info" title="Record integrity" icon="shield">
-                  Signed entries record the author and time. Corrections are added as dated amendments; history is never silently overwritten.
+                  Signed entries record the author and time and are locked by the database. Corrections are added as dated amendments; history is never silently overwritten.
                 </Alert>
               </div>
             </div>
@@ -187,7 +321,23 @@ function VisitEntry({ v }: { v: VisitSummary }) {
             <dd>{d.referrals.map((r) => r.destination).join('; ')}</dd>
           </div>
         )}
+        {v.completedSteps.length > 0 && (
+          <div>
+            <dt>Completed from earlier plan</dt>
+            <dd>{v.completedSteps.map((c) => `${c.procedure}${c.tooth ? ` (${c.tooth})` : ''}`).join('; ')}</dd>
+          </div>
+        )}
       </dl>
+      {v.assistantNote && (
+        <div className="ai-record-note" aria-label="AI-assisted note">
+          <Badge tone="sky">AI-assisted · approved by {v.assistantNote.approvedBy}</Badge>
+          <p>{v.assistantNote.summary}</p>
+          <p className="field__hint">
+            {v.assistantNote.label}
+            {v.assistantNote.editedByDoctor ? ' (edited before approval)' : ''} · {v.assistantNote.model}
+          </p>
+        </div>
+      )}
       {v.signedAt && (
         <p className="field__hint">
           Signed by {v.signedBy} · {new Date(v.signedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
@@ -363,84 +513,3 @@ export function DoctorFollowUpsPage() {
   );
 }
 
-/* ---------------- Clinic team (primary doctor with provisioning permission) ---------------- */
-export function DoctorTeamPage() {
-  const toast = useToast();
-  const [reload, setReload] = useState(0);
-  const state = useAsync(() => staffApi.list(), [reload]);
-  const [form, setForm] = useState({ fullName: '', email: '', role: 'Reception' as 'Doctor' | 'Reception', specialty: '', temporaryPassword: '' });
-  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
-  const [busy, setBusy] = useState(false);
-
-  async function create() {
-    setBusy(true);
-    setErrors({});
-    try {
-      await staffApi.create({ ...form, specialty: form.role === 'Doctor' ? form.specialty : undefined });
-      toast(`${form.fullName} can now sign in`);
-      setForm({ fullName: '', email: '', role: 'Reception', specialty: '', temporaryPassword: '' });
-      setReload((r) => r + 1);
-    } catch (err) {
-      if (err instanceof ApiError)
-        setErrors({ fullName: err.field('fullName'), email: err.field('email'), role: err.field('role'), specialty: err.field('specialty'), temporaryPassword: err.field('temporaryPassword'), form: err.body?.errors ? undefined : err.message });
-      else setErrors({ form: errorMessage(err) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      <PageHeader eyebrow="Staff provisioning" title="Clinic team" subtitle="Create Doctor and Reception accounts. Only the primary doctor holds this permission." />
-      <div className="grid-main">
-        <Card title="Accounts" padded={false}>
-          <Async state={state}>
-            {(staff) => (
-              <ul className="list">
-                {staff.map((s) => (
-                  <li key={s.id} className="list__item">
-                    <Person name={s.fullName} meta={`${s.email}${s.specialty ? ` · ${s.specialty}` : ''}`} />
-                    <span className="row">
-                      <Badge tone="teal">{s.role}</Badge>
-                      {s.canProvisionStaff && <Badge tone="info">Can add staff</Badge>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Async>
-        </Card>
-        <Card title="Add a staff member">
-          <div className="stack">
-            <TextField label="Full name" value={form.fullName} error={errors.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
-            <TextField label="Work email" type="email" value={form.email} error={errors.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <SelectField
-              label="Role"
-              value={form.role}
-              error={errors.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value as 'Doctor' | 'Reception' })}
-              options={[
-                { value: 'Reception', label: 'Reception' },
-                { value: 'Doctor', label: 'Doctor' },
-              ]}
-            />
-            {form.role === 'Doctor' && <TextField label="Specialty" value={form.specialty} error={errors.specialty} onChange={(e) => setForm({ ...form, specialty: e.target.value })} />}
-            <TextField
-              label="Temporary password"
-              type="password"
-              autoComplete="new-password"
-              hint="At least 10 characters with a number. Share it privately."
-              value={form.temporaryPassword}
-              error={errors.temporaryPassword}
-              onChange={(e) => setForm({ ...form, temporaryPassword: e.target.value })}
-            />
-            {errors.form && <Alert tone="error">{errors.form}</Alert>}
-            <Button loading={busy} onClick={() => void create()}>
-              Create account
-            </Button>
-          </div>
-        </Card>
-      </div>
-    </>
-  );
-}

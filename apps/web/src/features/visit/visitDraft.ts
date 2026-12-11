@@ -31,6 +31,7 @@ export const emptyDraft = (): VisitDraft => ({
   plan: [],
   prescriptions: [],
   referrals: [],
+  completedSteps: [],
 });
 
 export type DraftAction =
@@ -45,14 +46,20 @@ export type DraftAction =
   | { type: 'updatePrescription'; index: number; patch: Partial<VisitDraft['prescriptions'][number]> }
   | { type: 'removePrescription'; index: number }
   | { type: 'toggleReferral'; destination: string }
-  | { type: 'updateReferral'; index: number; patch: Partial<VisitDraft['referrals'][number]> };
+  | { type: 'updateReferral'; index: number; patch: Partial<VisitDraft['referrals'][number]> }
+  /** Mark a step planned in an earlier signed visit as done in this visit (or undo). */
+  | { type: 'toggleCompleted'; stepId: string };
 
 const update = <T,>(list: T[], index: number, patch: Partial<T>) => list.map((x, i) => (i === index ? { ...x, ...patch } : x));
 
 export function draftReducer(state: VisitDraft, action: DraftAction): VisitDraft {
   switch (action.type) {
     case 'load':
-      return action.draft;
+      return { ...action.draft, completedSteps: action.draft.completedSteps ?? [] };
+    case 'toggleCompleted': {
+      const done = state.completedSteps ?? [];
+      return { ...state, completedSteps: done.includes(action.stepId) ? done.filter((s) => s !== action.stepId) : [...done, action.stepId] };
+    }
     case 'set':
       return { ...state, ...action.patch };
     case 'setToothFinding':
@@ -116,7 +123,7 @@ export function stepComplete(id: StepId, d: VisitDraft) {
     case 'chart':
       return d.toothFindings.length > 0;
     case 'treatment':
-      return d.plan.length > 0;
+      return d.plan.length > 0 || (d.completedSteps?.length ?? 0) > 0;
     case 'prescription':
       return d.prescriptions.length > 0;
     case 'review':

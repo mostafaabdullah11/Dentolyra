@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 1: Foundation repair**, in progress |
-| Last verified commit | `e98a202` |
+| Current phase | **Phase 2: Clinical information system** (Phase 1 complete) |
+| Last verified commit | Phase 1 commit on `platform-upgrade` (see `git log`) — 90 API / 55 web / 22 E2E passing |
 
 ## Phase checklist
 
@@ -14,7 +14,7 @@ Update this file at the end of every work session and phase. Future sessions res
 |---|---|---|---|
 | 0 | Done | `3b9d7d6`…`e98a202` | Original university scope. See `CURRENT_SYSTEM_AUDIT.md` |
 | Planning | Done | (this commit) | `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md` |
-| 1 Foundation | In progress | — | See below |
+| 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
 | 2 Clinical information system | Not started | — | |
 | 3 Charting and visualization | Not started | — | |
 | 4 Imaging centre | Not started | — | |
@@ -25,21 +25,28 @@ Update this file at the end of every work session and phase. Future sessions res
 | 9 UI/UX and i18n | Not started | — | |
 | 10 Production engineering | Not started | — | |
 
-## Phase 1 items
+## Phase 1 items (all verified 2026-12-11)
 
-- [ ] F1 Patient code sequence
-- [ ] F2 SMTP email and an honest "not configured" state
-- [ ] F3 Clinical access policy and emergency access
-- [ ] F4 Amendment policy and DB immutability triggers
-- [ ] F5 Cross-visit treatment completion
-- [ ] F6 Staff lifecycle and password change/reset/recovery
-- [ ] F7 Identity corrections
-- [ ] F8 Environment-aware demo footer
-- [ ] F9 `CLAUDE.md`
-- [ ] F10 Approved AI note in the record
-- [ ] F11 Data-protection keys in the DB, AI concurrency option
-- [ ] F12 Backup/restore CLI, SPA hosting, Dockerfile/compose, background job
-- [ ] Audit viewer
+- [x] F1 Patient code sequence — `clinic.patient_code_seq`, synced after seeding; 25 parallel registrations all succeed with distinct codes
+- [x] F2 SMTP email (MailKit) and an honest "not configured" state — OTP/booking/password recovery answer 503 instead of pretending; startup refuses invalid SMTP settings; tested against an in-process SMTP server
+- [x] F3 Clinical access policy — care relationship, or a confirmed booking from 12 h ago to 7 days ahead; otherwise chart-number lookup + 4-hour emergency access with a ≥10-character reason, audited and listed for the clinical lead
+- [x] F4 Amendments only by the signing doctor or the clinical lead; PostgreSQL triggers make signed visits, their children and append-only tables (history, amendments, audit, appointment events, identity changes) immutable (HTTP 409 on violation)
+- [x] F5 Cross-visit treatment completion — `TreatmentCompletions` rows in the new visit; the signed plan is never edited; follow-ups and the patient care plan show completion; duplicate completion → 409
+- [x] F6 Staff lifecycle — edit, deactivate/reactivate (sessions revoked, doctors with future bookings need confirmation, last clinical lead protected), admin reset to a temporary password, forced change at next sign-in, self-service change, emailed-code recovery
+- [x] F7 Identity corrections (name, date of birth) with mandatory reason and visible history
+- [x] F8 Demo notices shown only when the server reports demo mode
+- [x] F9 `CLAUDE.md` rewritten for the platform mandate
+- [x] F10 Approved AI note shown in the visit record, labelled "AI-assisted · approved by …"
+- [x] F11 Data-protection keys in PostgreSQL; AI concurrency and queue timeout configurable
+- [x] F12 `clinic-ops` encrypted backup / verified restore; API serves the built SPA (verified with the Production build in Edge: no CSP violations); Dockerfile + staging compose (Caddy TLS) + `.env.example`; housekeeping background job; security headers, no `Server` header
+- [x] Audit viewer for the clinical lead (action/date filters, keyset paging, emergency-access review)
+
+### Phase 1 known limits (honest)
+- Container images are written but **not built or run** here (no Docker on this machine).
+- Real email delivery needs SMTP relay credentials; only the local test SMTP server was used.
+- The audit viewer filters by action and date in the UI; filtering by person is available in the API only.
+- Single API instance assumed: rate limits and the AI model queue are per process (data-protection keys are already shared through the database).
+- Backups are run on demand (`clinic-ops backup`); scheduling and off-site copies are the host's job (see `DEPLOYMENT.md`).
 
 ## Known blockers (external)
 - **Docker** is not installed on the development machine. Container files can be written, but building and running them can't be verified here.

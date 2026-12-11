@@ -29,11 +29,11 @@
 | 9 | UI/UX and i18n | Design-system refresh; role dashboards; global search; quick actions; English/Arabic with RTL; tablet layouts; accessibility audit | ongoing | — |
 | 10 | Production engineering | CI on a remote; dependency/security scanning; MFA (TOTP); performance and accessibility tests; monitoring; FHIR export foundations; staging environment | 1 | Needs a git remote and a host (your approval before any public deployment) |
 
-## Phase 1 detailed scope (current)
+## Phase 1 detailed scope (done 2026-12-11; see `IMPLEMENTATION_STATUS.md` for the verified result and known limits)
 
 | Audit item | Implementation |
 |---|---|
-| F1 | PostgreSQL sequence `patient_code_seq` (seeded from existing codes in the migration). Unique-violation fallback. Parallel registration test |
+| F1 | PostgreSQL sequence `patient_code_seq` (synced past existing codes in the migration and after seeding; the unique index stays as a backstop). Parallel registration test |
 | F2 | `IEmailSender` implementations: SMTP (MailKit, MIT), DevMailbox, None. When none is configured, OTP endpoints answer 503 "email delivery is not configured" instead of silently sending nothing. Tested against an in-process SMTP test server |
 | F3 | `ClinicalAccess`: care relationship (a visit, or an appointment checked in or later), *or* an upcoming appointment within 7 days (preparation), *or* time-limited emergency access with a mandatory reason, audited |
 | F4 | Amendments by the signing author, or the clinical lead (provisioning permission). Database triggers block UPDATE/DELETE of signed visits and their children, and of append-only tables (history, amendments, audit, appointment events) |

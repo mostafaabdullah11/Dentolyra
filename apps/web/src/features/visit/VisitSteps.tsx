@@ -415,7 +415,60 @@ export function ChartStep({ draft, dispatch, visit, readOnly }: StepProps) {
 }
 
 /* ---------------- 4. Treatment ---------------- */
-export function TreatmentStep({ draft, dispatch, readOnly }: StepProps) {
+/** Steps planned in this patient's earlier signed visits: mark the ones done today (the original plan stays unchanged). */
+function EarlierPlan({ draft, dispatch, visit, readOnly }: Pick<StepProps, 'draft' | 'dispatch' | 'visit' | 'readOnly'>) {
+  const done = draft.completedSteps ?? [];
+  if (readOnly) {
+    if (!visit.completedSteps?.length) return null;
+    return (
+      <section className="stack" aria-label="Completed from earlier plan">
+        <h3>Completed from earlier plan ({visit.completedSteps.length})</h3>
+        <ul className="list list--boxed">
+          {visit.completedSteps.map((c) => (
+            <li key={c.stepId} className="list__item">
+              <div>
+                <div className="list__title">{c.procedure}</div>
+                <div className="list__meta">{c.tooth ? `Tooth ${c.tooth} · ` : ''}Done in this visit</div>
+              </div>
+              <Badge tone="success">Completed</Badge>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+  const open = visit.openPlannedSteps ?? [];
+  if (!open.length) return null;
+  return (
+    <section className="stack" aria-label="Planned in earlier visits">
+      <h3>Planned in earlier visits ({open.length})</h3>
+      <p className="field__hint">Tick what you carried out today. It is recorded in this visit when you sign; the earlier signed plan is not edited.</p>
+      <ul className="list list--boxed">
+        {open.map((s) => (
+          <li key={s.id} className="list__item">
+            <CheckboxField
+              checked={done.includes(s.id)}
+              onChange={() => dispatch({ type: 'toggleCompleted', stepId: s.id })}
+              label={
+                <span>
+                  <strong>{s.procedure}</strong>
+                  {s.tooth ? ` · tooth ${s.tooth}` : ''}
+                  <span className="list__meta">
+                    {' '}
+                    — planned {s.plannedAt ? formatDate(s.plannedAt.slice(0, 10)) : ''}
+                    {s.plannedBy ? ` by ${s.plannedBy}` : ''}
+                  </span>
+                </span>
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function TreatmentStep({ draft, dispatch, visit, readOnly }: StepProps) {
   const [procedure, setProcedure] = useState('');
   const [tooth, setTooth] = useState(draft.tooth);
   const [doneToday, setDoneToday] = useState(false);
@@ -424,6 +477,7 @@ export function TreatmentStep({ draft, dispatch, readOnly }: StepProps) {
       <StepIntro n={4} title="Treatment plan">
         Add next steps linked to a tooth or the overall assessment. Optional when nothing is needed.
       </StepIntro>
+      <EarlierPlan draft={draft} dispatch={dispatch} visit={visit} readOnly={readOnly} />
       {!readOnly && (
         <>
           <div className="form-grid">
@@ -576,6 +630,7 @@ export function ReviewStep({
           { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
           { label: 'Dental chart', value: `${draft.toothFindings.length} teeth with findings` },
           { label: 'Treatment plan', value: draft.plan.length ? `${draft.plan.length} step(s)` : 'None' },
+          ...((draft.completedSteps?.length ?? 0) > 0 ? [{ label: 'Completed from earlier plan', value: `${draft.completedSteps.length} step(s)` }] : []),
           { label: 'Prescription', value: draft.prescriptions.length ? `${draft.prescriptions.length} item(s)` : 'None' },
           { label: 'Shared with patient', value: shared ? `${shared} item(s)` : 'Nothing shared' },
         ]}

@@ -17,8 +17,17 @@ public static class PublicEndpoints
         var pub = app.MapGroup("/api/public").AllowAnonymous().RequireRateLimiting("public");
 
         // devMailbox tells the web app to label the development-only email mailbox (never true in production).
-        pub.MapGet("/clinic", (ClinicTime time, IServiceProvider sp) =>
-            Results.Ok(new { today = time.Today.ToString("yyyy-MM-dd"), now = time.UtcNow, timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes, devMailbox = sp.GetService<Clinic.Api.Services.DevMailbox>() is not null }));
+        // demo is true only where synthetic demo data is seeded (Clinic:DemoMode, or demo seeding enabled); the web app
+        // shows its "demonstration environment" notice only then.
+        pub.MapGet("/clinic", (ClinicTime time, IServiceProvider sp, IConfiguration config, IWebHostEnvironment env, IEmailSender mail) =>
+            Results.Ok(new
+            {
+                today = time.Today.ToString("yyyy-MM-dd"), now = time.UtcNow, timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes,
+                devMailbox = sp.GetService<DevMailbox>() is not null,
+                demo = config.GetValue<bool?>("Clinic:DemoMode") ?? config.GetValue<bool>("Database:SeedDemoData"),
+                environment = env.EnvironmentName,
+                emailEnabled = mail.IsConfigured,
+            }));
 
         pub.MapGet("/doctors", async (ClinicDbContext db) =>
             Results.Ok(await db.Doctors.AsNoTracking().Include(d => d.User).Where(d => d.Active && d.User.Active)
@@ -41,8 +50,10 @@ public static class PublicEndpoints
         });
 
         // Step 1: validate everything, create an expiring (unconfirmed) request and email a code.
-        pub.MapPost("/booking/start", async (BookingStartRequest body, ClinicDbContext db, ClinicTime time, Scheduling scheduling, OtpService otp) =>
+        pub.MapPost("/booking/start", async (BookingStartRequest body, ClinicDbContext db, ClinicTime time, Scheduling scheduling, OtpService otp, IEmailSender mail) =>
         {
+            // Online booking is confirmed by an emailed code; without email it cannot work, so say so up front.
+            if (!mail.IsConfigured) throw new EmailDeliveryException("Email delivery is not configured on this server.");
             var errors = new Dictionary<string, string[]>();
             var name = Codes.NormalizeName(body.FullName ?? "");
             var phone = Codes.NormalizePhone(body.Phone ?? "");

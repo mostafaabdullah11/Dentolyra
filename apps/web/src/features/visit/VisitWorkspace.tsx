@@ -357,14 +357,20 @@ function Amendments({ visit, onAdded }: { visit: VisitDetail; onAdded: () => voi
       ) : (
         <EmptyState compact bare icon="file" title="No amendments" body="The signed record is unchanged." />
       )}
-      <TextField label="Reason for amendment" value={reason} onChange={(e) => setReason(e.target.value)} hint="For example: late entry, correction." />
-      <TextareaField label="Amendment" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
-      {error && <span className="field__error">{error}</span>}
-      <div>
-        <Button variant="secondary" loading={busy} onClick={() => void add()}>
-          Add dated amendment
-        </Button>
-      </div>
+      {visit.canAmend ? (
+        <>
+          <TextField label="Reason for amendment" value={reason} onChange={(e) => setReason(e.target.value)} hint="For example: late entry, correction." />
+          <TextareaField label="Amendment" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+          {error && <span className="field__error">{error}</span>}
+          <div>
+            <Button variant="secondary" loading={busy} onClick={() => void add()}>
+              Add dated amendment
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="field__hint">Only {visit.signedBy ?? 'the signing doctor'} or the clinical lead can amend this visit.</p>
+      )}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 # Dental Clinic — International Feature Matrix
 
 This matrix compares Dental Clinic with the capabilities of established dental platforms and states where each feature stands in this codebase.
-The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`). Rows are updated as phases land, and `IMPLEMENTATION_STATUS.md` is the live tracker.
+The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (foundation repair) rows were updated on 2026-12-11. Rows are updated as phases land, and `IMPLEMENTATION_STATUS.md` is the live tracker.
 
 ## How to read it
 **Status** of the feature in *this* project:
@@ -43,15 +43,15 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`). Rows are updat
 |---|---|---|---|
 | Role-based access (Doctor, Reception, Patient) | All | Implemented | — |
 | Configurable permissions, Manager role | Dentrix, Open Dental, CareStack | Missing | 8 |
-| Staff account lifecycle (edit, deactivate, reset) | All | Missing (audit F6) | 1 |
-| Password change and recovery | All | Missing | 1 |
+| Staff account lifecycle (edit, deactivate, reset) | All | Implemented (Phase 1: edit, deactivate/reactivate with session revocation, admin reset, last-lead guard) | 1 |
+| Password change and recovery | All | Implemented (forced change on temporary passwords, self-service change, emailed-code recovery) | 1 |
 | MFA (TOTP) for staff | CareStack, Curve, Dentally | Missing | 10 |
-| Audit trail | All | Partial: written, no viewer (F11 in audit) | 1 |
-| Clinical access policy with emergency ("break-glass") access | Hospital EHRs; not a standard dental PMS feature | Partial (broad rule, F3) | 1 |
-| Signed-record immutability enforced in the database | Regulatory expectation | Partial: enforced in the API only | 1 |
-| Production email delivery | All | Missing (F2) | 1 |
-| Backups with verified restore | All (cloud products manage this) | Missing (F12) | 1 |
-| Docker / HTTPS deployment | n/a | Missing; **External** to verify here (Docker not installed) | 1, 10 |
+| Audit trail | All | Implemented: append-only (DB trigger), clinical-lead viewer with action/date filters and paging; actor filter is API-only | 1 |
+| Clinical access policy with emergency ("break-glass") access | Hospital EHRs; not a standard dental PMS feature | Implemented (care relationship or booking within 7 days; 4-hour reasoned emergency access reviewed by the clinical lead) | 1 |
+| Signed-record immutability enforced in the database | Regulatory expectation | Implemented (PostgreSQL triggers on signed visits, their children and append-only tables) | 1 |
+| Production email delivery | All | Implemented (any SMTP relay via MailKit; honest 503 when not configured). Real delivery is **External** (needs relay credentials) | 1 |
+| Backups with verified restore | All (cloud products manage this) | Implemented (`clinic-ops`: AES-256-GCM encrypted snapshot backup, restore into a new DB with row-count verification). Scheduling is left to the host | 1 |
+| Docker / HTTPS deployment | n/a | Partial: Dockerfile + staging compose with Caddy TLS written; Release publish and API-served SPA verified; images **not built here** (Docker not installed) | 1, 10 |
 | Multi-branch | Dentrix Enterprise, CareStack, iDentalSoft† | Missing | 8 |
 | English and Arabic with RTL | Dentolize† (regional) | Missing | 9 |
 
@@ -60,8 +60,8 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`). Rows are updat
 | Feature | Seen in | Status | Phase |
 |---|---|---|---|
 | Patient registration and duplicate review | All | Implemented | — |
-| Safe concurrent chart-number generation | All | Partial (race, F1) | 1 |
-| Identity corrections with history | All | Missing (F7) | 1 |
+| Safe concurrent chart-number generation | All | Implemented (PostgreSQL sequence; concurrent-registration test) | 1 |
+| Identity corrections with history | All | Implemented (name/DOB with mandatory reason and history) | 1 |
 | Medical history with allergy Known/None/Unknown, versioned | All | Implemented | — |
 | Current medications list | All | Missing | 2 |
 | Medical risk alerts (anticoagulants, pregnancy, bisphosphonates, etc.) | Dentrix, CareStack | Partial (shown, no rules) | 2 |
@@ -71,10 +71,10 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`). Rows are updat
 | Configurable terminology and note templates | CareStack, Dentrix | Missing (hard-coded catalogues) | 2 |
 | Multi-visit treatment plans: phases, priorities, alternatives | Dentrix, CareStack | Missing | 2 |
 | Case acceptance and digital informed consent | Dentrix, Dentally (online signing) | Missing | 2 |
-| Treatment completion across visits | All | Missing (F5) | 1, 2 |
+| Treatment completion across visits | All | Partial: later visits complete earlier planned steps (signed plan untouched; follow-ups and portal updated). Phased multi-visit plans come in Phase 2 | 1, 2 |
 | Printable prescriptions and clinical reports | All | Missing | 2 |
 | Referrals and follow-ups | All | Implemented | — |
-| Amendments to signed notes | All | Implemented; author policy in F4 | 1 |
+| Amendments to signed notes | All | Implemented (signing author or clinical lead only) | 1 |
 | Drug database and interaction checking | Dental4Windows† (e-prescribing) | **External** (licensed drug data) | — |
 | Coded terminology (SNOMED CT, ICD-10, CDT) | US/UK products | **External** (licences; CDT is ADA-licensed) | 10 |
 

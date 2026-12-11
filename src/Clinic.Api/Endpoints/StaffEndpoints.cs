@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Clinic.Api.Endpoints;
 
 public sealed record RegisterPatientRequest(string? FullName, string? Phone, string? Email, string? DateOfBirth, bool ConfirmDistinct);
+public sealed record IdentityCorrectionRequest(string? FullName, string? DateOfBirth, string? Reason);
 public sealed record PortalLinkRequest(string? Email, string? Relationship, bool IdentityConfirmed);
 public sealed record CreateAppointmentRequest(Guid PatientId, Guid DoctorId, Guid ServiceId, string? Date, string? Time, string? Reason);
 public sealed record RescheduleRequest(string? Date, string? Time, string? Reason, uint Version);
@@ -73,7 +74,7 @@ public static class PatientEndpoints
             if (samePhone.Count > 0 && !body.ConfirmDistinct)
                 return Results.Json(new { title = "Possible existing patient", detail = "Someone is already registered with this phone. Confirm this is a different person.", requiresConfirmation = true, candidates = samePhone.Select(p => p.ToDto(true)) }, statusCode: 409);
 
-            var patient = new Patient { Code = await NextCodeAsync(db), FullName = name, Phone = phone, Email = email, DateOfBirth = dob, CreatedBy = http.User.SubjectId() };
+            var patient = new Patient { Code = await db.NextPatientCodeAsync(), FullName = name, Phone = phone, Email = email, DateOfBirth = dob, CreatedBy = http.User.SubjectId() };
             db.Patients.Add(patient);
             AuditLog.Add(db, http.User, samePhone.Count > 0 ? "PatientRegisteredSharedPhone" : "PatientRegistered", "Patient", patient.Id);
             await db.SaveChangesAsync();
@@ -95,6 +96,45 @@ public static class PatientEndpoints
             AuditLog.Add(db, http.User, "PatientContactUpdated", "Patient", p.Id);
             await db.SaveChangesAsync();
             return Results.Ok(p.ToDto(true));
+        });
+
+        // Identity correction (name / date of birth) needs a reason; every change is kept in an append-only history.
+        g.MapPut("/{id:guid}/identity", async (Guid id, IdentityCorrectionRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var p = await db.Patients.FirstOrDefaultAsync(x => x.Id == id);
+            if (p is null) return Results.NotFound();
+            var errors = new Dictionary<string, string[]>();
+            var name = Codes.NormalizeName(body.FullName ?? "");
+            var reason = PublicEndpoints.Trim(body.Reason, 300);
+            DateOnly? dob = null;
+            if (name.Length is < 3 or > 120) errors["fullName"] = ["Enter the full name."];
+            if (!string.IsNullOrWhiteSpace(body.DateOfBirth))
+            {
+                if (!Validation.TryDate(body.DateOfBirth, out var d) || d > time.Today || d.Year < 1900) errors["dateOfBirth"] = ["Enter a valid date of birth."];
+                else dob = d;
+            }
+            if (reason is null || reason.Length < 5) errors["reason"] = ["Give the reason for the correction (for example, the ID document checked)."];
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+            var changes = new List<PatientIdentityChange>();
+            if (p.FullName != name) changes.Add(new PatientIdentityChange { PatientId = id, Field = "FullName", OldValue = p.FullName, NewValue = name });
+            if (p.DateOfBirth != dob) changes.Add(new PatientIdentityChange { PatientId = id, Field = "DateOfBirth", OldValue = p.DateOfBirth?.ToString("yyyy-MM-dd"), NewValue = dob?.ToString("yyyy-MM-dd") });
+            if (changes.Count == 0) return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Nothing changed."] });
+            foreach (var c in changes) { c.Reason = reason!; c.ChangedBy = http.User.SubjectId(); c.ChangedAt = time.UtcNow; }
+            db.PatientIdentityChanges.AddRange(changes);
+            p.FullName = name;
+            p.DateOfBirth = dob;
+            AuditLog.Add(db, http.User, "PatientIdentityCorrected", "Patient", id, string.Join(",", changes.Select(c => c.Field)));
+            await db.SaveChangesAsync();
+            return Results.Ok(p.ToDto(true));
+        });
+
+        g.MapGet("/{id:guid}/identity-history", async (Guid id, ClinicDbContext db) =>
+        {
+            if (!await db.Patients.AnyAsync(p => p.Id == id)) return Results.NotFound();
+            var names = await Clinical.StaffNames(db);
+            var rows = await db.PatientIdentityChanges.AsNoTracking().Where(c => c.PatientId == id).OrderByDescending(c => c.ChangedAt).ToListAsync();
+            return Results.Ok(rows.Select(c => new { c.Field, c.OldValue, c.NewValue, c.Reason, c.ChangedAt, changedBy = names.GetValueOrDefault(c.ChangedBy) }));
         });
 
         // Staff-verified identity link: OTP alone never grants chart access.
@@ -128,13 +168,6 @@ public static class PatientEndpoints
         });
 
         return app;
-    }
-
-    public static async Task<string> NextCodeAsync(ClinicDbContext db)
-    {
-        var codes = await db.Patients.Select(p => p.Code).ToListAsync();
-        var max = codes.Select(c => int.TryParse(c.Replace("P-", ""), out var n) ? n : 1000).DefaultIfEmpty(1000).Max();
-        return $"P-{max + 1}";
     }
 }
 

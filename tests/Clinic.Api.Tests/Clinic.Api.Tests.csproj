@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\Clinic.Api\Clinic.Api.csproj" />
     <ProjectReference Include="..\..\src\Clinic.Domain\Clinic.Domain.csproj" />
     <ProjectReference Include="..\..\src\Clinic.Infrastructure\Clinic.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Clinic.Ops\Clinic.Ops.csproj" />
   </ItemGroup>
 
 </Project>

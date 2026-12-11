@@ -3,6 +3,7 @@
     <Project Path="src/Clinic.Api/Clinic.Api.csproj" />
     <Project Path="src/Clinic.Domain/Clinic.Domain.csproj" />
     <Project Path="src/Clinic.Infrastructure/Clinic.Infrastructure.csproj" />
+    <Project Path="src/Clinic.Ops/Clinic.Ops.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Clinic.Api.Tests/Clinic.Api.Tests.csproj" />

@@ -1,0 +1,17 @@
+# TLS-terminating reverse proxy. Caddy obtains and renews certificates automatically
+# (Let's Encrypt for a public DNS name; set CADDY_TLS=internal for a private/self-signed staging host).
+{$SITE_ADDRESS} {
+	tls {$CADDY_TLS}
+	encode zstd gzip
+	reverse_proxy api:8080 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+	header -Server
+	request_body {
+		max_size 25MB
+	}
+	log {
+		output stdout
+		format json
+	}
+}

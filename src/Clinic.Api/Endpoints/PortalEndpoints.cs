@@ -133,6 +133,10 @@ public static class PortalEndpoints
             var steps = await db.TreatmentSteps.AsNoTracking().Where(t => t.SharedWithPatient)
                 .Join(signed, t => t.VisitId, v => v.Id, (t, v) => new { t.Id, t.Procedure, t.Tooth, status = t.Status.ToString(), v.SignedAt, doctorName = v.Doctor.User.FullName })
                 .OrderBy(x => x.SignedAt).ToListAsync();
+            // Progress recorded in later signed visits (the original plan entry itself is never edited).
+            var stepIds = steps.Select(s => s.Id).ToList();
+            var done = await db.TreatmentCompletions.AsNoTracking().Where(c => stepIds.Contains(c.StepId))
+                .Join(signed, c => c.VisitId, v => v.Id, (c, v) => new { c.StepId, v.SignedAt }).ToDictionaryAsync(x => x.StepId, x => x.SignedAt);
             var referrals = await db.Referrals.AsNoTracking().Where(r => r.SharedWithPatient)
                 .Join(signed, r => r.VisitId, v => v.Id, (r, v) => new { r.Id, r.Destination, status = r.Status.ToString(), v.SignedAt })
                 .ToListAsync();
@@ -140,7 +144,14 @@ public static class PortalEndpoints
             await db.SaveChangesAsync();
             return Results.Ok(new
             {
-                steps = steps.Select(s => new { s.Id, s.Procedure, s.Tooth, s.status, date = s.SignedAt is { } d ? time.Date(d) : null, s.doctorName }),
+                steps = steps.Select(s => new
+                {
+                    s.Id, s.Procedure, s.Tooth,
+                    status = done.ContainsKey(s.Id) ? "Completed" : s.status,
+                    date = s.SignedAt is { } d ? time.Date(d) : null,
+                    completedOn = done.TryGetValue(s.Id, out var c) && c is { } cd ? time.Date(cd) : null,
+                    s.doctorName,
+                }),
                 referrals = referrals.Select(r => new { r.Id, r.Destination, r.status, date = r.SignedAt is { } d ? time.Date(d) : null }),
             });
         });

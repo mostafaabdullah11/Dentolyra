@@ -20,6 +20,10 @@ public sealed class StaffUser
     public int FailedLogins { get; set; }
     public DateTimeOffset? LockedUntil { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>Set for temporary passwords (new account, admin reset): the user must choose their own before working.</summary>
+    public bool MustChangePassword { get; set; }
+    public DateTimeOffset? PasswordChangedAt { get; set; }
+    public DateTimeOffset? DeactivatedAt { get; set; }
     public DoctorProfile? Doctor { get; set; }
 }
 
@@ -84,6 +88,8 @@ public static class OtpPurpose
 {
     public const string Login = "Login";
     public const string Booking = "Booking";
+    /// <summary>Staff password recovery by emailed code.</summary>
+    public const string StaffReset = "StaffReset";
 }
 
 /// <summary>One-time email code. Only a keyed hash is stored; one use; short expiry; limited attempts.</summary>
@@ -126,6 +132,19 @@ public sealed class Patient
     public DateOnly? DateOfBirth { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedBy { get; set; }
+}
+
+/// <summary>Attributed correction of a patient's identity fields. The chart keeps every earlier value.</summary>
+public sealed class PatientIdentityChange
+{
+    public long Id { get; set; }
+    public Guid PatientId { get; set; }
+    public string Field { get; set; } = "";
+    public string? OldValue { get; set; }
+    public string? NewValue { get; set; }
+    public string Reason { get; set; } = "";
+    public Guid ChangedBy { get; set; }
+    public DateTimeOffset ChangedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public enum AppointmentStatus { Confirmed, CheckedIn, WithDoctor, Completed, Cancelled, NoShow }
@@ -266,6 +285,8 @@ public sealed class Visit
     public List<Prescription> Prescriptions { get; set; } = [];
     public List<Referral> Referrals { get; set; } = [];
     public List<VisitAmendment> Amendments { get; set; } = [];
+    /// <summary>Earlier planned steps completed during this visit.</summary>
+    public List<TreatmentStepCompletion> Completions { get; set; } = [];
 }
 
 public sealed class ToothFinding
@@ -278,6 +299,34 @@ public sealed class ToothFinding
     public string? Note { get; set; }
     public Guid AuthorId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
+/// "Break-glass" access: a doctor without a care relationship opens a record for a stated clinical reason.
+/// Time-limited and audited; the clinical lead can review every grant in the audit log.
+/// </summary>
+public sealed class EmergencyAccessGrant
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid DoctorId { get; set; }
+    public Guid PatientId { get; set; }
+    public string Reason { get; set; } = "";
+    public DateTimeOffset GrantedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>
+/// Completion of a treatment step planned in an earlier (signed) visit, recorded in the visit where it was done.
+/// The signed plan is never edited; progress is a separate, attributed record.
+/// </summary>
+public sealed class TreatmentStepCompletion
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid StepId { get; set; }
+    public Guid VisitId { get; set; }
+    public Guid PatientId { get; set; }
+    public Guid CompletedBy { get; set; }
+    public DateTimeOffset CompletedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public enum TreatmentStatus { Planned, Completed }

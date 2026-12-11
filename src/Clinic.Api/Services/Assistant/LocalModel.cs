@@ -15,6 +15,10 @@ public sealed class AssistantOptions
     public int ContextSize { get; set; } = 4096;
     public int MaxTokens { get; set; } = 700;
     public int Threads { get; set; } = 0;
+    /// <summary>Generations allowed at the same time (each uses its own context; CPU-bound, so 1 is right for a laptop).</summary>
+    public int MaxConcurrent { get; set; } = 1;
+    /// <summary>How long a request waits for a free slot before answering "busy".</summary>
+    public int QueueTimeoutSeconds { get; set; } = 180;
 }
 
 /// <summary>A text-generation model. Production uses only <see cref="LocalLlamaModel"/>.</summary>
@@ -31,20 +35,22 @@ public sealed class AssistantUnavailableException(string message) : Exception(me
 /// <summary>
 /// Runs an open-weights model in-process with llama.cpp (LLamaSharp, CPU). No network calls, no paid service:
 /// prompts and answers never leave this machine. Weights load lazily on first use and stay in memory.
-/// One generation at a time (CPU-bound).
+/// Concurrency is limited by <see cref="AssistantOptions.MaxConcurrent"/> (default 1: CPU-bound).
 /// </summary>
 public sealed class LocalLlamaModel : IAssistantModel, IDisposable
 {
     private readonly AssistantOptions _options;
     private readonly string _path;
     private readonly ILogger<LocalLlamaModel> _log;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _gate;
+    private readonly SemaphoreSlim _load = new(1, 1);
     private LLamaWeights? _weights;
     private ModelParams? _params;
 
     public LocalLlamaModel(Microsoft.Extensions.Options.IOptions<AssistantOptions> options, IHostEnvironment env, ILogger<LocalLlamaModel> log)
     {
         _options = options.Value;
+        _gate = new SemaphoreSlim(Math.Max(1, _options.MaxConcurrent));
         _log = log;
         _path = Path.IsPathRooted(_options.ModelPath)
             ? _options.ModelPath
@@ -58,21 +64,26 @@ public sealed class LocalLlamaModel : IAssistantModel, IDisposable
     public async Task<string> CompleteAsync(string system, string user, CancellationToken ct)
     {
         if (!IsAvailable) throw new AssistantUnavailableException("The local AI model is not installed on this server.");
-        if (!await _gate.WaitAsync(TimeSpan.FromMinutes(3), ct))
+        if (!await _gate.WaitAsync(TimeSpan.FromSeconds(_options.QueueTimeoutSeconds), ct))
             throw new AssistantUnavailableException("The assistant is busy with another request. Try again in a moment.");
         try
         {
-            if (_weights is null)
+            await _load.WaitAsync(ct);
+            try
             {
-                _params = new ModelParams(_path)
+                if (_weights is null)
                 {
-                    ContextSize = (uint)_options.ContextSize,
-                    GpuLayerCount = 0, // CPU only: works on any machine
-                    Threads = _options.Threads > 0 ? _options.Threads : Math.Max(2, Environment.ProcessorCount / 2),
-                };
-                _log.LogInformation("Loading local assistant model {Model}", _options.ModelName);
-                _weights = await LLamaWeights.LoadFromFileAsync(_params, ct);
+                    _params = new ModelParams(_path)
+                    {
+                        ContextSize = (uint)_options.ContextSize,
+                        GpuLayerCount = 0, // CPU only: works on any machine
+                        Threads = _options.Threads > 0 ? _options.Threads : Math.Max(2, Environment.ProcessorCount / 2),
+                    };
+                    _log.LogInformation("Loading local assistant model {Model}", _options.ModelName);
+                    _weights = await LLamaWeights.LoadFromFileAsync(_params, ct);
+                }
             }
+            finally { _load.Release(); }
 
             var executor = new StatelessExecutor(_weights, _params!);
             // Qwen2.5 chat format.

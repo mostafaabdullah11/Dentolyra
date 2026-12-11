@@ -156,5 +156,7 @@ public static class Seeder
 
         db.Audit.Add(new AuditEntry { ActorType = "System", Action = "DemoSeeded", Entity = "Database", Detail = "Synthetic demo data" });
         await db.SaveChangesAsync(ct);
+        // Seeded chart numbers are explicit, so new registrations continue after them.
+        await db.SyncPatientCodeSequenceAsync(ct);
     }
 }

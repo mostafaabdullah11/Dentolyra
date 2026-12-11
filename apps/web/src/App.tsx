@@ -4,7 +4,9 @@ import type { Role } from './auth/roles';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { WorkspaceLayout, type RouteHandle } from './components/layout/WorkspaceLayout';
 import { VisitWorkspacePage } from './features/visit/VisitWorkspace';
-import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage, DoctorTeamPage } from './pages/doctor/DoctorPages';
+import { DoctorAuditPage, DoctorTeamPage } from './pages/doctor/AdminPages';
+import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
+import { AccountPage } from './pages/AccountPages';
 import { DoctorTodayPage } from './pages/doctor/DoctorToday';
 import {
   PatientAppointmentsPage,
@@ -64,6 +66,8 @@ export const routes: RouteObject[] = [
         { path: 'schedule', element: <DoctorSchedulePage /> },
         { path: 'follow-ups', element: <DoctorFollowUpsPage /> },
         { path: 'team', element: <DoctorTeamPage />, handle: crumb('Clinic team') },
+        { path: 'audit', element: <DoctorAuditPage />, handle: crumb('Audit log') },
+        { path: 'account', element: <AccountPage />, handle: crumb('My account') },
       ]),
 
       workspace('Reception', 'reception', [
@@ -72,6 +76,7 @@ export const routes: RouteObject[] = [
         { path: 'patients', element: <ReceptionPatientsPage /> },
         { path: 'check-in', element: <ReceptionCheckInPage /> },
         { path: 'follow-ups', element: <ReceptionFollowUpsPage /> },
+        { path: 'account', element: <AccountPage />, handle: crumb('My account') },
       ]),
 
       workspace('Patient', 'patient', [

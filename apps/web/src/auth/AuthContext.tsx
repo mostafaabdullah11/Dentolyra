@@ -7,6 +7,8 @@ export interface SessionUser {
   displayName: string;
   role: Role;
   canProvisionStaff: boolean;
+  /** Signed in with a temporary password: must choose their own before working. */
+  mustChangePassword?: boolean;
 }
 
 export interface Session {
@@ -24,6 +26,8 @@ interface AuthState {
   requestPatientCode: (email: string) => Promise<{ message: string; retryAfterSeconds: number | null }>;
   verifyPatientCode: (email: string, code: string) => Promise<Session>;
   signOut: (reason?: SignOutReason) => Promise<void>;
+  /** Staff: change own password; the server issues a fresh session. */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<Session>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -73,6 +77,12 @@ export function AuthProvider({ children, initialSession }: { children: ReactNode
     [accept],
   );
 
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) =>
+      accept(await api.post<Session>('/api/auth/staff/change-password', { currentPassword, newPassword })),
+    [accept],
+  );
+
   const signOut = useCallback(async (reason: SignOutReason = 'user') => {
     setSession(null);
     setEndedReason(reason);
@@ -103,8 +113,8 @@ export function AuthProvider({ children, initialSession }: { children: ReactNode
   }, [session, signOut]);
 
   const value = useMemo(
-    () => ({ session, endedReason, signInStaff, requestPatientCode, verifyPatientCode, signOut }),
-    [session, endedReason, signInStaff, requestPatientCode, verifyPatientCode, signOut],
+    () => ({ session, endedReason, signInStaff, requestPatientCode, verifyPatientCode, signOut, changePassword }),
+    [session, endedReason, signInStaff, requestPatientCode, verifyPatientCode, signOut, changePassword],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

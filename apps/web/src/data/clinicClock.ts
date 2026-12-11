@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { publicApi } from './endpoints';
 
 /**
@@ -8,6 +9,12 @@ let offsetMs = 0;
 let timeZone: string | undefined;
 let started: Promise<void> | null = null;
 let devMailbox = false;
+let demoMode = false;
+
+/** True when the server says it runs with synthetic demo data (never assumed). */
+export function isDemoMode() {
+  return demoMode;
+}
 
 /** True only when the API runs with the development mailbox (local demo). */
 export function hasDevMailbox() {
@@ -20,6 +27,7 @@ export function initClinicClock(): Promise<void> {
     .then((c) => {
       offsetMs = Date.parse(c.now) - Date.now();
       devMailbox = c.devMailbox === true;
+      demoMode = c.demo === true;
       try {
         new Intl.DateTimeFormat('en-CA', { timeZone: c.timeZone }).format(new Date());
         timeZone = c.timeZone;
@@ -57,4 +65,17 @@ export function clinicTimePassed(date: string, time: string): boolean {
   const get = (t: string) => parts.find((x) => x.type === t)?.value ?? '00';
   const localNow = `${get('year')}-${get('month')}-${get('day')}T${get('hour') === '24' ? '00' : get('hour')}:${get('minute')}`;
   return `${date}T${time}` < localNow;
+}
+
+/** React hook: the server's demo flag (false until the clinic info has loaded). */
+export function useDemoMode() {
+  const [demo, setDemo] = useState(demoMode);
+  useEffect(() => {
+    let active = true;
+    void initClinicClock().then(() => active && setDemo(demoMode));
+    return () => {
+      active = false;
+    };
+  }, []);
+  return demo;
 }

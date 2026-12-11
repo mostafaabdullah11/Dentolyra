@@ -15,6 +15,8 @@ ASP.NET Core 10 API (single deployable)
    └─ Static hosting of the built SPA in production (wwwroot + SPA fallback)
    ▼
 PostgreSQL (EF Core migrations; constraints and triggers enforce invariants)
+   ▲
+clinic-ops CLI (src/Clinic.Ops): pg_dump → AES-256-GCM archive; restore into a new DB + row-count verification
 ```
 
 ## Why a monolith
@@ -33,15 +35,21 @@ Separate processes are used only where a mature external tool is clearly better,
 | Staff roles | Check constraint `ck_staff_role` |
 | One visit per appointment | Unique index |
 | Lost updates | `xmin` row versions on appointments and visits |
-| Patient chart codes unique and race-free | Sequence `patient_code_seq` (Phase 1) |
-| Signed visits and their children are immutable | Triggers (Phase 1) |
-| Append-only medical history, amendments, audit, appointment events | Triggers (Phase 1) |
+| Patient chart codes unique and race-free | Sequence `patient_code_seq` |
+| Signed visits and their children are immutable | Triggers `fn_protect_signed_visit*` (SQLSTATE P0001 "immutable:" → HTTP 409); writes in the signing transaction itself are allowed |
+| Append-only medical history, amendments, audit, appointment events, identity changes | Triggers |
+| A planned step is completed at most once | Unique index on `TreatmentCompletions.StepId` |
 
 ## Security model
 - **Sessions:** HttpOnly SameSite=Strict cookie containing a session ID. Each request is validated against `Sessions` (revocable, expiring). The CSRF header is required on unsafe methods. No CORS.
-- **Authorization:** named policies. Resource checks (clinical access, visit authorship, portal links) live in the endpoint layer and are covered by tests.
+- **Authorization:** named policies (DoctorOnly, ReceptionOnly, PatientOnly, Staff, StaffProvisioning). Resource checks live in the endpoint layer and are covered by tests:
+  - *Clinical access*: a doctor sees a chart only with a care relationship (a visit, or an appointment checked in or later), a confirmed booking from 12 h ago to 7 days ahead, or an unexpired **emergency access** grant (reason required, 4 hours, audited, reviewed by the clinical lead).
+  - *Amendments*: only the signing doctor or the clinical lead (the doctor holding `CanProvisionStaff`).
+- **Accounts:** temporary passwords set `MustChangePassword`; a middleware blocks every API call except session, logout and change-password until it is changed. Deactivation, permission changes and resets revoke all sessions.
 - **Secrets:** environment variables only. The production configuration ships with empty secrets, and the API refuses to start without the required ones.
-- **Data protection keys:** stored in PostgreSQL (Phase 1), so cookies survive restarts and work across instances.
+- **Data protection keys:** stored in PostgreSQL, so cookies survive restarts and restores and work across instances.
+- **Headers:** strict CSP (`script-src 'self'`), `nosniff`, `DENY` framing, `no-referrer`, HSTS outside Development, `no-store` on the API, no `Server` header.
+- **Errors:** a central exception handler maps immutability violations to 409 and email-delivery failures to 503 (problem details, no stack traces).
 
 ## AI
 - `IAssistantModel` hosts a local GGUF model in-process with LLamaSharp (CPU). Phase 5 turns this into a provider abstraction: local (CPU/GPU) plus an optional OpenAI-compatible endpoint, off by default.

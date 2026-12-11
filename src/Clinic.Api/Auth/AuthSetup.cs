@@ -16,6 +16,7 @@ public static class ClinicClaims
     public const string Session = "sid";
     public const string DoctorId = "doctor_id";
     public const string CanProvision = "can_provision";
+    public const string MustChangePassword = "must_change_password";
 }
 
 public sealed class ClinicSessionOptions
@@ -118,6 +119,45 @@ public static class PrincipalExtensions
     public static Guid DoctorId(this ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClinicClaims.DoctorId)!);
     public static bool IsDoctor(this ClaimsPrincipal user) => user.IsInRole(Roles.Doctor);
     public static bool IsReception(this ClaimsPrincipal user) => user.IsInRole(Roles.Reception);
+}
+
+/// <summary>Baseline browser security headers for every response (API and served web app).</summary>
+public sealed class SecurityHeadersMiddleware(RequestDelegate next)
+{
+    public const string ContentSecurityPolicy =
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; " +
+        "connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
+    public Task InvokeAsync(HttpContext ctx)
+    {
+        var h = ctx.Response.Headers;
+        h["X-Content-Type-Options"] = "nosniff";
+        h["X-Frame-Options"] = "DENY";
+        h["Referrer-Policy"] = "no-referrer";
+        h["Permissions-Policy"] = "camera=(), geolocation=(), payment=()";
+        h["Content-Security-Policy"] = ContentSecurityPolicy;
+        if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
+        return next(ctx);
+    }
+}
+
+/// <summary>
+/// A staff member signed in with a temporary password may only read their session, change the password or sign out.
+/// </summary>
+public sealed class MustChangePasswordMiddleware(RequestDelegate next)
+{
+    private static readonly string[] Allowed = ["/api/auth/session", "/api/auth/logout", "/api/auth/staff/change-password", "/api/health"];
+
+    public Task InvokeAsync(HttpContext ctx)
+    {
+        if (ctx.User.HasClaim(ClinicClaims.MustChangePassword, "true") && ctx.Request.Path.StartsWithSegments("/api")
+            && !Allowed.Any(p => ctx.Request.Path.StartsWithSegments(p)))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return ctx.Response.WriteAsJsonAsync(new { title = "Password change required", detail = "Choose your own password before continuing.", code = "password_change_required" });
+        }
+        return next(ctx);
+    }
 }
 
 /// <summary>

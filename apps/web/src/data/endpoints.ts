@@ -24,7 +24,7 @@ const q = (params: Record<string, string | undefined>) => {
 };
 
 export const publicApi = {
-  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; devMailbox?: boolean }>('/api/public/clinic'),
+  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; devMailbox?: boolean; demo?: boolean; environment?: string; emailEnabled?: boolean }>('/api/public/clinic'),
   doctors: () => api.get<Doctor[]>('/api/public/doctors'),
   services: () => api.get<Service[]>('/api/public/services'),
   slots: (doctorId: string, date: IsoDate, ignore?: string) => api.get<{ date: IsoDate; times: ClockTime[] }>(`/api/public/slots${q({ doctorId, date, ignore })}`),
@@ -49,6 +49,8 @@ export const receptionApi = {
   patient: (id: string) => api.get<{ patient: PatientSummary; appointments: Appointment[]; portalLinks: PortalLink[] }>(`/api/patients/${id}`),
   register: (body: { fullName: string; phone: string; email?: string; dateOfBirth?: string; confirmDistinct: boolean }) => api.post<PatientSummary>('/api/patients', body),
   updateContact: (id: string, body: { fullName: string; phone: string; email?: string }) => api.put<PatientSummary>(`/api/patients/${id}`, body),
+  correctIdentity: (id: string, body: { fullName: string; dateOfBirth?: string; reason: string }) => api.put<PatientSummary>(`/api/patients/${id}/identity`, body),
+  identityHistory: (id: string) => api.get<IdentityCorrection[]>(`/api/patients/${id}/identity-history`),
   linkPortal: (id: string, email: string, relationship: 'Self' | 'Guardian') =>
     api.post<PortalLink>(`/api/patients/${id}/portal-links`, { email, relationship, identityConfirmed: true }),
   unlinkPortal: (id: string, linkId: string) => api.del<void>(`/api/patients/${id}/portal-links/${linkId}`),
@@ -64,9 +66,73 @@ export const doctorApi = {
   schedule: (date: IsoDate) => api.get<Appointment[]>(`/api/appointments${q({ date })}`),
 };
 
+export interface StaffAccount {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  active: boolean;
+  specialty: string | null;
+  canProvisionStaff: boolean;
+  mustChangePassword: boolean;
+  deactivatedAt: string | null;
+  passwordChangedAt: string | null;
+  locked: boolean;
+}
+
 export const staffApi = {
-  list: () => api.get<{ id: string; fullName: string; email: string; role: string; active: boolean; specialty: string | null; canProvisionStaff: boolean }[]>('/api/staff'),
+  list: () => api.get<StaffAccount[]>('/api/staff'),
+  update: (id: string, body: { fullName: string; email: string; specialty?: string | null; canProvisionStaff?: boolean }) => api.put<{ id: string }>(`/api/staff/${id}`, body),
+  deactivate: (id: string, confirm: boolean) => api.post<void>(`/api/staff/${id}/deactivate`, { confirm }),
+  reactivate: (id: string) => api.post<void>(`/api/staff/${id}/reactivate`),
+  resetPassword: (id: string, temporaryPassword: string) => api.post<void>(`/api/staff/${id}/reset-password`, { temporaryPassword }),
   create: (body: { fullName: string; email: string; role: 'Doctor' | 'Reception'; specialty?: string; temporaryPassword: string }) => api.post<{ id: string }>('/api/staff', body),
+};
+
+export const accountApi = {
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.post<{ user: { id: string; displayName: string; role: string; canProvisionStaff: boolean; mustChangePassword: boolean }; expiresAt: string }>(
+      '/api/auth/staff/change-password',
+      { currentPassword, newPassword },
+    ),
+  forgotPassword: (email: string) => api.post<{ message: string }>('/api/auth/staff/forgot-password', { email }),
+  resetPassword: (email: string, code: string, newPassword: string) => api.post<{ message: string }>('/api/auth/staff/reset-password', { email, code, newPassword }),
+};
+
+export interface AuditItem {
+  id: number;
+  at: string;
+  actorType: string;
+  actorName: string | null;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  patientCode: string | null;
+  /** Name of the staff account when the subject is a staff user (e.g. sign-ins, account changes). */
+  staffName?: string | null;
+  detail: string | null;
+}
+
+export interface EmergencyGrant {
+  id: string;
+  doctorName: string;
+  patientId: string;
+  patientCode: string;
+  patientName: string;
+  reason: string;
+  grantedAt: string;
+  expiresAt: string;
+  active: boolean;
+}
+
+/** Clinical lead only. */
+export const auditApi = {
+  list: (filters: { action?: string; from?: IsoDate; to?: IsoDate; before?: number }) =>
+    api.get<{ items: AuditItem[]; nextBefore: number | null }>(
+      `/api/audit${q({ action: filters.action, from: filters.from, to: filters.to, before: filters.before?.toString(), take: '50' })}`,
+    ),
+  actions: () => api.get<string[]>('/api/audit/actions'),
+  emergencyAccess: () => api.get<EmergencyGrant[]>('/api/audit/emergency-access'),
 };
 
 export const portalApi = {
@@ -121,6 +187,47 @@ export interface DraftPayload {
   plan: { procedure: string; tooth: string; status: 'Planned' | 'Completed'; shared: boolean }[];
   prescriptions: { medication: string; instructions: string; shared: boolean }[];
   referrals: { destination: string; reason: string; shared: boolean }[];
+  /** Ids of steps planned in earlier signed visits that were done in this visit. */
+  completedSteps: string[];
+}
+
+export interface OpenPlannedStep {
+  id: string;
+  procedure: string;
+  tooth: number | null;
+  plannedAt: string | null;
+  plannedBy: string | null;
+}
+
+export interface CompletedStep {
+  stepId: string;
+  procedure: string;
+  tooth: number | null;
+  completedAt: string;
+}
+
+/** Doctor-approved AI note, shown with the record and labelled as AI-assisted. */
+export interface RecordAssistantNote {
+  id: string;
+  label: string;
+  model: string;
+  summary: string;
+  subjective: string;
+  objective: string;
+  assessment: string;
+  plan: string;
+  editedByDoctor: boolean;
+  approvedAt: string | null;
+  approvedBy: string | null;
+}
+
+export interface IdentityCorrection {
+  field: 'FullName' | 'DateOfBirth';
+  oldValue: string | null;
+  newValue: string | null;
+  reason: string;
+  changedAt: string;
+  changedBy: string | null;
 }
 
 export interface Amendment {
@@ -136,6 +243,10 @@ export interface VisitDetail {
   status: 'Draft' | 'Signed';
   version: number;
   isAuthor: boolean;
+  canAmend: boolean;
+  openPlannedSteps: OpenPlannedStep[];
+  completedSteps: CompletedStep[];
+  assistantNote: RecordAssistantNote | null;
   updatedAt: string;
   signedAt: string | null;
   signedBy: string | null;
@@ -157,6 +268,8 @@ export interface VisitSummary {
   signedAt: string | null;
   signedBy: string | null;
   draft: DraftPayload;
+  completedSteps: CompletedStep[];
+  assistantNote: RecordAssistantNote | null;
   amendments: Amendment[];
 }
 
@@ -168,9 +281,11 @@ const toServerDraft = (d: DraftPayload) => ({
 
 export const clinicalApi = {
   patients: (search = '') =>
-    api.get<{ patient: PatientSummary; lastVisit: string | null; nextAppointment: string | null }[]>(`/api/doctor/patients${q({ q: search })}`),
+    api.get<{ patient: PatientSummary; lastVisit: string | null; nextAppointment: string | null; emergencyAccessUntil: string | null }[]>(`/api/doctor/patients${q({ q: search })}`),
   record: (patientId: string) =>
-    api.get<{ patient: PatientSummary; history: MedicalHistory; historyVersions: number; visits: VisitSummary[]; appointments: Appointment[] }>(`/api/doctor/patients/${patientId}/record`),
+    api.get<{ patient: PatientSummary; history: MedicalHistory; historyVersions: number; visits: VisitSummary[]; appointments: Appointment[]; identityCorrections: IdentityCorrection[] }>(`/api/doctor/patients/${patientId}/record`),
+  lookup: (code: string) => api.get<{ id: string; code: string; fullName: string; hasAccess: boolean }>(`/api/doctor/patients/lookup${q({ code })}`),
+  emergencyAccess: (patientId: string, reason: string) => api.post<{ id: string; expiresAt: string }>(`/api/doctor/patients/${patientId}/emergency-access`, { reason }),
   saveHistory: (patientId: string, h: { allergyStatus: MedicalHistory['allergyStatus']; allergies: string[]; conditions: string[]; notes?: string }) =>
     api.put<MedicalHistory>(`/api/doctor/patients/${patientId}/history`, h),
   followUps: () =>

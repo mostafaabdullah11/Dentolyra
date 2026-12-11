@@ -22,11 +22,11 @@ public static class AssistantEndpoints
     {
         var g = app.MapGroup("/api/visits/{visitId:guid}/assistant").RequireAuthorization(Policies.DoctorOnly);
 
-        g.MapGet("/", async (Guid visitId, HttpContext http, ClinicDbContext db, IAssistantModel model) =>
+        g.MapGet("/", async (Guid visitId, HttpContext http, ClinicDbContext db, ClinicTime time, IAssistantModel model) =>
         {
             var visit = await db.Visits.AsNoTracking().Include(v => v.Doctor).FirstOrDefaultAsync(v => v.Id == visitId);
             if (visit is null) return Results.NotFound();
-            if (!(visit.Doctor.UserId == http.User.SubjectId() || (visit.Status == VisitStatus.Signed && await Clinical.CanAccessPatient(db, http.User, visit.PatientId))))
+            if (!(visit.Doctor.UserId == http.User.SubjectId() || (visit.Status == VisitStatus.Signed && await Clinical.CanAccessPatient(db, http.User, visit.PatientId, time.UtcNow))))
                 return Results.Forbid();
             var notes = await db.AssistantNotes.AsNoTracking().Where(n => n.VisitId == visitId && n.Status != AssistantNoteStatus.Discarded)
                 .OrderByDescending(n => n.GeneratedAt).ToListAsync();

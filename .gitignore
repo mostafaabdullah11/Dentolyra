@@ -43,3 +43,8 @@ dist-e2e/
 
 # Local AI model files (downloaded, not committed)
 models/
+
+# Encrypted clinic backups (clinic-ops)
+*.dcbak
+*.dcbak.partial
+deploy/staging/backups/

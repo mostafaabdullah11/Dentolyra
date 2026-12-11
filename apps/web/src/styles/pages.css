@@ -288,3 +288,15 @@ h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 .visit-step { padding: 0 10px; gap: 6px; min-height: 38px; }
 @media (min-width: 1280px) { .visit-steps ol { flex-wrap: nowrap; } }
 .page-header__actions .btn { white-space: nowrap; }
+
+/* Doctor-approved AI note shown in the record (always labelled as AI-assisted). */
+.ai-record-note {
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px dashed var(--c-border, #cfe0e8);
+  border-radius: var(--radius-md, 12px);
+  background: var(--c-surface-2, #f6fafc);
+}
+.ai-record-note p {
+  margin: var(--sp-2) 0 0;
+}

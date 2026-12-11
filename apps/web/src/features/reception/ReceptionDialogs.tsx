@@ -595,6 +595,93 @@ function RegisterDialog({ prefill, then, close, changed }: { prefill?: { name?: 
   );
 }
 
+/** Name / date-of-birth correction: needs a documented reason; earlier values are kept in an audited history. */
+function IdentityCorrection({ patientId, fullName, dateOfBirth, onSaved }: { patientId: string; fullName: string; dateOfBirth: string; onSaved: () => void }) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ fullName, dateOfBirth, reason: '' });
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [busy, setBusy] = useState(false);
+  const history = useAsync(() => receptionApi.identityHistory(patientId), [patientId, editing]);
+
+  async function save() {
+    setBusy(true);
+    setErrors({});
+    try {
+      await receptionApi.correctIdentity(patientId, { fullName: form.fullName, dateOfBirth: form.dateOfBirth || undefined, reason: form.reason });
+      toast('Identity corrected; the previous values are kept in the history');
+      setEditing(false);
+      onSaved();
+    } catch (err) {
+      if (err instanceof ApiError && err.body?.errors)
+        setErrors({ fullName: err.field('fullName'), dateOfBirth: err.field('dateOfBirth'), reason: err.field('reason') });
+      else setErrors({ form: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="subcard stack stack--sm" aria-label="Identity">
+      <div className="row row--between" style={{ alignItems: 'center' }}>
+        <h3>Identity</h3>
+        {!editing && (
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => {
+              setForm({ fullName, dateOfBirth, reason: '' });
+              setEditing(true);
+            }}
+          >
+            Correct name or date of birth
+          </Button>
+        )}
+      </div>
+      {editing && (
+        <>
+          <div className="form-grid">
+            <TextField label="Full name" value={form.fullName} error={errors.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
+            <TextField label="Date of birth" type="date" value={form.dateOfBirth} error={errors.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} />
+          </div>
+          <TextField
+            label="Reason for correction"
+            hint="For example: “Spelling corrected from national ID card”."
+            value={form.reason}
+            error={errors.reason}
+            onChange={(e) => setForm({ ...form, reason: e.target.value })}
+          />
+          {errors.form && <Alert tone="error">{errors.form}</Alert>}
+          <div className="row">
+            <Button variant="secondary" size="sm" loading={busy} onClick={() => void save()}>
+              Save correction
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
+        </>
+      )}
+      {!!history.data?.length && (
+        <ul className="list" aria-label="Identity correction history">
+          {history.data.map((h) => (
+            <li key={`${h.field}-${h.changedAt}`} className="list__item">
+              <div>
+                <div className="list__title">
+                  {h.field === 'FullName' ? 'Name' : 'Date of birth'}: {h.oldValue ?? '—'} → {h.newValue ?? '—'}
+                </div>
+                <div className="list__meta">
+                  {h.reason} · {h.changedBy}, {new Date(h.changedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function PatientDialog({ patientId, open, close, changed }: { patientId: string } & Ctl) {
   const toast = useToast();
   const data = useAsync(() => receptionApi.patient(patientId), [patientId]);
@@ -668,6 +755,15 @@ function PatientDialog({ patientId, open, close, changed }: { patientId: string 
               { label: 'Patient ID', value: data.data.patient.code },
               { label: 'Date of birth', value: data.data.patient.dateOfBirth ?? 'Not recorded' },
             ]}
+          />
+          <IdentityCorrection
+            patientId={patientId}
+            fullName={data.data.patient.fullName}
+            dateOfBirth={data.data.patient.dateOfBirth ?? ''}
+            onSaved={() => {
+              data.reload();
+              changed();
+            }}
           />
           <section className="subcard stack stack--sm">
             <h3>Contact details</h3>

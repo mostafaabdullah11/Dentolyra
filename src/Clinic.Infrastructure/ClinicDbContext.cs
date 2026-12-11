@@ -1,11 +1,33 @@
 using Clinic.Domain;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Clinic.Infrastructure;
 
-public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbContext(options)
+public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
+    /// <summary>ASP.NET Core data-protection keys (cookie encryption), shared by every API instance.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public const string PatientCodeSequence = "patient_code_seq";
+
+    /// <summary>Next chart number from the database sequence (atomic under concurrency).</summary>
+    public async Task<string> NextPatientCodeAsync(CancellationToken ct = default)
+    {
+        var n = await Database.SqlQueryRaw<long>($"SELECT nextval('clinic.{PatientCodeSequence}') AS \"Value\"").SingleAsync(ct);
+        return $"P-{n}";
+    }
+
+    /// <summary>SQL that moves the chart-number sequence past every existing P-#### code (idempotent).</summary>
+    public const string SyncPatientCodeSequenceSql = """
+        SELECT setval('clinic.patient_code_seq',
+            GREATEST(1000, COALESCE((SELECT MAX(substring("Code" from 3)::bigint) FROM clinic."Patients" WHERE "Code" ~ '^P-[0-9]+$'), 1000)));
+        """;
+
+    public Task SyncPatientCodeSequenceAsync(CancellationToken ct = default) => Database.ExecuteSqlRawAsync(SyncPatientCodeSequenceSql, ct);
+    public DbSet<PatientIdentityChange> PatientIdentityChanges => Set<PatientIdentityChange>();
+    public DbSet<EmergencyAccessGrant> EmergencyAccess => Set<EmergencyAccessGrant>();
+    public DbSet<TreatmentStepCompletion> TreatmentCompletions => Set<TreatmentStepCompletion>();
     public DbSet<StaffUser> StaffUsers => Set<StaffUser>();
     public DbSet<DoctorProfile> Doctors => Set<DoctorProfile>();
     public DbSet<PortalAccount> PortalAccounts => Set<PortalAccount>();
@@ -31,6 +53,8 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema("clinic");
+        // Chart numbers (P-1001…) come from a sequence: concurrent registrations can never collide.
+        b.HasSequence<long>(PatientCodeSequence).StartsAt(1001);
 
         b.Entity<StaffUser>(e =>
         {
@@ -132,7 +156,35 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.HasMany(x => x.Prescriptions).WithOne().HasForeignKey(x => x.VisitId);
             e.HasMany(x => x.Referrals).WithOne().HasForeignKey(x => x.VisitId);
             e.HasMany(x => x.Amendments).WithOne().HasForeignKey(x => x.VisitId);
+            e.HasMany(x => x.Completions).WithOne().HasForeignKey(x => x.VisitId);
         });
+
+        b.Entity<TreatmentStepCompletion>(e =>
+        {
+            // A planned step is completed at most once.
+            e.HasIndex(x => x.StepId).IsUnique();
+            e.HasIndex(x => x.PatientId);
+            e.HasOne<TreatmentStep>().WithMany().HasForeignKey(x => x.StepId);
+        });
+
+        b.Entity<PatientIdentityChange>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.Field).HasMaxLength(30);
+            e.Property(x => x.OldValue).HasMaxLength(200);
+            e.Property(x => x.NewValue).HasMaxLength(200);
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId);
+        });
+
+        b.Entity<EmergencyAccessGrant>(e =>
+        {
+            e.HasIndex(x => new { x.DoctorId, x.PatientId, x.ExpiresAt });
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId);
+        });
+
+        b.Entity<DataProtectionKey>(e => e.ToTable("DataProtectionKeys"));
 
         b.Entity<ToothFinding>(e =>
         {

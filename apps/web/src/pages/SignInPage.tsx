@@ -11,6 +11,7 @@ import { Logo } from '../components/ui/Logo';
 import { DevMailboxHint } from '../components/ui/DevMailboxHint';
 import { ApiError, errorMessage } from '../lib/api';
 import { isEmail } from '../lib/validation';
+import { StaffPasswordReset } from './AccountPages';
 
 type Mode = 'staff' | 'patient';
 
@@ -19,6 +20,7 @@ export function SignInPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [mode, setMode] = useState<Mode>(params.get('as') === 'patient' ? 'patient' : 'staff');
+  const [resetting, setResetting] = useState(false);
 
   const from = params.get('from');
   const destination = (role: Role) => (from && from.startsWith('/') && pathAllowedFor(role, from) ? from : homeFor(role));
@@ -53,7 +55,15 @@ export function SignInPage() {
           />
         </div>
 
-        <Card>{mode === 'staff' ? <StaffForm onDone={done} /> : <PatientForm onDone={() => done('Patient')} />}</Card>
+        <Card>
+          {mode === 'patient' ? (
+            <PatientForm onDone={() => done('Patient')} />
+          ) : resetting ? (
+            <StaffPasswordReset onBack={() => setResetting(false)} />
+          ) : (
+            <StaffForm onDone={done} onForgot={() => setResetting(true)} />
+          )}
+        </Card>
 
         <p className="muted" style={{ textAlign: 'center', fontSize: 'var(--fs-sm)' }}>
           <Link to="/">Back to the clinic website</Link>
@@ -63,7 +73,7 @@ export function SignInPage() {
   );
 }
 
-function StaffForm({ onDone }: { onDone: (role: Role) => void }) {
+function StaffForm({ onDone, onForgot }: { onDone: (role: Role) => void; onForgot: () => void }) {
   const { signInStaff } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -95,7 +105,12 @@ function StaffForm({ onDone }: { onDone: (role: Role) => void }) {
       <Button type="submit" block loading={busy} loadingLabel="Signing in">
         Sign in
       </Button>
-      <p className="field__hint">Accounts are created by the clinic. There is no public staff sign-up.</p>
+      <div className="row row--between" style={{ alignItems: 'center' }}>
+        <p className="field__hint">Accounts are created by the clinic. There is no public staff sign-up.</p>
+        <Button variant="link" size="sm" onClick={onForgot}>
+          Forgot password?
+        </Button>
+      </div>
     </form>
   );
 }

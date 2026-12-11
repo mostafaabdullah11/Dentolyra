@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
+builder.WebHost.ConfigureKestrel(k => k.AddServerHeader = false); // do not advertise the server software
 
 var connectionString = config.GetConnectionString("Clinic");
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -37,15 +38,26 @@ builder.Services.AddScoped<Scheduling>();
 builder.Services.Configure<Clinic.Api.Services.Assistant.AssistantOptions>(config.GetSection(Clinic.Api.Services.Assistant.AssistantOptions.Section));
 builder.Services.AddSingleton<Clinic.Api.Services.Assistant.IAssistantModel, Clinic.Api.Services.Assistant.LocalLlamaModel>();
 
-// Session cookies survive an API restart because the encryption keys are persisted locally.
+// Cookie encryption keys live in the clinic database, so every API instance (and a restored backup) shares them.
 builder.Services.AddDataProtection()
     .SetApplicationName("DentalClinic")
-    .PersistKeysToFileSystem(new DirectoryInfo(config["DataProtection:KeysPath"]
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DentalClinic", "keys")));
+    .PersistKeysToDbContext<ClinicDbContext>();
 
+builder.Services.AddExceptionHandler<ClinicExceptionHandler>();
+builder.Services.AddHostedService<Housekeeping>();
+
+// Email: development mailbox, any SMTP relay, or none (features that need email then answer 503).
+builder.Services.Configure<EmailOptions>(config.GetSection(EmailOptions.Section));
+var emailOptions = config.GetSection(EmailOptions.Section).Get<EmailOptions>() ?? new EmailOptions();
 var devMailbox = builder.Environment.IsDevelopment() && config.GetValue<bool>("Dev:Mailbox");
 if (devMailbox) builder.Services.AddSingleton<DevMailbox>().AddSingleton<IEmailSender>(sp => sp.GetRequiredService<DevMailbox>());
-else builder.Services.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
+else if (emailOptions.Provider == "Smtp")
+{
+    if (emailOptions.SmtpProblem() is { } problem) throw new InvalidOperationException(problem);
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
+else if (emailOptions.Provider is "None" or "") builder.Services.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
+else throw new InvalidOperationException($"Email:Provider '{emailOptions.Provider}' is not supported (use None or Smtp).");
 
 // Rate limits: sign-in and OTP per client IP; searches per user.
 var limits = config.GetSection("RateLimits");
@@ -84,10 +96,30 @@ if (config.GetValue<bool>("Database:MigrateOnStartup"))
         await Seeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<ClinicTime>());
 }
 
+// Behind a TLS reverse proxy (staging/production compose): trust X-Forwarded-* so HTTPS and client IPs are seen correctly.
+if (config.GetValue<bool>("Proxy:TrustForwardedHeaders"))
+{
+    var fwd = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+    {
+        ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
+    };
+    fwd.KnownIPNetworks.Clear(); // the proxy runs on the private container network
+    fwd.KnownProxies.Clear();
+    app.UseForwardedHeaders(fwd);
+}
+if (!app.Environment.IsDevelopment()) app.UseHsts();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+// Single deployable unit: when the built web app is in wwwroot, the API serves it (no separate web server needed).
+var spaIndex = app.Environment.WebRootPath is { } webRoot ? Path.Combine(webRoot, "index.html") : null;
+var serveSpa = spaIndex is not null && File.Exists(spaIndex);
+if (serveSpa) app.UseStaticFiles();
+
 app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
 app.UseRateLimiter();
 
@@ -100,7 +132,23 @@ app.MapDoctorEndpoints();
 app.MapClinicalEndpoints();
 app.MapPortalEndpoints();
 app.MapAssistantEndpoints();
+app.MapAuditEndpoints();
 if (devMailbox) app.MapDevMailbox();
+if (serveSpa)
+{
+    // Client-side routes get index.html; unknown API paths stay 404.
+    app.MapFallback(async ctx =>
+    {
+        if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/dev"))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        ctx.Response.ContentType = "text/html; charset=utf-8";
+        ctx.Response.Headers.CacheControl = "no-cache";
+        await ctx.Response.SendFileAsync(spaIndex!);
+    }).AllowAnonymous();
+}
 
 app.Run();
 

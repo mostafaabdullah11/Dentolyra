@@ -1,6 +1,6 @@
 # Dental Clinic
 
-Dental Clinic is a university dental clinic system with exactly three roles: **Doctor**, **Reception** and **Patient**.
+Dental Clinic is a university dental clinic system, now being upgraded into a full dental practice platform (branch `platform-upgrade`; progress in [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md)). Today it has three roles: **Doctor**, **Reception** and **Patient**; a Manager role is planned for Phase 8.
 It uses **synthetic data only**. It runs as a separate project with its own database and shares nothing with the old DAWOOD system.
 
 Every workflow runs end to end through the browser, an ASP.NET Core API and PostgreSQL:
@@ -15,6 +15,8 @@ Every workflow runs end to end through the browser, an ASP.NET Core API and Post
    - adds a treatment plan and, if needed, a prescription or referral
    - signs the visit, after which corrections are added as amendments
 4. **Patient portal:** shows only the items the doctor chose to share.
+
+**Administration and safety (Phase 1):** the clinical lead manages staff accounts (temporary passwords that must be changed, deactivation, resets) and reviews the audit log and every emergency chart access; staff can recover a password by emailed code; reception corrects patient identity with a reason; signed records are locked by the database; encrypted backups restore with automatic verification. Screenshots: [`docs/screenshots/phase-1/`](docs/screenshots/phase-1).
 
 ## Start the demo (Windows, one click)
 
@@ -86,7 +88,7 @@ Screenshots of every step are in [`docs/presentation/`](docs/presentation). To r
 ## Development (demo) features vs production
 | Feature | In this demo | In production |
 |---|---|---|
-| Email one-time codes | **Simulated delivery:** shown in the local development mailbox, with an on-screen "Development mode" label | Needs a real email provider (not configured). The mailbox and its links don't exist outside Development. |
+| Email one-time codes | **Simulated delivery:** shown in the local development mailbox, with an on-screen "Development mode" label | Any SMTP relay (`Email__Provider=Smtp`). Without one, email features answer "email is not configured" instead of pretending. The mailbox doesn't exist outside Development. |
 | Data | Synthetic people with reserved `.test` addresses | Real data needs a separate security and privacy assessment |
 | AI assistant | Real local model (optional download) | Same local model; its output always needs doctor approval |
 | E2E clock (`Dev:ClockStartsAt`) | Used only by the automated test stack | Refused outside Development |
@@ -98,6 +100,7 @@ dotnet test DentalClinic.slnx                                  # API integration
 cd apps/web && npm run typecheck && npm test && npm run build  # web unit/component tests
 cd apps/web && npm run e2e                                      # browser E2E (Edge) on an isolated stack :5180/:5373
 ```
+Deployment, staging and backups: [`DEPLOYMENT.md`](DEPLOYMENT.md).
 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) maps the results to U01–U15.
 
 ## Architecture
@@ -105,7 +108,8 @@ cd apps/web && npm run e2e                                      # browser E2E (E
 apps/web/                  React 19 + TypeScript (Vite), three.js (3D chart, lazy-loaded)
 src/Clinic.Api/            ASP.NET Core 10 minimal API: cookie sessions, policies, AI assistant (LLamaSharp)
 src/Clinic.Domain/         Entities and rules (roles, appointment states, FDI permanent + primary teeth)
-src/Clinic.Infrastructure/ EF Core + PostgreSQL (migrations, synthetic seed)
+src/Clinic.Infrastructure/ EF Core + PostgreSQL (migrations, integrity triggers, synthetic seed)
+src/Clinic.Ops/            clinic-ops: encrypted backup and verified restore (see DEPLOYMENT.md)
 tests/Clinic.Api.Tests/    xUnit integration tests (real PostgreSQL)
 models/                    Local AI model file (downloaded by setup-ai-model.ps1; not committed)
 ```
@@ -114,6 +118,6 @@ models/                    Local AI model file (downloaded by setup-ai-model.ps1
 - **Sessions:** HttpOnly, SameSite=Strict cookies backed by a server session row, plus a CSRF header check and rate limits.
 - **One-time codes:** stored hashed, single-use, expiring and limited to a few attempts.
 - **Roles:** enforced by server policies. Reception never receives clinical data, and patients see only staff-verified charts and shared items.
-- **Records:** signed visits can't be changed (amendments only). A partial unique index prevents double booking.
+- **Records:** signed visits can't be changed (amendments only, by the signing doctor or the clinical lead), enforced by PostgreSQL triggers. Doctors open charts only for patients in their care, or through reasoned, time-limited emergency access that the clinical lead reviews. A partial unique index prevents double booking.
 
 The clinical catalogues and the procedural 3D tooth model are demonstration content and need review by a dentist before real use.

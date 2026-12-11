@@ -38,6 +38,9 @@ public sealed record EmailMessage(string To, string Subject, string Body, DateTi
 
 public interface IEmailSender
 {
+    /// <summary>False when no provider is configured: features that need email (one-time codes) report 503 instead of pretending.</summary>
+    bool IsConfigured => true;
+    /// <summary>Throws <see cref="EmailDeliveryException"/> when the provider could not accept the message.</summary>
     Task SendAsync(string to, string subject, string body);
 }
 
@@ -63,10 +66,12 @@ public sealed class DevMailbox : IEmailSender
 /// <summary>Used when no provider is configured: sends nothing (OTP sign-in unavailable) and logs without content.</summary>
 public sealed class UnconfiguredEmailSender(ILogger<UnconfiguredEmailSender> log) : IEmailSender
 {
+    public bool IsConfigured => false;
+
     public Task SendAsync(string to, string subject, string body)
     {
         log.LogWarning("No email provider configured; message '{Subject}' was not sent.", subject);
-        return Task.CompletedTask;
+        throw new EmailDeliveryException("Email delivery is not configured on this server.");
     }
 }
 
@@ -97,6 +102,7 @@ public sealed class OtpService(ClinicDbContext db, IEmailSender email, ClinicTim
     /// </summary>
     public async Task<int?> IssueAsync(string emailAddress, string purpose, Guid? bookingRequestId = null)
     {
+        if (!email.IsConfigured) throw new EmailDeliveryException("Email delivery is not configured on this server.");
         var now = time.UtcNow;
         var recent = await db.OtpChallenges
             .Where(c => c.Email == emailAddress && c.Purpose == purpose && c.CreatedAt > now.AddHours(-1))
@@ -114,9 +120,24 @@ public sealed class OtpService(ClinicDbContext db, IEmailSender email, ClinicTim
         db.OtpChallenges.Add(challenge);
         await db.SaveChangesAsync();
 
-        var subject = purpose == OtpPurpose.Booking ? "Confirm your Dental Clinic booking" : "Your Dental Clinic sign-in code";
-        await email.SendAsync(emailAddress, subject,
-            $"Your one-time code is {code}. It expires in {_o.LifetimeMinutes} minutes and can be used once. If you did not request it, ignore this email.");
+        var subject = purpose switch
+        {
+            OtpPurpose.Booking => "Confirm your Dental Clinic booking",
+            OtpPurpose.StaffReset => "Reset your Dental Clinic staff password",
+            _ => "Your Dental Clinic sign-in code",
+        };
+        try
+        {
+            await email.SendAsync(emailAddress, subject,
+                $"Your one-time code is {code}. It expires in {_o.LifetimeMinutes} minutes and can be used once. If you did not request it, ignore this email.");
+        }
+        catch (Exception ex)
+        {
+            // A code nobody received must not stay usable.
+            challenge.UsedAt = now;
+            await db.SaveChangesAsync();
+            throw ex as EmailDeliveryException ?? new EmailDeliveryException("The email could not be sent.", ex);
+        }
         return null;
     }
 

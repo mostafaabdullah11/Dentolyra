@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { LoadingState } from '../components/ui/States';
+import { ForcedPasswordChange } from '../pages/AccountPages';
 import { useAuth } from './AuthContext';
 import type { Role } from './roles';
 
@@ -26,5 +27,6 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
   if (session.user.role !== role) {
     return <Navigate to="/forbidden" replace />;
   }
+  if (session.user.mustChangePassword) return <ForcedPasswordChange />;
   return <>{children}</>;
 }

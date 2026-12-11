@@ -24,12 +24,12 @@ export function appt(over: Partial<Appointment> = {}): Appointment {
 
 export const emptyDraftPayload = (): DraftPayload => ({
   historyReviewed: false, complaints: [], category: '', severity: '', tooth: '', findings: [], notes: '',
-  toothFindings: [], plan: [], prescriptions: [], referrals: [],
+  toothFindings: [], plan: [], prescriptions: [], referrals: [], completedSteps: [],
 });
 
 export function visitDetail(over: Partial<VisitDetail> = {}): VisitDetail {
   return {
-    id: 'v1', status: 'Draft', version: 7, isAuthor: true, updatedAt: '2026-12-02T07:00:00Z', signedAt: null, signedBy: null,
+    id: 'v1', status: 'Draft', version: 7, isAuthor: true, canAmend: false, openPlannedSteps: [], completedSteps: [], assistantNote: null, updatedAt: '2026-12-02T07:00:00Z', signedAt: null, signedBy: null,
     appointment: appt({ status: 'WithDoctor', visitId: 'v1', visitStatus: 'Draft' }),
     patient: { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: null, email: null },
     history: { allergyStatus: 'Known', allergies: ['Penicillin'], conditions: [], notes: null, recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'Dr. Layla Ahmed' },
