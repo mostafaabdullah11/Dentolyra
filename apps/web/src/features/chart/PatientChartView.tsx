@@ -1,14 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ageFrom, formatDate } from '../../data/dates';
 import { clinicalApi, type PatientChart } from '../../data/endpoints';
 import { useAsync } from '../../lib/useAsync';
 import { ToothChart, type Dentition } from '../../components/domain/ToothChart';
 import { Button } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Choice';
+import { Alert } from '../../components/ui/Display';
 import { CheckboxField, SelectField } from '../../components/ui/Field';
-import { Async, EmptyState } from '../../components/ui/States';
+import { Async, EmptyState, LoadingState } from '../../components/ui/States';
+import { webglAvailable } from '../odontogram/webgl';
 import { describe, diffCharts, replay, type ActiveCondition, type ChartEvent } from './chartModel';
 import { openWorkEvents } from './ChartStep';
+
+const Odontogram3D = lazy(() => import('../odontogram/Odontogram3D'));
+
+/** Whole years between a date of birth and a date (both yyyy-mm-dd). */
+function ageOn(dob: string | null | undefined, date: string | undefined) {
+  if (!dob || !date) return undefined;
+  const [by, bm, bd] = dob.split('-').map(Number);
+  const [y, m, d] = date.split('-').map(Number);
+  return y! - by! - (m! < bm! || (m === bm && d! < bd!) ? 1 : 0);
+}
 
 const text = (tooth: number, a: ActiveCondition) => (a.condition === 'other' ? a.label : describe(tooth, a.condition, a.surfaces, a.status, a.material));
 
@@ -40,6 +52,14 @@ export function ChartOverTime({ data }: { data: PatientChart }) {
   const [compare, setCompare] = useState<number | null>(dates.length > 1 ? dates.length - 2 : null);
   const [showOpen, setShowOpen] = useState(true);
   const [playing, setPlaying] = useState(false);
+  const has3d = useMemo(() => webglAvailable(), []);
+  const [view, setView] = useState<'2d' | '3d'>('2d');
+  const [selected, setSelected] = useState(46);
+  const [failure, setFailure] = useState<string>();
+  const onError = useCallback((m: string) => {
+    setFailure(m);
+    setView('2d');
+  }, []);
 
   useEffect(() => {
     if (!playing) return;
@@ -104,10 +124,33 @@ export function ChartOverTime({ data }: { data: PatientChart }) {
           ]}
         />
         {isLatest && data.openWork.length > 0 && <CheckboxField label="Show open planned work" checked={showOpen} onChange={setShowOpen} />}
+        {has3d && (
+          <Segmented
+            label="Chart view"
+            value={view}
+            onChange={(v) => {
+              setFailure(undefined);
+              setView(v);
+            }}
+            options={[
+              { value: '2d', label: '2D chart' },
+              { value: '3d', label: '3D model' },
+            ]}
+          />
+        )}
       </div>
+      {failure && <Alert tone="warning">{failure} Showing the 2D chart instead.</Alert>}
       <p className="visually-hidden" aria-live="polite">
         Showing the chart on {formatDate(dates[at]!.date)}
       </p>
+      {view === '3d' ? (
+        <figure className="chart-compare__item">
+          <figcaption>{before ? `After · ${dateLabel(at)}` : `Chart after ${dateLabel(at)}`}</figcaption>
+          <Suspense fallback={<LoadingState label="Loading 3D model" rows={2} />}>
+            <Odontogram3D selected={selected} onSelect={setSelected} state={current} onError={onError} dentition={dentition} ageYears={ageOn(data.dateOfBirth, dates[at]!.date)} />
+          </Suspense>
+        </figure>
+      ) : (
       <div className={before ? 'chart-compare' : undefined}>
         {before && compare !== null && (
           <figure className="chart-compare__item">
@@ -120,6 +163,7 @@ export function ChartOverTime({ data }: { data: PatientChart }) {
           <ToothChart state={current} dentition={dentition} highlight={before ? changed : undefined} label={`Chart on ${formatDate(dates[at]!.date)}`} />
         </figure>
       </div>
+      )}
       {before && (
         <section aria-label="Changes between the two visits">
           <h3>Changes {compare! < at ? 'since' : 'compared with'} {dateLabel(compare!)}</h3>

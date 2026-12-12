@@ -61,6 +61,10 @@ test('primary (child) dentition: 20 FDI teeth, finding saved on tooth 84', async
   await page.getByRole('row', { name: /Youssef Adel/ }).locator('a, button').filter({ hasText: /Start visit|Continue visit/ }).click();
   await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Dental chart/ }).click();
   await page.getByRole('group', { name: 'Dentition' }).getByRole('button', { name: 'Primary' }).click();
+  // Since Phase 3b the 3D model also draws primary teeth (it is the default view on wide screens).
+  await expect(page.getByRole('application', { name: /3D model of the primary \(baby\) teeth/ })).toBeVisible();
+  await expect(page.locator('.odo3d__canvas[data-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('group', { name: 'Chart view' }).getByRole('button', { name: '2D chart' }).click();
   const grid = page.getByRole('grid', { name: /Primary \(child\) dental chart/ });
   await expect(grid.getByRole('button')).toHaveCount(20);
   await grid.getByRole('button', { name: /^Tooth 84/ }).click();
@@ -68,6 +72,7 @@ test('primary (child) dentition: 20 FDI teeth, finding saved on tooth 84', async
   await page.getByRole('button', { name: 'Add to chart' }).click();
   await expect(page.getByRole('region', { name: 'Current patient' }).getByText(/Draft saved/)).toBeVisible({ timeout: 15_000 });
   await page.reload();
+  await page.getByRole('group', { name: 'Chart view' }).getByRole('button', { name: '2D chart' }).click();
   // An adult with a primary-tooth entry opens in the mixed view; the entry persisted.
   await expect(page.getByRole('grid', { name: /dental chart/ }).getByRole('button', { name: /Tooth 84 .*Caries \(O\)/ })).toBeVisible();
 });

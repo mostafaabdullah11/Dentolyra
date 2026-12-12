@@ -84,13 +84,13 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Feature | Seen in | Status | Phase |
 |---|---|---|---|
 | FDI permanent and primary numbering | All | Implemented | — |
-| Mixed dentition | Open Dental, Dentrix | Implemented in 2D (permanent, primary and mixed views; default chosen from age and charted teeth; arrow keys move between aligned rows). 3D mixed dentition: 3b | 3 |
+| Mixed dentition | Open Dental, Dentrix | Implemented in 2D (permanent, primary and mixed views; default chosen from age and charted teeth; arrow keys move between aligned rows). In 3D too (3b): primary teeth with the successors inside the jaw, shown in X-ray mode | 3a, 3b |
 | Surface-level charting (M/O/D/B/L/I) | All | Implemented (M, O/I, D, B/F, L/P and cervical; clickable surface diagram per tooth; anterior teeth show I/F/P names) | 3a |
 | Multiple conditions per tooth; existing / planned / completed states | All | Implemented (17 conditions with materials; validated in client, server and database) | 3a |
 | Persistent per-tooth condition history | All | Implemented (chart replayed from signed visits; "since" date and visit per condition; open planned work from earlier visits and accepted plans) | 3a |
-| Restoration, crown, bridge, implant, RCT and missing-tooth graphics | All | Implemented in 2D (per-type crown/root profiles; fillings and caries on surfaces; crown cap, root filling, implant screw, pontic, periapical lesion, missing and planned extraction marks; planned work hatched). 3D surfaces: 3b | 3a |
-| Interactive 3D odontogram | Few PMS products; 3Shape for scans | Partial (procedural, permanent teeth only; since 3a coloured from the same chart state as the 2D chart, absent teeth shown as ghosts). Anatomy v2, surfaces, primary/mixed: 3b | 3 |
-| Anatomically accurate licensed tooth models | — | **External** (needs CC-BY/CC0 assets or a commissioned model) | 3 |
+| Restoration, crown, bridge, implant, RCT and missing-tooth graphics | All | Implemented in 2D (per-type crown/root profiles; fillings and caries on surfaces; crown cap, root filling, implant screw, pontic, periapical lesion, missing and planned extraction marks; planned work hatched). In 3D (3b): conditions painted on the crown surfaces, crown / abutment / pontic / implant-crown shells (full metal as gold), bridge connectors, root canals, implant fixture, apical lesion, ghosts for absent teeth, planned work striped or see-through | 3a, 3b |
+| Interactive 3D odontogram | Few PMS products; 3Shape for scans | Implemented (3b): procedural anatomy (lofted crowns with cusps, usual root counts per tooth, canals, gums), permanent / primary / mixed, click a surface to chart it, keyboard navigation, five camera views, roots (X-ray) mode, open-mouth hinge, full screen, touch, label decluttering; same chart state as 2D. Measured: 144 fps (display limit) on Intel UHD and RTX 4050, median render 0.7 ms CPU, 0.6 s to open (`docs/perf/phase3b-3d.json`) | 3b |
+| Anatomically accurate licensed tooth models | — | **External** (needs CC-BY/CC0 assets or a commissioned model). The procedural model (3b) is licence-clean and dimensionally plausible, but not a scanned anatomy | 3 |
 | Six-site periodontal chart (PD, recession, CAL, BOP, mobility, furcation, plaque) | Open Dental, Dentrix, CareStack, Dentally | Missing | 3 |
 | Perio exam comparison and trends | Open Dental (6 exams), CareStack | Missing | 3 |
 | Voice perio charting | CareStack, Overjet, Curve | Missing; needs local speech-to-text | 5 |

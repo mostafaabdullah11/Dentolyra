@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** `c863a23` (Phase 3a, unified dental chart), after review fixes `4817723` · **Deployment:** none (local only).
+**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** Phase 3b, 3D anatomy (see §12), after `c863a23` Phase 3a and docs `500003e` · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -33,7 +33,7 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 1 | Foundation repair (audit findings F1–F12) | **Completed** | `489c64e` |
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
 | Review | Fixes for the independent review (§2a below) | **Completed** | `4817723` |
-| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **In progress:** 3a unified dental chart Completed; 3b 3D anatomy next (`PHASE3_DESIGN.md`, approved) | 3a `c863a23` |
+| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **In progress:** 3a unified dental chart Completed; 3b 3D anatomy Completed; 3c six-site perio chart next (`PHASE3_DESIGN.md`, approved) | 3a `c863a23`, 3b (§12) |
 | 4 | Imaging centre | Planned | — |
 | 5 | Advanced AI | Planned | — |
 | 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
@@ -129,13 +129,30 @@ The design note `PHASE3_DESIGN.md` (asset licence research, four approaches, dec
 | Open planned work on the chart | Unfinished planned steps of earlier visits and accepted plan items with a tooth are drawn as planned, with their source | Completed | `GET /api/doctor/patients/{id}/chart` (`openWork`), `ChartTests` |
 | Compare visits, play the history | Record → "Dental chart": the chart after any signed visit, side by side with another visit and a list of changes per tooth; playback through all visits | Completed | `PatientChartView.tsx`, `chart.test.tsx`, E2E `15`, screenshots 08–09 |
 | 3D model uses the same state | Crown colours from the chart state; absent teeth as ghosts. Anatomy and surfaces in 3D are slice 3b | Partial | `Odontogram3D.tsx`, screenshot 04 |
-| "Opening visit…" root cause | A Playwright trace showed the first `GET /api/visits/{id}` taking 7.5 s of server time while its SQL took ~100 ms: EF Core was compiling about fifteen query shapes on first use. A startup warm-up (0.67 s, before requests are accepted) brought the first visit load from 3.6 s to 0.38 s; the visit page's queries were also lightened. Full E2E time fell from 7.1 to 3.2 min | Completed | `Services/QueryWarmup.cs`, `QueryWarmupTests`, `TEST_REPORT.md` |
+
+### Phase 3b: 3D anatomy, surfaces and performance (session of 2026-12-12)
+
+The 3D chart was rebuilt on the 3a chart state. Everything is generated in the browser from dimension tables (no third-party meshes, so no licence question). Screenshots: `docs/screenshots/phase-3b/` (13). Measurements: `docs/perf/phase3b-3d.json`.
+
+| Capability | What it does | Status | Evidence |
+|---|---|---|---|
+| Procedural anatomy | Crowns lofted per tooth type with occlusal relief (cusps, fossa and groove; canine tip; incisal edge), roots with the usual count per tooth, canals, gums with a scalloped margin and a healed ridge over gaps; permanent and primary sizes | Completed | `anatomy.ts`, `gingiva.ts`; 16 unit tests (`anatomy3d.test.ts`); screenshots 01–05 |
+| Conditions on 3D surfaces | Every crown triangle knows its surface (M, O/I, D, B/F, L/P, cervical); caries and fillings are painted on their surfaces, crowns / abutments / pontics / implant crowns as shells (full metal as gold), bridge connectors, planned work striped or see-through, planned extraction in red stripes, missing teeth as ghosts | Completed | `scene3d.ts`; screenshots 01, 04, 06 |
+| Roots (X-ray) mode | Translucent gums and roots; root fillings, implant fixture, apical lesion and unerupted teeth become visible | Completed | screenshots 02, 03, 10; E2E `06` (roots add geometry) |
+| Primary and mixed dentition in 3D | Mixed dentition decided per position from age and charted teeth; successors inside the jaw | Completed | `layout.ts` tests (exact lists at age 8); screenshots 09–11; E2E `08` |
+| Click a surface to chart it | Hover names tooth, surface and conditions; the click selects the tooth and pre-selects the surface in the entry editor | Completed | E2E `06` (surface pick → entry recorded on tooth 11), screenshot 07 |
+| Navigation | Five camera views, focus on the tooth's front, zoom, keyboard (arrows along the arch and across jaws, Enter, +/−, Home), open-mouth hinge, turntable, full screen with an info panel | Completed | E2E `06` (keyboard), screenshots 06, 08 |
+| Touch and phones | Tap to select, double-tap to focus, pinch to zoom; camera views under the model in one row; camera steps back on portrait screens | Completed | Evidence run (touch tap selects 16), screenshot 13; E2E `06` (phone width, no overflow) |
+| Chart over time in 3D | Record → Dental chart → "3D model" shows the chart after the chosen visit | Completed | screenshot 12 |
+| Measured performance | 0.61 s to open the 3D view; 144 fps (the display's refresh rate) on both the Intel UHD and the RTX 4050; median render CPU 0.7 ms; dragging with a real mouse: p95 frame interval 7.1 ms; 64 k triangles (85 k with roots), 48–99 draw calls | Completed | `docs/perf/phase3b-3d.json`, `IMPLEMENTATION_STATUS.md` (table) |
+
+Found and fixed by the evidence runs: a missing tooth was drawn solid after a repaint (three.js keeps an opaque shader until told to recompile); "Focus tooth" used the camera angle of an unfinished animation; gums were not built for an empty chart; render stats were reported only once; tooth numbers overlapped at the sides; the camera-view bar was clipped on phones.
 
 ---
 
 ## 3. End-to-end workflows by role
 
-Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 27 tests).
+Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 29 tests).
 
 ### Public visitor (no account)
 1. Browse services and dentists, then book online: choose a doctor, date and slot, enter contact details and confirm with an emailed one-time code. *(E2E `01`, `03`)*
@@ -202,7 +219,9 @@ These were not in the roadmap's wording. They were added because they make the s
 | Chart as a replay of signed visits, with a visit-to-visit "time machine" | The chart can never disagree with the signed record; any two visits can be compared, or the history played | 3a |
 | Planned work drawn where it really lives (earlier visits, accepted plans) and "Add to treatment" from a chart entry | No double entry between chart, visit steps and plans | 3a |
 | Live "Will record: …" preview of the exact signed text | Ambiguous entries are caught before they are written | 3a |
-| Startup query warm-up | Removed the intermittent multi-second first visit load (root cause of the old E2E flake) | 3a |
+| Click a surface on the 3D model to chart it, with hover preview | Charting from the model without a second step, never a blind click | 3b |
+| Licence-clean procedural anatomy for permanent, primary and mixed dentition | Credible 3D without third-party mesh licences | 3b |
+| 3D performance measured on both GPUs of a hybrid laptop | Evidence that ordinary clinic PCs (integrated graphics) run the model at full display rate | 3b |
 
 ---
 
@@ -211,17 +230,17 @@ These were not in the roadmap's wording. They were added because they make the s
 | Capability | Status | Detail and evidence |
 |---|---|---|
 | FDI permanent (11–48) and primary (51–85) numbering | Completed | Validated in the UI, the API (`Fdi.IsValid`) and the DB check constraint `ck_tooth_fdi` |
-| Interactive 3D odontogram | Partial | **Implementation:**<br>• three.js 0.187, lazy-loaded.<br>• Procedurally generated per-tooth meshes, coloured from the unified chart state (3a).<br>• Rotate, zoom, pan and click to select (`apps/web/src/features/odontogram/Odontogram3D.tsx`).<br><br>**Gaps (slice 3b):**<br>• Permanent teeth only.<br>• Simplified anatomy, labelled as educational, not diagnostic; no surfaces in 3D yet. |
+| Interactive 3D odontogram | Completed (3b) | **Implementation:**<br>• three.js 0.187, lazy-loaded; procedural anatomy (`features/odontogram/anatomy.ts`, `layout.ts`, `gingiva.ts`, `scene3d.ts`).<br>• Conditions painted on surfaces from the same chart state as the 2D chart; click a surface to chart it; roots (X-ray) mode; permanent, primary and mixed; touch and keyboard.<br>• Measured: 144 fps on integrated and discrete GPU, 0.6 s to open (`docs/perf/phase3b-3d.json`).<br><br>**Limits:** simplified anatomy labelled "for documentation, not a diagnostic image"; no jaw-bone mesh (3d). |
 | 2D chart | Completed | Anatomical figure per tooth type with a five-surface diagram; keyboard accessible (one tab stop, arrow keys) for permanent (32), primary (20) and mixed (52) views (`components/domain/ToothChart.tsx`, `features/chart/ToothFigure.tsx`) |
 | WebGL fallback | Completed | Without WebGL the 2D chart is used *(E2E `06`)* |
 | Tooth charting | Completed (3a) | Several conditions per tooth per visit with surfaces, status and material; chart replayed from signed visits; open planned work shown (§2, Phase 3a) |
-| Surface charting (M/O/D/B/L/I), multiple conditions per tooth, existing/planned/completed states, restoration graphics | Completed in 2D (3a) | 3D surfaces: slice 3b |
-| Mixed dentition in one view | Completed in 2D (3a) | Default chosen from age and charted teeth; 3D: slice 3b |
+| Surface charting (M/O/D/B/L/I), multiple conditions per tooth, existing/planned/completed states, restoration graphics | Completed in 2D (3a) and 3D (3b) | Surfaces painted and clickable in 3D |
+| Mixed dentition in one view | Completed in 2D (3a) and 3D (3b) | Default chosen from age and charted teeth; successors inside the jaw in 3D |
 | Chart history and visit-to-visit comparison | Completed (3a) | Chart after any signed visit, compare two visits, history playback |
 | Six-site periodontal chart, comparison between exams | Planned | Phase 3. The BPE screening per sextant is Completed (2c) |
 | STL/PLY/OBJ scan viewer | Planned | Slice 3e |
 | Before/after comparison of scans or photos | Planned | Slice 3e and Phase 4 (chart comparison is Completed, 3a) |
-| Anatomically accurate licensed tooth models | External | No CC0/CC-BY model sourced yet |
+| Anatomically accurate licensed tooth models | External | No CC0/CC-BY model sourced yet; the 3b procedural model is licence-clean but not a scanned anatomy |
 
 ---
 
@@ -318,12 +337,12 @@ All routes require authentication by default. Public routes are explicitly anony
 
 Commands are run from the repository root unless noted. The backend tests use a real PostgreSQL database (`dental_clinic_test`). The E2E tests run against an isolated stack: API on 5180, web on 5373, database `dental_clinic_e2e`, real local AI model.
 
-| Suite | Command | Result (re-run 2026-12-12, Phase 3a working tree, after `4817723`) |
+| Suite | Command | Result (re-run 2026-12-12, Phase 3b working tree, after `500003e`) |
 |---|---|---|
-| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **175 passed, 0 failed** (1 min 15 s; API build 0 errors) |
-| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **130 passed, 0 failed** (14 files; two consecutive runs, 17 s and 13 s) |
+| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **175 passed, 0 failed** (31 s; API build 0 errors) |
+| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **146 passed, 0 failed** (15 files, 8.8 s) |
 | Web typecheck | `cd apps/web && npm run typecheck` | **clean** |
-| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **28 passed, 0 failed** (3.2 min, real local AI model included) |
+| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **29 passed, 0 failed** (1.3 min, real local AI model included); Phase 3b evidence run `presentation/phase3b-3d.spec.ts` **1 passed** (50 s) |
 
 **Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 175):
 
@@ -339,14 +358,14 @@ Commands are run from the repository root unless noted. The backend tests use a 
 
 The tests cover normal paths, validation, permissions (403 for the wrong role or doctor), concurrency (parallel bookings, registrations and decisions), and database tamper attempts (direct SQL updates rejected with `immutable:`).
 
-**E2E scenarios (28):**
+**E2E scenarios (29):**
 - **Specs 01–07** (original scope):
   - golden path across all roles
   - privacy and role boundaries
   - booking races
   - draft recovery and immutability
   - OTP and session security
-  - mobile layout and 3D/WebGL fallback
+  - mobile layout and 3D/WebGL fallback; since 3b also a 3D test (surface click → chart entry, keyboard, roots, phone width)
   - reception operations
 - **Spec 08:** AI with the real model, and primary teeth.
 - **Spec 09:** foundation (staff lifecycle, emergency access, identity correction).
@@ -366,7 +385,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 | Phase 2e | 123 | 88 | 26 |
 | Phase 2f | 126 | 98 | 27 |
 | Review fixes | 135 | 109 | 27 |
-| Phase 3a | 175 | 130 | 28 |
+| Phase 3b | 175 | 146 | 29 |
 
 The full history is in `TEST_REPORT.md`.
 
@@ -377,7 +396,7 @@ The full history is in `TEST_REPORT.md`.
 ## 9. Known bugs, incomplete features and external blockers
 
 ### Known issues and limits (honest)
-- **No confirmed open bug.** Found and fixed before the Phase 3a commit:
+- **No confirmed open bug.** Phase 3b fixes are listed in §2 (Phase 3b). Found and fixed before the Phase 3a commit:
   - Entries of one visit could lose the doctor's order (timestamps ordered by ticks finer than PostgreSQL's microsecond precision; pre-existing).
   - Two signed visits on the same day merged into one point of the chart comparison.
   - From the screenshot review: demo seed history in the wrong order, noisy dashed highlights (now a tint), teeth too small, a duplicated legend, and the midline padding squeezing tooth 21.
@@ -385,8 +404,10 @@ The full history is in `TEST_REPORT.md`.
 - **Template privacy screen is a heuristic.** It catches the common identifiers and registered patient names; it cannot recognise every way a person might be described in free text.
 - **Latency figures live in memory** and reset when the API restarts (no long-term metrics store yet; Phase 10).
 - **Charting:**
-  - The 3D chart is still the earlier procedural model: permanent teeth only, no surfaces (slice 3b replaces it).
-  - Bridges are charted per tooth; the connector between abutments and pontics is not drawn yet.
+  - The 3D anatomy is procedural (plausible, not scanned or patient-specific) and has no jaw-bone mesh yet (slice 3d).
+  - A 3D click near a surface boundary may pick the neighbouring surface; the hover text shows which one will be chosen.
+  - Bridges: the connector between abutments and pontics is drawn in 3D, not yet in the 2D chart.
+  - The first 3D frame takes ~170 ms (shader compilation); pre-compiling is in the backlog.
   - Open planned work is mapped to a chart condition by procedure keywords; procedures that match none (for example scaling) are not drawn on the chart.
   - The 2D tooth figures are schematic per tooth type, not patient-specific shapes.
 - **Safety rules and catalogues:**
@@ -485,8 +506,8 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | `c863a23`: Phase 3a, unified dental chart (surfaces, states, replay over signed visits, mixed dentition, chart comparison, query warm-up) |
-| Previous commits | `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
+| Latest commit | Phase 3b: 3D anatomy, conditions on surfaces, primary/mixed dentition in 3D, surface picking, touch, measured performance (hash: `git log -1`; recorded in the next docs commit) |
+| Previous commits | `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |
 | Deployment | **Not deployed.** Local demo only (web `localhost:5273`, API `localhost:5080`). No server, container image, domain or HTTPS in use |

@@ -38,6 +38,9 @@ export default defineConfig({
         Dev__ClockStartsAt: '09:05',
         RateLimits__AuthPerMinute: '200',
         RateLimits__OtpPerMinute: '200',
+        // Every simulated user shares 127.0.0.1, so the per-IP public limit (production default 120/min) would
+        // throttle the suite itself; same override as the backend TestHost. Production settings are unchanged.
+        RateLimits__PublicPerMinute: '1000',
       },
     },
     {

@@ -1,5 +1,5 @@
 import { expect, request as pwRequest, test } from '@playwright/test';
-import { API, LAYLA, SARA, STAFF_PASSWORD, expectNoHorizontalOverflow, patientSignIn, staffSignIn } from './helpers';
+import { API, LAYLA, SARA, STAFF_PASSWORD, expectNoHorizontalOverflow, patientSignIn, patientWithDoctorToday, staffSignIn } from './helpers';
 
 /** E2E 6 / U08 / U14 — 3D odontogram, 2D fallback with the same findings, mobile layouts. */
 test.describe('odontogram', () => {
@@ -27,6 +27,67 @@ test.describe('odontogram', () => {
     await page.getByRole('button', { name: 'Focus tooth 36' }).click();
     await page.getByRole('button', { name: 'Reset view' }).click();
     await expect(page.getByText(/3D view stopped working|not available/)).toHaveCount(0);
+  });
+
+  test('3D: clicking a surface picks tooth and surface for the entry; arrows move along the arch; roots toggle', async ({ page }) => {
+    test.setTimeout(120_000);
+    const patient = await patientWithDoctorToday(`Model Pick ${Date.now().toString().slice(-5)}`);
+    await staffSignIn(page, LAYLA);
+    await page.getByRole('row', { name: new RegExp(patient.fullName) }).getByRole('button', { name: /Start visit|Continue visit/ }).click();
+    await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Dental chart/ }).click();
+    await page.getByRole('group', { name: 'Chart view' }).getByRole('button', { name: '3D model' }).click();
+    const host = page.locator('.odo3d__canvas[data-ready="true"]');
+    await expect(host).toBeVisible({ timeout: 30_000 });
+    const triangles = async () => Number(await host.getAttribute('data-triangles'));
+
+    // Roots (X-ray) add root and canal geometry to what is drawn.
+    const crownsOnly = await triangles();
+    expect(crownsOnly).toBeGreaterThan(10_000);
+    await page.getByRole('button', { name: 'Show roots' }).click();
+    await expect(page.getByRole('button', { name: 'Show roots' })).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(triangles).toBeGreaterThan(crownsOnly);
+    await page.getByRole('button', { name: 'Show roots' }).click();
+
+    // Centre the camera on tooth 11, start a surface condition on another tooth, then click the model.
+    await page.getByLabel('Selected tooth').selectOption('11');
+    await page.getByRole('button', { name: 'Focus tooth 11' }).click();
+    await page.getByLabel('Selected tooth').selectOption('41');
+    await page.getByRole('button', { name: 'Caries', exact: true }).click();
+    const canvas = page.locator('.odo3d__canvas canvas');
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // Hovering names the tooth and surface under the pointer (polled while the camera finishes moving).
+    await expect
+      .poll(async () => {
+        await page.mouse.move(centre.x, centre.y + 1);
+        await page.mouse.move(centre.x, centre.y);
+        return page.locator('.odo3d__hint').textContent();
+      })
+      .toMatch(/^Tooth 11 · upper right incisor · \w+ surface/);
+    await page.mouse.click(centre.x, centre.y);
+    await expect(page.getByLabel('Selected tooth')).toHaveValue('11');
+    await expect(page.getByRole('group', { name: 'Surfaces of tooth 11' }).locator('button[aria-pressed="true"]')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Add to chart' }).click();
+    await expect(page.getByRole('heading', { name: 'Recorded this visit (1)' })).toBeVisible();
+    await expect(page.locator('section.subcard').filter({ has: page.getByRole('heading', { name: 'Recorded this visit (1)' }) }).locator('.list__item')).toContainText(/Tooth 11.*Caries/);
+
+    // Keyboard: the model is a focusable application; arrows walk the arch, Down crosses to the lower jaw.
+    await page.locator('.odo3d__canvas').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByLabel('Selected tooth')).toHaveValue('21');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByLabel('Selected tooth')).toHaveValue(/^3[12]$/);
+    await expect(page.getByText(/3D view stopped working|not available/)).toHaveCount(0);
+
+    // At phone width the camera views move under the model in one row; nothing overflows sideways.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const lower = page.getByRole('group', { name: 'Camera view' }).getByRole('button', { name: 'Lower arch' });
+    await lower.scrollIntoViewIfNeeded();
+    const lowerBox = (await lower.boundingBox())!;
+    const barBox = (await page.getByRole('group', { name: 'Camera view' }).boundingBox())!;
+    expect(lowerBox.x + lowerBox.width).toBeLessThanOrEqual(Math.min(390, barBox.x + barBox.width) + 0.5); // not clipped by the bar
+    await expectNoHorizontalOverflow(page);
   });
 
   test('without WebGL the 2D chart is used and keyboard selection works', async ({ page }) => {

@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b next.** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
-| Last verified commit | `c863a23` (Phase 3a) — 175 API / 130 web / 28 E2E passing |
+| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b done (3D anatomy, this session), 3c next (six-site perio chart).** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | Phase 3b commit (see `git log`; follows `500003e`) — 175 API / 146 web / 29 E2E passing, plus the Phase 3b evidence run |
 
 ## Phase checklist
 
@@ -17,7 +17,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
-| 3 Charting and visualization | In progress: 3a done (2026-12-12) | 3a `c863a23` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. Next 3b 3D anatomy v2 |
+| 3 Charting and visualization | In progress: 3a, 3b done (2026-12-12) | 3a `c863a23`, 3b (this commit) | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. Next 3c six-site perio chart |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
 | 6 Patients and reception | Not started | — | |
@@ -70,10 +70,36 @@ Update this file at the end of every work session and phase. Future sessions res
 - [x] 3a The 3D model is coloured from the same chart state (pathology, planned, done, restoration; absent teeth as ghosts)
 - [x] 3a Startup query warm-up (`Services/QueryWarmup.cs`) — root cause of the intermittent "Opening visit…" delay: EF Core compiling the visit page's query shapes on the first request (3.6 s server time measured). Warm-up runs before the API accepts requests (~0.7 s); first visit load 0.38 s. Visit page queries were also made lighter (earlier encounters as a projection instead of full visits)
 - [x] 3a Web test runner capped at half the CPUs (`maxWorkers: '50%'`): with one jsdom worker per logical CPU the long user-event tests timed out whenever other work loaded the machine; assertions and timeouts unchanged
+- [x] 3b Procedural anatomy (`features/odontogram/anatomy.ts`) — crowns lofted from a superellipse outline per tooth type with occlusal relief (cusps, fossa, groove; canine tip; incisal edge), roots with the usual count per tooth and canals; permanent and primary dimension tables; every crown triangle labelled with its chart surface. 16 unit tests (`src/test/anatomy3d.test.ts`: closed outward meshes, sizes, surface placement, root counts, layouts, eruption, gums)
+- [x] 3b Arches and dentitions (`layout.ts`) — arc-length placement on superellipse arches; permanent, primary and mixed (per position from age and charted teeth; unerupted successors inside the jaw, drawn in X-ray mode; charted "unerupted" respected)
+- [x] 3b Gums (`gingiva.ts`) — scalloped margin following each crown, healed ridge over gaps, orientation checked by signed volume
+- [x] 3b Scene (`scene3d.ts`) — chart state painted on the surfaces (pathology, restorations, done today, planned as stripes); shells for crown, abutment, pontic and implant crown (full metal as gold, planned see-through); bridge connectors; canals for RCT; implant fixture; apical lesion; ghosts for absent teeth with a healed ridge; render on demand; turntable; open-mouth hinge; label decluttering (screen-space, facing test); performance stats as data attributes
+- [x] 3b Interaction (`Odontogram3D.tsx`, `ChartStep.tsx`) — click a surface: tooth and surface go to the entry editor (surface chip pre-selected); hover names tooth, surface and conditions; five camera views; focus on the tooth's facial surface; keyboard (arrows along the arch and across jaws, Enter, +/−, Home); full screen with an info panel; touch (tap, double-tap focus, pinch); phone layout (views under the model, aspect-aware camera)
+- [x] 3b Patient record: chart over time in 3D (`PatientChartView.tsx`, "Chart view" 2D / 3D)
+- [x] 3b Evidence (`presentation/phase3b-3d.spec.ts`): 13 screenshots in `docs/screenshots/phase-3b/`, and `docs/perf/phase3b-3d.json` measured on the integrated GPU (default) and on the RTX 4050 (`--force_high_performance_gpu`). E2E 06 gained a 3D test (surface pick → entry, keyboard, roots, phone-width layout); E2E 08 now asserts the 3D primary model before using the 2D grid
+- [x] 3b Fixes found while testing: a missing tooth was drawn solid after a repaint (three.js keeps the `OPAQUE` shader define unless `needsUpdate` is set when `transparent` flips); "Focus tooth" used the camera's mid-animation angle; gums were not built for an empty chart; render stats were reported only once; the E2E server now uses the backend test host's public rate limit (all simulated users share one IP)
+
+### Phase 3b measured performance (Edge 158, 1440×900 at 1.5×, `docs/perf/phase3b-3d.json`)
+| Measure | Intel UHD (default GPU) | RTX 4050 Laptop |
+|---|---|---|
+| Open the 3D view (click → first frame) | 0.61 s (warm browser) | 1.50 s (cold browser, first load of the chunk) |
+| Build geometry for 32 teeth and gums | 32 ms | — |
+| First frame (includes shader compilation) | 175 ms | 168 ms |
+| Median render CPU time (60 frames) | 0.7 ms | 0.6 ms |
+| Frame rate, turntable (5 × 1 s) | 144 fps every second | 143–144 fps |
+| Dragging with a real mouse (3 s): median / p95 frame interval | 6.9 / 7.1 ms (144 fps) | — |
+| Triangles / draw calls (crowns · with roots) | 64 k / 66 · 85 k / 99 | 64 k / 48 |
+The display runs at 144 Hz, so both GPUs are capped by the display, not by the scene. GPU time is not measured separately; the evidence is the frame interval (what the user sees) and the render CPU time.
+
+### Phase 3b known limits (honest)
+- The anatomy is procedural and plausible for documentation and explanation, not a scanned or patient-specific shape; it is labelled "Simplified anatomy for documentation, not a diagnostic image".
+- No jaw-bone mesh yet (the lower jaw is a hinged group); bone and cross-sections are slice 3d.
+- Surfaces are assigned by position on the crown (cap and top band occlusal, cervical band, then mesial / distal / buccal / lingual by direction), so a click near a boundary may pick the neighbouring surface; the hover text always shows which surface will be chosen.
+- The phone list of today's patients collapses table rows into cards and loses the row role for assistive technology (pre-existing; recorded for Phase 9).
 
 ### Phase 3a known limits (honest)
-- Anatomy in 2D is a schematic per tooth type, not a patient-specific shape; the 3D model is still the earlier procedural one (3b replaces it).
-- Bridges are charted per tooth (abutments and pontics); the connector between them is not drawn yet.
+- Anatomy in 2D is a schematic per tooth type, not a patient-specific shape (the 3D model was replaced in 3b).
+- Bridges are charted per tooth (abutments and pontics); the connector is drawn in 3D since 3b, not in the 2D chart.
 - Procedure-to-condition mapping for open work uses keywords (for example "root canal" → RCT); a procedure that matches no condition (for example "scaling") is not drawn on the chart; it still appears as open work in the Treatment step.
 - Legacy free-text findings that were not one of the five old list labels became "Other" with their text; they are not re-interpreted.
 

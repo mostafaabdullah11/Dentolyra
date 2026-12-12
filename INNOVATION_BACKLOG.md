@@ -31,6 +31,11 @@ Legend: ●●● high · ●● medium · ● low.
 | Live preview of the record line before adding | Phase 3a | "Will record: Tooth 36 · Filling (MO, Composite), planned" — the exact text the signed visit will show, so ambiguity is caught before it is written |
 | Mixed-dentition default from age and charted teeth | Phase 3a | A 9-year-old opens in the mixed view, an adult in permanent; the doctor can switch at any time |
 | Startup query warm-up | Phase 3a | Found the real cause of the intermittent "Opening visit…" delay (EF Core compiling ~15 query shapes on the first request) and removed it: first visit load 3.6 s → 0.38 s |
+| Click a surface on the 3D model to chart it | Phase 3b | Tooth and surface go straight to the entry editor with the surface pre-selected; hover names tooth, surface and current conditions first, so the click is never a guess |
+| Licence-clean procedural anatomy | Phase 3b | Crowns, roots, canals and gums generated from dimension tables, so no third-party mesh licence is needed; the same generator covers permanent, primary and mixed dentition (successors inside the jaw) |
+| Planned work recognisable in 3D the same way as in 2D | Phase 3b | Stripes on planned surfaces (the 3D twin of the 2D hatch), see-through orange shells for planned crowns and implants, red stripes for planned extractions |
+| Measured 3D performance on both GPUs of a hybrid laptop | Phase 3b | The evidence run measures the default integrated GPU and the discrete RTX 4050 (`--force_high_performance_gpu`); both hold the 144 Hz display rate, so the model is safe on ordinary clinic PCs |
+| Tooth numbers that never overlap | Phase 3b | Screen-space decluttering keeps the selected tooth's number, then the nearest, and hides numbers of teeth facing away |
 
 ## Candidates
 
@@ -49,3 +54,5 @@ Legend: ●●● high · ●● medium · ● low.
 | Print-and-hand-over aftercare instructions per procedure (extraction, RCT, whitening), linked from the visit | ●●● | ● | Wording reviewed by a dentist; editable by the clinical lead | Template mechanism from 2d | 6 |
 | Pharmacy-side "dispensed" mark on the verification page (pharmacist confirms once; later scans show it was already dispensed) | ●● | ●● | Needs pharmacist identity, otherwise anyone could mark it | Verification page exists (2f) | 6 |
 | Chair-side tablet layout with large touch targets | ●● | ●● | — | CSS | 9 |
+| Pre-compile the 3D shaders while the chart loads (`renderer.compileAsync`) | ● | ● | — | Removes the ~170 ms first-frame stall measured in 3b | 3 |
+| Accessible list of the phone "Today" table (keep row semantics when rows become cards) | ●● | ● | — | Add explicit ARIA roles to the collapsed table | 9 |

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useId, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { formatDate, ageFrom } from '../../data/dates';
 import { labels } from '../../data/catalog';
 import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName, ToothChart, type Dentition } from '../../components/domain/ToothChart';
@@ -8,7 +8,8 @@ import { Alert, Badge } from '../../components/ui/Display';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { LoadingState } from '../../components/ui/States';
-import { webglAvailable } from '../odontogram/Odontogram3D';
+import { webglAvailable } from '../odontogram/webgl';
+import type { SurfaceLetter } from '../odontogram/scene3d';
 import type { StepProps } from '../visit/VisitSteps';
 import { StepIntro } from '../visit/VisitSteps';
 import {
@@ -37,6 +38,8 @@ const GROUPS: { group: ConditionGroup; title: string }[] = [
   { group: 'toothState', title: 'Tooth' },
 ];
 const STATUS_TEXT: Record<ChartStatus, string> = { existing: 'Existing', planned: 'Planned', completed: 'Done today' };
+/** 3D surface clicks already applied to an editor. */
+const usedHints = new WeakSet<object>();
 
 /** The current text of an active condition (its surfaces may have shrunk since it was recorded). */
 export function activeText(tooth: number, a: ActiveCondition) {
@@ -75,6 +78,12 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
     setFailure(m);
     setView('2d');
   }, []);
+  /** A surface clicked on the 3D model, waiting for the editor to pick it up. */
+  const [surfaceHint, setSurfaceHint] = useState<{ tooth: number; letter: SurfaceLetter } | null>(null);
+  const select3d = useCallback((tooth: number, surface?: SurfaceLetter) => {
+    setSelected(tooth);
+    setSurfaceHint(surface ? { tooth, letter: surface } : null);
+  }, []);
 
   const openWork = useMemo(
     () =>
@@ -90,7 +99,7 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
   const today = useMemo(() => draftEvents(draft.toothFindings, date, visit.id), [draft.toothFindings, date, visit.id]);
   const state = useMemo(() => replay([...visit.chartEvents, ...openWork, ...today]), [visit.chartEvents, openWork, today]);
   const changedToday = useMemo(() => new Set(draft.toothFindings.map((f) => f.tooth)), [draft.toothFindings]);
-  const show3d = view === '3d' && dentition === 'permanent';
+  const show3d = view === '3d';
 
   return (
     <div className="stack">
@@ -112,37 +121,34 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
             { value: 'primary', label: 'Primary' },
           ]}
         />
-        {dentition === 'permanent' ? (
-          <Segmented
-            label="Chart view"
-            value={view}
-            onChange={(v) => {
-              if (v === '3d' && !has3d) return;
-              setFailure(undefined);
-              setView(v);
-            }}
-            options={[
-              { value: '3d', label: '3D model' },
-              { value: '2d', label: '2D chart' },
-            ]}
-          />
-        ) : (
-          <span className="field__hint">The 3D model shows permanent teeth; child teeth use the 2D chart.</span>
-        )}
+        <Segmented
+          label="Chart view"
+          value={view}
+          onChange={(v) => {
+            if (v === '3d' && !has3d) return;
+            setFailure(undefined);
+            setView(v);
+          }}
+          options={[
+            { value: '3d', label: '3D model' },
+            { value: '2d', label: '2D chart' },
+          ]}
+        />
       </div>
-      {dentition === 'permanent' && !has3d && <span className="field__hint">3D is not available on this device; the 2D chart is fully equivalent.</span>}
+      {!has3d && <span className="field__hint">3D is not available on this device; the 2D chart is fully equivalent.</span>}
       {failure && <Alert tone="warning">{failure} Showing the 2D chart instead — your entries are unchanged.</Alert>}
       <div className="chart-layout">
         <div className="subcard">
           {show3d ? (
             <Suspense fallback={<LoadingState label="Loading 3D model" rows={2} />}>
-              <Odontogram3D selected={selected} onSelect={setSelected} state={state} onError={onError} />
+              <Odontogram3D selected={selected} onSelect={select3d} state={state} onError={onError} dentition={dentition} ageYears={age} />
             </Suspense>
           ) : (
             <ToothChart selected={selected} onSelect={setSelected} state={state} dentition={dentition} highlight={changedToday} />
           )}
           <p className="field__hint" style={{ textAlign: 'center' }}>
-            {changedToday.size > 0 && !show3d && 'Shaded teeth: changed in this visit. '}FDI numbering. Simplified anatomy for documentation, not a diagnostic image.
+            {changedToday.size > 0 && !show3d && 'Shaded teeth: changed in this visit. '}
+            {show3d && 'Click a surface to pick it for the entry. '}FDI numbering. Simplified anatomy for documentation, not a diagnostic image.
           </p>
         </div>
         <div className="stack">
@@ -160,6 +166,8 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
                 tooth={selected}
                 otherSuggestions={labels(catalog.toothFinding)}
                 onAdd={(entry) => dispatch({ type: 'addChartEntry', entry })}
+                surfaceHint={surfaceHint?.tooth === selected ? surfaceHint : undefined}
+                onHintUsed={() => setSurfaceHint(null)}
               />
             )}
             {!readOnly && (
@@ -196,7 +204,20 @@ function OnThisTooth({ tooth, list }: { tooth: number; list: ActiveCondition[] }
   );
 }
 
-function EntryEditor({ tooth, otherSuggestions, onAdd }: { tooth: number; otherSuggestions: string[]; onAdd: (e: import('./chartModel').DraftChartEntry) => void }) {
+function EntryEditor({
+  tooth,
+  otherSuggestions,
+  onAdd,
+  surfaceHint,
+  onHintUsed,
+}: {
+  tooth: number;
+  otherSuggestions: string[];
+  onAdd: (e: import('./chartModel').DraftChartEntry) => void;
+  /** A surface clicked on the 3D model: toggled in the picker, like clicking it here. */
+  surfaceHint?: { tooth: number; letter: SurfaceLetter };
+  onHintUsed?: () => void;
+}) {
   const [code, setCode] = useState('caries');
   const def = conditionDef(code)!;
   const [surfaces, setSurfaces] = useState('');
@@ -214,6 +235,13 @@ function EntryEditor({ tooth, otherSuggestions, onAdd }: { tooth: number; otherS
   const preview = describe(tooth, code, effectiveSurfaces, effectiveStatus, material || null, otherText);
 
   const toggle = (letter: string) => setSurfaces((s) => [...'MODBLC'].filter((c) => (c === letter ? !s.includes(c) : s.includes(c))).join(''));
+  useEffect(() => {
+    // Each click object is handled once (React may run effects twice in development).
+    if (!surfaceHint || usedHints.has(surfaceHint)) return;
+    usedHints.add(surfaceHint);
+    if (def.scope !== 'tooth') toggle(surfaceHint.letter);
+    onHintUsed?.();
+  }, [surfaceHint, def.scope, onHintUsed]);
   const choose = (c: string) => {
     setCode(c);
     setMaterial('');

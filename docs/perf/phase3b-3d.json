@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-12T15:43:33.153Z",
+  "viewport": "1440x900 @1.5x",
+  "browser": "158.0.4370.61",
+  "load3dMs": 605,
+  "scene": {
+    "buildMs": "32",
+    "triangles": "64320",
+    "calls": "66",
+    "firstFrameMs": "174.9",
+    "frameMs": "100.2",
+    "fps": "0",
+    "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A7A8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "ready": "true"
+  },
+  "xray": {
+    "buildMs": "32",
+    "triangles": "84762",
+    "calls": "99",
+    "firstFrameMs": "174.9",
+    "frameMs": "1.5",
+    "fps": "0",
+    "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A7A8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "ready": "true"
+  },
+  "surfacePick": {
+    "tooth": 11,
+    "surface": "Labial"
+  },
+  "turntableFps": [
+    144,
+    144,
+    144,
+    144,
+    144
+  ],
+  "medianRenderCpuMs": 0.7,
+  "firstFrameMs": 174.9,
+  "triangles": 64286,
+  "drawCalls": 49,
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A7A8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "drag": {
+    "seconds": 3,
+    "pointerMoves": 419,
+    "frames": 434,
+    "fps": 144,
+    "medianFrameMs": 6.9,
+    "p95FrameMs": 7.1,
+    "medianRenderCpuMs": 0.8
+  },
+  "load3dMixedMs": 193,
+  "load3dPhoneMs": 647,
+  "discreteGpu": {
+    "load3dMs": 1501,
+    "turntableFps": [
+      144,
+      144,
+      144,
+      144,
+      143
+    ],
+    "medianRenderCpuMs": 0.6,
+    "firstFrameMs": 168,
+    "triangles": 64284,
+    "drawCalls": 48,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4050 Laptop GPU (0x000028E1) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  }
+}
