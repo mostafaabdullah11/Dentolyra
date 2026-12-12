@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 2: Clinical information system — done** (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Next: **Phase 3 charting and visualization** (design note `PHASE3_DESIGN.md`) |
-| Last verified commit | Review-fixes commit on `platform-upgrade` (see `git log`) — 135 API / 109 web / 27 E2E passing |
+| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b next.** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | `c863a23` (Phase 3a) — 175 API / 130 web / 28 E2E passing |
 
 ## Phase checklist
 
@@ -17,7 +17,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
-| 3 Charting and visualization | In progress: 3a done (2026-12-12) | 3a (this commit) | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. Next 3b 3D anatomy v2 |
+| 3 Charting and visualization | In progress: 3a done (2026-12-12) | 3a `c863a23` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. Next 3b 3D anatomy v2 |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
 | 6 Patients and reception | Not started | — | |
