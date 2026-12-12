@@ -2,7 +2,8 @@
  * Visit draft model (mirrors the API's DraftPayload). UI label "Diagnosis" maps to chief complaint (S),
  * findings (O), assessment/severity (A) and treatment/prescription/referral (P).
  */
-import type { DraftPayload, Examination } from '../../data/endpoints';
+import type { DraftPayload, Examination, PerioChart } from '../../data/endpoints';
+import { bpeGuidance, chartIsEmpty } from '../perio/perioModel';
 import type { DraftChartEntry } from '../chart/chartModel';
 
 /** Identity of a chart entry within a visit (mirrors the server's de-duplication). */
@@ -62,6 +63,7 @@ export const emptyDraft = (): VisitDraft => ({
   referrals: [],
   completedSteps: [],
   examination: emptyExam(),
+  perio: null,
 });
 
 export type DraftAction =
@@ -81,6 +83,8 @@ export type DraftAction =
   /** Mark a step planned in an earlier signed visit as done in this visit (or undo). */
   | { type: 'toggleCompleted'; stepId: string }
   | { type: 'setExam'; patch: Partial<Examination> }
+  /** Replace the periodontal chart (null removes it). */
+  | { type: 'setPerio'; chart: PerioChart | null }
   /** status null removes the site (not examined). */
   | { type: 'setSoftTissue'; site: string; status: 'Normal' | 'Abnormal' | null; note?: string };
 
@@ -89,9 +93,11 @@ const update = <T,>(list: T[], index: number, patch: Partial<T>) => list.map((x,
 export function draftReducer(state: VisitDraft, action: DraftAction): VisitDraft {
   switch (action.type) {
     case 'load':
-      return { ...action.draft, completedSteps: action.draft.completedSteps ?? [], examination: { ...emptyExam(), ...action.draft.examination } };
+      return { ...action.draft, completedSteps: action.draft.completedSteps ?? [], examination: { ...emptyExam(), ...action.draft.examination }, perio: action.draft.perio ?? null };
     case 'setExam':
       return { ...state, examination: { ...state.examination, ...action.patch } };
+    case 'setPerio':
+      return { ...state, perio: action.chart };
     case 'setSoftTissue': {
       const rest = state.examination.softTissue.filter((t) => t.site !== action.site);
       const prev = state.examination.softTissue.find((t) => t.site === action.site);
@@ -157,6 +163,8 @@ export function unrecordedChecks(draft: VisitDraft): { step: StepId; label: stri
   else if (sites > 0) out.push({ step: 'exam', label: `Soft tissues: ${sites} of ${EXAM.softTissueSites.length} sites not examined` });
   if (!e.oralHygiene) out.push({ step: 'exam', label: 'Oral hygiene' });
   if (!e.bpe.some(Boolean)) out.push({ step: 'exam', label: 'Periodontal screening (BPE)' });
+  // Prompted only when the screening itself calls for a chart (BSP guidance for code 4).
+  if (bpeGuidance(e.bpe)?.level === 'full' && chartIsEmpty(draft.perio)) out.push({ step: 'exam', label: 'Six-point periodontal chart (BPE code 4 recorded)' });
   if (draft.toothFindings.length === 0) out.push({ step: 'chart', label: 'Dental chart (nothing charted)' });
   return out;
 }
@@ -182,7 +190,7 @@ export function stepComplete(id: StepId, d: VisitDraft) {
     case 'history':
       return d.historyReviewed;
     case 'exam':
-      return !examIsEmpty(d.examination);
+      return !examIsEmpty(d.examination) || !chartIsEmpty(d.perio);
     case 'diagnosis':
       return d.complaints.length > 0 && d.category !== '';
     case 'chart':

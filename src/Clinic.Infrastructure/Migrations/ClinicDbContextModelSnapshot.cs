@@ -1445,6 +1445,9 @@ namespace Clinic.Infrastructure.Migrations
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Perio")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("SafetyAcknowledgements")
                         .IsRequired()
                         .HasColumnType("jsonb");

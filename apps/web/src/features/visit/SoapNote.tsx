@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Examination, VisitDetail } from '../../data/endpoints';
 import type { MedicalHistory } from '../../data/model';
 import { EXAM, examIsEmpty, type VisitDraft } from './visitDraft';
+import { cleanChart, summarize, summaryLine } from '../perio/perioModel';
 
 /** Readable examination lines. Blank items are "not examined" and are summarised, never reported as normal. */
 export function examLines(e: Examination): { label: string; value: string }[] {
@@ -81,6 +82,7 @@ export function SoapNote({ draft, history, visit }: { draft: VisitDraft; history
         title="Objective"
         rows={[
           ...(examIsEmpty(draft.examination) ? [{ label: 'Examination', value: 'Not recorded' }] : examLines(draft.examination)),
+          ...perioRows(draft),
           { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
           { label: 'Dental chart', value: draft.toothFindings.length ? draft.toothFindings.map((f) => `${f.tooth}: ${f.finding}${f.note ? ` (${f.note})` : ''}`).join('; ') : 'No tooth findings' },
         ]}
@@ -110,4 +112,13 @@ export function SoapNote({ draft, history, visit }: { draft: VisitDraft; history
       />
     </div>
   );
+}
+
+/** The periodontal chart as one factual line (the same wording as the record timeline). */
+function perioRows(draft: VisitDraft): { label: string; value: string }[] {
+  const chart = cleanChart(draft.perio);
+  if (!chart) return [];
+  const rows = [{ label: 'Periodontal chart', value: summaryLine(summarize(chart)) }];
+  if (chart.note) rows.push({ label: 'Periodontal note', value: chart.note });
+  return rows;
 }

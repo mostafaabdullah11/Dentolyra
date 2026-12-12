@@ -232,8 +232,9 @@
   .ws__topbar-right { gap: var(--sp-2); }
 }
 @media (max-width: 560px) {
-  .segmented { display: flex; width: 100%; flex-wrap: nowrap; }
-  .segmented button { flex: 1; padding: 0 var(--sp-2); }
+  /* Full width; buttons share each line and wrap when there are too many to fit (e.g. the five record views). */
+  .segmented { display: flex; width: 100%; flex-wrap: wrap; }
+  .segmented button { flex: 1 1 auto; padding: 0 var(--sp-2); white-space: nowrap; }
 }
 h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 /* Tablet/phone: documentation first; identity + allergy stay visible in the sticky visit bar. */

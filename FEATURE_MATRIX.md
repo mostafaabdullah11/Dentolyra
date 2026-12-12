@@ -91,8 +91,8 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Restoration, crown, bridge, implant, RCT and missing-tooth graphics | All | Implemented in 2D (per-type crown/root profiles; fillings and caries on surfaces; crown cap, root filling, implant screw, pontic, periapical lesion, missing and planned extraction marks; planned work hatched). In 3D (3b): conditions painted on the crown surfaces, crown / abutment / pontic / implant-crown shells (full metal as gold), bridge connectors, root canals, implant fixture, apical lesion, ghosts for absent teeth, planned work striped or see-through | 3a, 3b |
 | Interactive 3D odontogram | Few PMS products; 3Shape for scans | Implemented (3b): procedural anatomy (lofted crowns with cusps, usual root counts per tooth, canals, gums), permanent / primary / mixed, click a surface to chart it, keyboard navigation, five camera views, roots (X-ray) mode, open-mouth hinge, full screen, touch, label decluttering; same chart state as 2D. Measured: 144 fps (display limit) on Intel UHD and RTX 4050, median render 0.7 ms CPU, 0.6 s to open (`docs/perf/phase3b-3d.json`) | 3b |
 | Anatomically accurate licensed tooth models | — | **External** (needs CC-BY/CC0 assets or a commissioned model). The procedural model (3b) is licence-clean and dimensionally plausible, but not a scanned anatomy | 3 |
-| Six-site periodontal chart (PD, recession, CAL, BOP, mobility, furcation, plaque) | Open Dental, Dentrix, CareStack, Dentally | Missing | 3 |
-| Perio exam comparison and trends | Open Dental (6 exams), CareStack | Missing | 3 |
+| Six-site periodontal chart (PD, recession, CAL, BOP, mobility, furcation, plaque) | Open Dental, Dentrix, CareStack, Dentally | Implemented: six sites per tooth incl. suppuration, furcation per entrance by tooth anatomy; keyboard entry along the probing walk with an on-screen keypad and full-screen mode; absent teeth skipped from the dental chart; SVG margin/pocket graph; frozen at signing; factual summary (no staging) in the SOAP note and timeline | 3c |
+| Perio exam comparison and trends | Open Dental (6 exams), CareStack | Implemented: previous chart shown while charting (sites ≥2 mm deeper/shallower marked, earlier margin and depth on the graph); record view compares any chart with any other, figures with change, and a table of every exam over time | 3c |
 | Voice perio charting | CareStack, Overjet, Curve | Missing; needs local speech-to-text | 5 |
 | STL/PLY/OBJ scan import and 3D viewing | 3Shape (export) | Missing | 3 |
 | Before/after comparison | 3Shape Smile Design (photo-based) | Chart: implemented (any two signed visits side by side with a list of changes, and a history playback). Photo/scan comparison: 3e and Phase 4 | 3a |
@@ -147,7 +147,7 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Endodontics (canals, working lengths) | Dentrix | Missing | 7 |
 | Implantology (implant record, stages) | Dentrix, 3Shape | Missing | 7 |
 | Prosthodontics (crown/bridge/denture stages, lab) | Dentrix, Dentolize† (lab) | Missing | 7 |
-| Periodontics (perio chart, staging/grading) | All | Missing (depends on Phase 3) | 7 |
+| Periodontics (perio chart, staging/grading) | All | Partial: six-site chart and comparison done (3c); staging/grading support is Phase 7 and will stay clinician-decided | 7 |
 | Pediatric (primary/mixed dentition, guardians) | Open Dental | Partial (primary chart, guardians) | 7 |
 | Oral surgery (procedures, post-op follow-up) | Dentrix | Missing | 7 |
 

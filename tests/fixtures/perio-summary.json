@@ -1,0 +1,58 @@
+{
+  "description": "Six-site periodontal chart summary (Phase 3c). Checked by the C# (Perio.Summarize / SummaryLine) and TypeScript (perioModel.ts) implementations. Site order: DB, B, MB, DL, L, ML. CAL only where recession is recorded.",
+  "cases": [
+    {
+      "name": "empty chart",
+      "chart": { "teeth": [], "note": null },
+      "summary": { "teeth": 0, "sitesProbed": 0, "meanPd": null, "meanCal": null, "pd4Plus": 0, "pd6Plus": 0, "bleedingPercent": null, "plaquePercent": null, "suppurationSites": 0, "maxPd": null, "maxInterdentalCal": null, "mobileTeeth": 0, "furcationTeeth": 0 },
+      "line": "0 teeth, 0 sites probed"
+    },
+    {
+      "name": "healthy sites without recession: no CAL is invented",
+      "chart": {
+        "teeth": [
+          { "tooth": 16, "pd": [3, 2, 3, 3, 2, 3], "recession": [null, null, null, null, null, null], "bleeding": [false, false, false, false, false, false], "suppuration": [false, false, false, false, false, false], "plaque": [false, false, false, false, false, false], "mobility": null, "furcation": [] },
+          { "tooth": 11, "pd": [2, 1, 2, 2, 1, 2], "recession": [null, null, null, null, null, null], "bleeding": [false, false, false, false, false, false], "suppuration": [false, false, false, false, false, false], "plaque": [false, false, false, false, false, false], "mobility": null, "furcation": [] }
+        ],
+        "note": null
+      },
+      "summary": { "teeth": 2, "sitesProbed": 12, "meanPd": 2.2, "meanCal": null, "pd4Plus": 0, "pd6Plus": 0, "bleedingPercent": 0, "plaquePercent": 0, "suppurationSites": 0, "maxPd": 3, "maxInterdentalCal": null, "mobileTeeth": 0, "furcationTeeth": 0 },
+      "line": "2 teeth, 12 sites probed; bleeding on probing 0%; no pocket ≥4 mm"
+    },
+    {
+      "name": "periodontitis: pockets, bleeding, plaque, suppuration, mobility, furcation; unprobed sites excluded from percentages",
+      "chart": {
+        "teeth": [
+          { "tooth": 46, "pd": [6, 4, 5, 5, 3, 7], "recession": [1, 0, 2, null, null, -1], "bleeding": [true, false, true, true, false, true], "suppuration": [false, false, false, false, false, true], "plaque": [true, true, false, false, false, false], "mobility": 1, "furcation": [2, 1] },
+          { "tooth": 26, "pd": [4, 3, null, null, null, null], "recession": [null, null, null, null, null, null], "bleeding": [true, false, false, false, false, false], "suppuration": [false, false, false, false, false, false], "plaque": [false, false, false, false, false, false], "mobility": null, "furcation": [0, null, null] },
+          { "tooth": 31, "pd": [null, null, null, null, null, null], "recession": [null, null, null, null, null, null], "bleeding": [false, false, false, false, false, false], "suppuration": [false, false, false, false, false, false], "plaque": [false, true, false, false, false, false], "mobility": null, "furcation": [] }
+        ],
+        "note": "Generalised bleeding."
+      },
+      "summary": { "teeth": 3, "sitesProbed": 8, "meanPd": 4.6, "meanCal": 6.0, "pd4Plus": 6, "pd6Plus": 2, "bleedingPercent": 63, "plaquePercent": 25, "suppurationSites": 1, "maxPd": 7, "maxInterdentalCal": 7, "mobileTeeth": 1, "furcationTeeth": 1 },
+      "line": "3 teeth, 8 sites probed; bleeding on probing 63%; plaque 25%; pockets ≥4 mm at 6 sites (≥6 mm at 2); deepest 7 mm; max interdental CAL 7 mm; suppuration at 1 site; mobility on 1 tooth; furcation involvement on 1 tooth"
+    },
+    {
+      "name": "one tooth: singular wording",
+      "chart": {
+        "teeth": [
+          { "tooth": 36, "pd": [4, null, null, null, null, null], "recession": [0, null, null, null, null, null], "bleeding": [true, false, false, false, false, false], "suppuration": [true, false, false, false, false, false], "plaque": [false, false, false, false, false, false], "mobility": 2, "furcation": [1, null] }
+        ],
+        "note": null
+      },
+      "summary": { "teeth": 1, "sitesProbed": 1, "meanPd": 4.0, "meanCal": 4.0, "pd4Plus": 1, "pd6Plus": 0, "bleedingPercent": 100, "plaquePercent": 0, "suppurationSites": 1, "maxPd": 4, "maxInterdentalCal": 4, "mobileTeeth": 1, "furcationTeeth": 1 },
+      "line": "1 tooth, 1 site probed; bleeding on probing 100%; pockets ≥4 mm at 1 site; deepest 4 mm; max interdental CAL 4 mm; suppuration at 1 site; mobility on 1 tooth; furcation involvement on 1 tooth"
+    },
+    {
+      "name": "margin above the CEJ: CAL never below zero",
+      "chart": {
+        "teeth": [
+          { "tooth": 21, "pd": [2, 2, 2, 2, 2, 2], "recession": [-3, -1, -3, -2, -1, -2], "bleeding": [false, false, false, false, false, false], "suppuration": [false, false, false, false, false, false], "plaque": [false, false, false, false, false, false], "mobility": 0, "furcation": [] }
+        ],
+        "note": null
+      },
+      "summary": { "teeth": 1, "sitesProbed": 6, "meanPd": 2.0, "meanCal": 0.3, "pd4Plus": 0, "pd6Plus": 0, "bleedingPercent": 0, "plaquePercent": 0, "suppurationSites": 0, "maxPd": 2, "maxInterdentalCal": 0, "mobileTeeth": 0, "furcationTeeth": 0 },
+      "line": "1 tooth, 6 sites probed; bleeding on probing 0%; no pocket ≥4 mm"
+    }
+  ]
+}

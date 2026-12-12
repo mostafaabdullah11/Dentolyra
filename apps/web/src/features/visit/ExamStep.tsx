@@ -6,13 +6,14 @@ import { SelectField, TextField } from '../../components/ui/Field';
 import { SafetyAlerts } from '../../components/domain/Clinical';
 import { StepIntro, type StepProps } from './VisitSteps';
 import { EXAM, examErrors } from './visitDraft';
+import { PerioSection } from '../perio/PerioSection';
 
 const options = (values: readonly string[]) => values.map((v) => ({ value: v, label: v }));
 /** '' → null; otherwise a whole number (non-numeric input is ignored by the number field). */
 const toNumber = (v: string) => (v.trim() === '' ? null : Math.trunc(Number(v)));
 
 /* ---------------- 2. Examination ---------------- */
-export function ExamStep({ draft, dispatch, alerts, readOnly }: StepProps) {
+export function ExamStep({ draft, dispatch, alerts, readOnly, visit }: StepProps) {
   const exam = draft.examination;
   const set = (patch: Partial<Examination>) => dispatch({ type: 'setExam', patch });
   const errors = examErrors(exam);
@@ -142,6 +143,7 @@ export function ExamStep({ draft, dispatch, alerts, readOnly }: StepProps) {
           <p className="field__hint">Codes 0–4; * marks furcation involvement; X = no functional teeth in the sextant.</p>
         </section>
       </div>
+      <PerioSection draft={draft} dispatch={dispatch} visit={visit} readOnly={readOnly} />
       <Alert tone="info">Examination entries are yours. The only automatic check here is the rule-based blood-pressure prompt.</Alert>
     </div>
   );

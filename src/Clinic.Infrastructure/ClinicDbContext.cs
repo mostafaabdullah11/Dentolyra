@@ -234,6 +234,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Version).IsRowVersion();
             e.Property(x => x.SafetyAcknowledgements).HasColumnType("jsonb").HasConversion(Json.Converter<List<SafetyAcknowledgement>>(), Json.Comparer<List<SafetyAcknowledgement>>());
             e.Property(x => x.Examination).HasColumnType("jsonb").HasConversion(Json.Converter<VisitExamination>(), Json.Comparer<VisitExamination>());
+            e.Property(x => x.Perio).HasColumnType("jsonb").HasConversion(Json.NullableConverter<PerioChart>(), Json.Comparer<PerioChart>());
             e.HasOne(x => x.Appointment).WithMany().HasForeignKey(x => x.AppointmentId);
             e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId);
             e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId);

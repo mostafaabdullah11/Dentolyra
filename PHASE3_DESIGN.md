@@ -7,8 +7,8 @@ Status: design note written before implementation (2026-12-12); approved by the 
 |---|---|---|
 | 3a | Unified chart model (conditions × surfaces × status, replay over signed visits), 2D anatomical chart with surfaces, permanent / primary / mixed dentition, chart editor in the visit, open planned work, chart over time with visit-to-visit comparison and playback | **Done** (see `IMPLEMENTATION_STATUS.md`) |
 | 3b | Procedural anatomy v2 in 3D (lofted crowns, roots, gingiva, jaws), conditions on 3D surfaces, primary and mixed dentition in 3D, fullscreen and touch, measured frame rate and load time | **Done** (see `IMPLEMENTATION_STATUS.md`, evidence `docs/perf/phase3b-3d.json`) |
-| 3c | Six-site periodontal chart and exam comparison | Next |
-| 3d | Cross-section and patient-education mode | Planned |
+| 3c | Six-site periodontal chart and exam comparison | **Done** (see `IMPLEMENTATION_STATUS.md`, evidence `docs/perf/phase3c-perio.json`) |
+| 3d | Cross-section and patient-education mode | Next |
 | 3e | STL / PLY / OBJ viewer for the clinic's own scans | Planned |
 
 ### 3a decisions taken while building
@@ -24,6 +24,15 @@ Status: design note written before implementation (2026-12-12); approved by the 
 - **Planned work has its own look in 3D too.** A stripe pattern on the surface (the 2D hatch's twin) or a see-through orange shell for crowns and implants; done today is teal, existing restorations blue, pathology red.
 - **Render on demand, measure honestly.** The scene renders only when something changes; a turntable mode provides continuous rendering for frame-rate measurement. Stats (build time, triangles, draw calls, first-frame and median render time, fps, GPU) are exposed as data attributes and recorded by a Playwright run on the integrated and on the discrete GPU.
 - **Labels never overlap.** Tooth numbers are projected each frame; the selected tooth's label is kept first, then the nearest, skipping any that would cover one already placed and any whose tooth faces away from the camera.
+
+### 3c decisions taken while building
+- **Stored with the visit, frozen with it.** The chart is a jsonb column on the visit, so the existing signed-visit trigger makes it immutable at signing without new tables; exams are "signed visits that have a chart", and the comparison is always with the chart signed before the visit being viewed.
+- **Blank means not recorded.** Every site value is nullable. CAL (= depth + recession) is computed only where recession was recorded: treating a blank recession as 0 overstates attachment loss in health, where the margin usually sits above the CEJ. A chart with no plaque marked shows plaque as "none marked", not 0 %.
+- **Figures, never a diagnosis.** The summary is counts and means (sites probed, BOP %, plaque %, sites ≥4 / ≥6 mm, deepest, mean and maximum interdental CAL, suppuration, mobility, furcation). No stage, grade or diagnosis is derived; the 2017 classification is left to the clinician. C# and TypeScript summaries are tested against one fixture (`tests/fixtures/perio-summary.json`).
+- **Keyboard first, with a keypad for tablets.** A digit fills the site and moves along the usual probing walk (upper buccal → upper palatal back → lower lingual → lower buccal back), skipping teeth the dental chart says are absent; `+` then a digit gives 10–15, `−` a margin above the CEJ, B / P / S mark the site just entered (bleeding is seen after probing), M and F cycle mobility and the nearest furcation entrance. The on-screen keypad sends the same keys without taking focus.
+- **Graph and grid from one source.** The SVG graph (gingival margin, pocket base, shaded pocket, the earlier exam's margin and base in grey) sits between the two sides' grids on the same 48-column template, so every point lines up with its cell; the grid is the graph's table view. Roots point away from the tooth-number row on both sides.
+- **Change, not noise.** Sites 2 mm or more deeper or shallower than the previous exam are tinted with an arrow (beyond the usual ±1 mm probing variability); attachment change is counted separately, so swelling (deeper readings, unchanged CAL) is distinguishable from attachment loss — the seeded demo patient shows exactly this.
+- **BPE-guided, not BPE-forced.** BPE code 3 or 4 shows the BSP (2019) guidance and makes "Start six-point chart" the primary action; code 4 without a chart adds a gentle "not recorded" prompt at review. Nothing is required.
 
 ## Goal
 Charting that a dentist trusts and a patient understands: anatomically credible permanent, primary and mixed dentition with gums and jaws; interactive surfaces with several conditions per tooth; existing / planned / completed states with history over time; 2D and 3D always in sync; six-site periodontal chart with comparison; cross-sections and explanations for patients; viewing of the clinic's own STL / PLY / OBJ scans; fullscreen and touch.

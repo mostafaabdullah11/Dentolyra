@@ -48,6 +48,8 @@
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap;
   padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid #edf2f4;
 }
+/* Actions never push the card wider than the screen. */
+.card__head > .row { max-width: 100%; min-width: 0; }
 .card__title { font-size: var(--fs-lg); }
 .card__subtitle { font-size: var(--fs-sm); color: var(--c-muted); margin-top: 2px; }
 .card__body { padding: var(--sp-5); }

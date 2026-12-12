@@ -164,6 +164,10 @@ public static class Seeder
             C(maya, omar.Id, pastMaya2.EndsAt, 21, "wear", "O"),
             C(maya, omar.Id, pastMaya2.EndsAt, 36, "crown", status: DentalChart.Planned, material: "Zirconia"),
         ]);
+        // Six-site periodontal charts (Phase 3c): a healthy September baseline and November inflammation (tooth 28 is missing).
+        int[] mayaTeeth = [.. Fdi.Adult.Where(t => t != 28)];
+        v2.Perio = SeedPerio.Baseline(mayaTeeth);
+        v1.Perio = SeedPerio.Inflammation(mayaTeeth);
 
         var v3 = Signed(todayKarim, karim, dLayla, ["Routine check-up"], "Preventive review", "Mild", null, ["No visible abnormality"]);
         v3.TreatmentSteps.Add(new TreatmentStep { PatientId = karim.Id, Procedure = "Cleaning / scaling", Status = TreatmentStatus.Completed, SharedWithPatient = true });

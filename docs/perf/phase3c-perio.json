@@ -1,0 +1,21 @@
+{
+  "measuredAt": "2026-12-12T16:51:06.546Z",
+  "browser": "Microsoft Edge (Playwright), 1440×900 @1.5x, production build",
+  "sitesCharted": 186,
+  "keystrokes": 565,
+  "depthPass": {
+    "keys": 206,
+    "ms": 1102
+  },
+  "recessionPass": {
+    "keys": 359,
+    "ms": 1604
+  },
+  "keyToPaintMs": {
+    "median": 13.1,
+    "p95": 29.5,
+    "max": 106.7
+  },
+  "chartDomNodes": 959,
+  "note": "keyToPaintMs = keydown → next animation frame after React commit → next task (approximates time to paint). Playwright types as fast as the page accepts keys."
+}

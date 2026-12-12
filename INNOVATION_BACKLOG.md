@@ -35,6 +35,10 @@ Legend: ●●● high · ●● medium · ● low.
 | Licence-clean procedural anatomy | Phase 3b | Crowns, roots, canals and gums generated from dimension tables, so no third-party mesh licence is needed; the same generator covers permanent, primary and mixed dentition (successors inside the jaw) |
 | Planned work recognisable in 3D the same way as in 2D | Phase 3b | Stripes on planned surfaces (the 3D twin of the 2D hatch), see-through orange shells for planned crowns and implants, red stripes for planned extractions |
 | Measured 3D performance on both GPUs of a hybrid laptop | Phase 3b | The evidence run measures the default integrated GPU and the discrete RTX 4050 (`--force_high_performance_gpu`); both hold the 144 Hz display rate, so the model is safe on ordinary clinic PCs |
+| Perio chart that tells swelling from attachment loss | Phase 3c | Change is counted for depth and for attachment separately, and the graph draws the earlier exam's margin and pocket base in grey: deeper readings with an unchanged CAL (pseudo-pockets) look different from real attachment loss at a glance |
+| Probing walk that skips absent teeth automatically | Phase 3c | The dental chart's missing, extracted, pontic and unerupted teeth are skipped by the keyboard walk and hatched in the grid, so a full-mouth chart is one uninterrupted run of digits |
+| BPE-guided six-point charting | Phase 3c | Codes 3/4 show the BSP 2019 guidance and promote "Start six-point chart"; code 4 without a chart is a gentle review prompt — guidance, never a rule |
+| Measured perio entry speed | Phase 3c | Evidence run types a full-mouth chart (186 sites, depths, bleeding and recession: 565 keys) and records keystroke-to-paint latency |
 | Tooth numbers that never overlap | Phase 3b | Screen-space decluttering keeps the selected tooth's number, then the nearest, and hides numbers of teeth facing away |
 
 ## Candidates
@@ -47,7 +51,10 @@ Legend: ●●● high · ●● medium · ● low.
 | Voice charting ("tooth 36, mesial caries, composite planned") with local speech-to-text (whisper.cpp) and confirmation before anything is written | ●●● | ●●● | Doctor confirms every parsed entry | Local CPU model; Arabic + English | 5 |
 | Patient-education mode of the 3D chart: big, plain-language view of the patient's own teeth and planned treatment, for the chair-side screen | ●●● | ●● | Shows only signed/shared items | Three.js already in use | 3 |
 | Smart recall: next check-up date suggested from the risk profile (caries, perio, BPE ≥3) and booked by reception in one click | ●●● | ●● | Suggestion only, editable | Rules + scheduling | 6 |
-| Perio chart with voice entry and automatic comparison to the previous chart (pocket change ≥2 mm highlighted) | ●●● | ●●● | Measurements entered by clinician | Builds on BPE in 2c | 3 |
+| Voice perio entry ("three two four, bleeding") into the 3c chart, local speech-to-text, every number shown before it is kept | ●●● | ●●● | Clinician sees and confirms the values; nothing is inferred | Chart, walk and key handling exist (3c); needs the Phase 5 local speech model | 5 |
+| Pocket-depth heat map on the 3D gums (sites coloured by depth, change since the last chart) for the chair-side explanation | ●●● | ●● | Shows recorded values only | 3D gums (3b) and perio data (3c) exist | 3d |
+| Plain-language perio report for the patient (bleeding score over time, their own chart in simple colours), printable with the 2f QR check | ●●● | ●● | Factual, no stage or diagnosis unless the dentist writes one | Print + verification exist (2f) | 6 |
+| Printable six-point chart for referral letters (same grid and graph, print styles) | ●● | ● | Signed charts only | Print pages exist (2f) | 7 |
 | "What changed since last visit" card when opening a visit (new medicines, new alerts, plan progress) | ●● | ● | Read-only summary | Timeline data exists | 2e/3 |
 | Pre-visit patient questionnaire (medical history update online, confirmed by the dentist) | ●●● | ●● | Patient input never overwrites the record without review | Portal exists | 6 |
 | Arabic/English patient explanations (plain-language plan and aftercare sheets in both languages) | ●●● | ●● | Translations reviewed by a dentist | Phase 9 i18n; printed labels already bilingual (2f) | 9 |

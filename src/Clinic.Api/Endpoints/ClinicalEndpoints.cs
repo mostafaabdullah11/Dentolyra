@@ -25,11 +25,27 @@ public sealed record DraftInput(
     /// <summary>Ids of planned steps from earlier signed visits done in this visit. Null = leave unchanged.</summary>
     Guid[]? CompletedSteps = null,
     /// <summary>Structured examination. Null = leave unchanged.</summary>
-    ExaminationInput? Examination = null);
+    ExaminationInput? Examination = null,
+    /// <summary>Six-site periodontal chart. Null = leave unchanged; a chart with no teeth and no note clears it.</summary>
+    PerioInput? Perio = null);
 public sealed record SoftTissueInput(string? Site, string? Status, string? Note);
 public sealed record ExaminationInput(
     int? BpSystolic, int? BpDiastolic, int? Pulse, string? FacialSymmetry, string? Tmj, string? LymphNodes, int? MaxOpeningMm,
     string? ExtraOralNote, SoftTissueInput[]? SoftTissue, string? OralHygiene, string[]? Bpe);
+public sealed record PerioToothInput(int Tooth, int?[]? Pd, int?[]? Recession, bool[]? Bleeding, bool[]? Suppuration, bool[]? Plaque, int? Mobility, int?[]? Furcation);
+public sealed record PerioInput(PerioToothInput[]? Teeth, string? Note)
+{
+    /// <summary>Missing arrays mean "nothing recorded"; wrong lengths are kept so validation can reject them.</summary>
+    public PerioChart ToChart() => new()
+    {
+        Note = Note,
+        Teeth = (Teeth ?? []).Select(t => new PerioTooth
+        {
+            Tooth = t.Tooth, Pd = t.Pd ?? new int?[6], Recession = t.Recession ?? new int?[6], Bleeding = t.Bleeding ?? new bool[6],
+            Suppuration = t.Suppuration ?? new bool[6], Plaque = t.Plaque ?? new bool[6], Mobility = t.Mobility, Furcation = t.Furcation ?? [],
+        }).ToList(),
+    };
+}
 public sealed record SaveDraftRequest(uint Version, DraftInput Draft);
 public sealed record SafetyAckInput(string? Code, string? Reason);
 public sealed record SignRequest(uint Version, bool Confirmed, SafetyAckInput[]? Acknowledgements = null);
@@ -189,6 +205,16 @@ public static class DoctorEndpoints
             });
         });
 
+        g.MapGet("/patients/{id:guid}/perio", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
+            if (!await db.Patients.AnyAsync(p => p.Id == id)) return Results.NotFound();
+            var exams = await Clinical.PerioExams(db, time, id);
+            AuditLog.Add(db, http.User, "PatientPerioViewed", "Patient", id);
+            await db.SaveChangesAsync();
+            return Results.Ok(new { exams });
+        });
+
         g.MapGet("/patients/{id:guid}/timeline", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
             if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
@@ -345,6 +371,8 @@ public static class ClinicalEndpoints
                 encounters = previous.Select(p => new { date = time.Date(p.At), title = p.Category ?? "Visit", doctor = p.Doctor }),
                 // Signed history before this visit (a signed visit shows the chart as it was when signed).
                 chartEvents = await Clinical.ChartEvents(db, time, v.PatientId, v.Id, v.Status == VisitStatus.Signed ? v.SignedAt : null),
+                // The latest signed periodontal chart before this visit, for comparison while charting.
+                previousPerio = (await Clinical.PerioExams(db, time, v.PatientId, v.Id, v.Status == VisitStatus.Signed ? v.SignedAt : null, take: 1)).FirstOrDefault(),
                 draft = Clinical.DraftDto(v),
                 amendments = v.Amendments.OrderBy(a => a.CreatedAt).Select(a => new { a.Id, author = names.GetValueOrDefault(a.AuthorId), a.CreatedAt, a.Reason, a.Text }),
             });
@@ -614,6 +642,7 @@ public static class Clinical
         referrals = v.Referrals.OrderBy(r => r.CreatedAt).Select(r => new { r.Destination, reason = r.Reason ?? "", shared = r.SharedWithPatient }),
         completedSteps = v.Completions.Select(c => c.StepId),
         examination = v.Examination,
+        perio = v.Perio,
     };
 
     public static object VisitSummary(Visit v, ClinicTime time, Dictionary<Guid, string> names,
@@ -693,6 +722,7 @@ public static class Clinical
         foreach (var r in d.Referrals ?? [])
             if (string.IsNullOrWhiteSpace(r.Destination) || r.Destination.Length > 100) { e["referrals"] = ["Each referral needs a destination."]; break; }
         if (d.Examination is { } x) ValidateExamination(x, e);
+        if (d.Perio is { } pc && Perio.Validate(pc.ToChart()) is { Count: > 0 } pe) e["perio"] = [.. pe];
         return e.Count > 0 ? e : null;
     }
 
@@ -769,12 +799,25 @@ public static class Clinical
     };
 
     /// <summary>One chart entry of a signed visit, in the order used by <see cref="DentalChart.Replay"/>.</summary>
+    public sealed record PerioExamRow(Guid VisitId, string Date, string DoctorName, PerioChart Chart, PerioSummary Summary);
+
     public sealed record ChartEventRow(int Tooth, string Condition, string Surfaces, string Status, string? Material, string Label, string? Note, string? Detail, string Date, Guid VisitId, string Doctor)
     {
         public DentalChart.Event ToEvent() => new(Tooth, Condition, Surfaces, Status, Material, Label, DateOnly.Parse(Date), VisitId);
     }
 
     /// <summary>Chart events of signed visits in signing order (the input of <see cref="DentalChart.Replay"/>).</summary>
+    /// <summary>Periodontal charts of a patient's signed visits, newest first (optionally only those signed before a time, excluding one visit).</summary>
+    public static async Task<List<PerioExamRow>> PerioExams(ClinicDbContext db, ClinicTime time, Guid patientId, Guid? excludeVisitId = null, DateTimeOffset? signedBefore = null, int? take = null)
+    {
+        var q = db.Visits.AsNoTracking()
+            .Where(v => v.PatientId == patientId && v.Status == VisitStatus.Signed && v.Perio != null && v.Id != excludeVisitId && (signedBefore == null || v.SignedAt < signedBefore))
+            .OrderByDescending(v => v.SignedAt)
+            .Select(v => new { v.Id, v.SignedAt, v.Perio, doctor = v.Doctor.User.FullName });
+        var rows = take is { } n ? await q.Take(n).ToListAsync() : await q.ToListAsync();
+        return rows.Select(r => new PerioExamRow(r.Id, time.Date(r.SignedAt!.Value), r.doctor, r.Perio!, Perio.Summarize(r.Perio))).ToList();
+    }
+
     public static async Task<List<ChartEventRow>> ChartEvents(ClinicDbContext db, ClinicTime time, Guid patientId, Guid? excludeVisitId = null, DateTimeOffset? signedBefore = null)
     {
         var rows = await db.ToothFindings.AsNoTracking()
@@ -796,6 +839,7 @@ public static class Clinical
         v.Findings = DoctorEndpoints.Clean(d.Findings, 20, 80);
         v.Notes = PublicEndpoints.Trim(d.Notes, 800);
         if (d.Examination is { } exam) v.Examination = CleanExamination(exam);
+        if (d.Perio is { } perio) v.Perio = Perio.Clean(perio.ToChart());
         v.UpdatedAt = now;
 
         db.ToothFindings.RemoveRange(v.ToothFindings);

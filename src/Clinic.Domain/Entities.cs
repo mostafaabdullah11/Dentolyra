@@ -284,6 +284,8 @@ public sealed class Visit
     public List<SafetyAcknowledgement> SafetyAcknowledgements { get; set; } = [];
     /// <summary>Structured examination (jsonb; empty = not recorded).</summary>
     public VisitExamination Examination { get; set; } = new();
+    /// <summary>Six-site periodontal chart (Phase 3c); null when none was recorded in this visit.</summary>
+    public PerioChart? Perio { get; set; }
     public uint Version { get; set; }
 
     public List<ToothFinding> ToothFindings { get; set; } = [];

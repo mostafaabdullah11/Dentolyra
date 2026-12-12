@@ -205,6 +205,53 @@ export interface DraftPayload {
   completedSteps: string[];
   /** Structured examination (null fields = not examined). */
   examination: Examination;
+  /** Six-site periodontal chart of this visit (Phase 3c); null = none. */
+  perio?: PerioChart | null;
+}
+
+/** Six-site periodontal chart (Phase 3c). Sites per tooth: DB, B, MB, DL, L, ML; null = not recorded. See features/perio/perioModel.ts. */
+export interface PerioTooth {
+  tooth: number;
+  pd: (number | null)[];
+  /** Gingival margin to CEJ in mm: positive = recession (apical), negative = margin coronal to the CEJ. */
+  recession: (number | null)[];
+  bleeding: boolean[];
+  suppuration: boolean[];
+  plaque: boolean[];
+  mobility: number | null;
+  /** Grade 0–3 per furcation entrance (see furcationSites); empty when the tooth has none or none was recorded. */
+  furcation: (number | null)[];
+}
+
+export interface PerioChart {
+  teeth: PerioTooth[];
+  note: string | null;
+}
+
+/** Plain figures from a chart (server- and client-computed alike); no diagnosis, stage or grade. */
+export interface PerioSummary {
+  teeth: number;
+  sitesProbed: number;
+  meanPd: number | null;
+  meanCal: number | null;
+  pd4Plus: number;
+  pd6Plus: number;
+  bleedingPercent: number | null;
+  plaquePercent: number | null;
+  suppurationSites: number;
+  maxPd: number | null;
+  maxInterdentalCal: number | null;
+  mobileTeeth: number;
+  furcationTeeth: number;
+}
+
+/** A signed visit's periodontal chart. */
+export interface PerioExam {
+  visitId: string;
+  date: IsoDate;
+  doctorName: string;
+  chart: PerioChart;
+  summary: PerioSummary;
 }
 
 export interface SoftTissueFinding {
@@ -296,6 +343,8 @@ export interface VisitDetail {
   /** Chart entries of signed visits before this one, in signing order (replayed with features/chart/chartModel.ts). */
   chartEvents: ChartEvent[];
   draft: DraftPayload;
+  /** The latest periodontal chart signed before this visit (for comparison); null when there is none. */
+  previousPerio?: PerioExam | null;
   amendments: Amendment[];
   /** Rule-based safety prompts for this visit (server-computed; refreshed on every draft save). */
   alerts?: SafetyAlert[];
@@ -368,6 +417,8 @@ const toServerDraft = (d: DraftPayload) => ({
   ...d,
   tooth: d.tooth ? Number(d.tooth) : null,
   plan: d.plan.map((p) => ({ ...p, tooth: p.tooth ? Number(p.tooth) : null })),
+  // null on the server means "leave unchanged", so a cleared chart is sent as an empty one.
+  perio: d.perio ?? { teeth: [], note: null },
 });
 
 export type TimelineType = 'visit' | 'appointment' | 'treatment' | 'prescription' | 'referral' | 'history' | 'amendment' | 'safety' | 'ai' | 'admin';
@@ -406,6 +457,7 @@ export const clinicalApi = {
     }>(`/api/doctor/patients/${patientId}/record`),
   timeline: (patientId: string) => api.get<PatientTimelineData>(`/api/doctor/patients/${patientId}/timeline`),
   chart: (patientId: string) => api.get<PatientChart>(`/api/doctor/patients/${patientId}/chart`),
+  perio: (patientId: string) => api.get<{ exams: PerioExam[] }>(`/api/doctor/patients/${patientId}/perio`),
   lookup: (code: string) => api.get<{ id: string; code: string; fullName: string; hasAccess: boolean }>(`/api/doctor/patients/lookup${q({ code })}`),
   emergencyAccess: (patientId: string, reason: string) => api.post<{ id: string; expiresAt: string }>(`/api/doctor/patients/${patientId}/emergency-access`, { reason }),
   saveHistory: (patientId: string, h: { allergyStatus: MedicalHistory['allergyStatus']; allergies: string[]; conditions: string[]; medications?: Medication[]; notes?: string }) =>

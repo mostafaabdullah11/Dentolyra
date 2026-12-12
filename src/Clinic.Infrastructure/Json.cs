@@ -12,6 +12,10 @@ internal static class Json
     public static ValueConverter<T, string> Converter<T>() where T : class, new() =>
         new(v => JsonSerializer.Serialize(v, Options), s => string.IsNullOrEmpty(s) ? new T() : JsonSerializer.Deserialize<T>(s, Options) ?? new T());
 
+    /// <summary>For nullable jsonb columns: EF stores null as SQL NULL without calling the converter.</summary>
+    public static ValueConverter<T?, string> NullableConverter<T>() where T : class =>
+        new(v => JsonSerializer.Serialize(v, Options), s => JsonSerializer.Deserialize<T>(s, Options));
+
     public static ValueComparer<T> Comparer<T>() where T : class =>
         new((a, b) => JsonSerializer.Serialize(a, Options) == JsonSerializer.Serialize(b, Options),
             v => JsonSerializer.Serialize(v, Options).GetHashCode(),

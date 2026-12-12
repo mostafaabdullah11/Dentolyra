@@ -68,6 +68,7 @@ public static class PatientTimeline
             if (v.Findings.Length > 0) items.Add($"Findings: {string.Join(", ", v.Findings)}");
             foreach (var f in v.ToothFindings.OrderBy(f => f.CreatedAt)) items.Add($"Tooth {f.Tooth}: {f.Finding}");
             items.AddRange(ExaminationLines(v.Examination));
+            if (v.Perio is { } perio) items.Add($"Periodontal chart: {Perio.SummaryLine(Perio.Summarize(perio))}");
             events.Add(E($"visit-{v.Id}", at, TimelineTypes.Visit, $"Visit signed · {Assessment(v) ?? "no assessment recorded"}",
                 v.Notes, Name(v.SignedBy) ?? doctor, v.Id, "success", items));
 

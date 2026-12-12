@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b done (`184e681`), 3c next (six-site perio chart).** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
-| Last verified commit | `184e681` (Phase 3b) — 175 API / 146 web / 29 E2E passing, plus the Phase 3b evidence run |
+| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b done (`184e681`), 3c done ((Phase 3c commit, see git log)), 3d next (cross-section and education mode).** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | (Phase 3c commit, see git log) (Phase 3c) — 188 API / 165 web / 31 E2E passing, plus the Phase 3c evidence run |
 
 ## Phase checklist
 
@@ -17,7 +17,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
-| 3 Charting and visualization | In progress: 3a, 3b done (2026-12-12) | 3a `c863a23`, 3b `184e681` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. Next 3c six-site perio chart |
+| 3 Charting and visualization | In progress: 3a, 3b, 3c done (2026-12-12) | 3a `c863a23`, 3b `184e681`, 3c (Phase 3c commit, see git log) | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. Next 3d cross-section and education mode |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
 | 6 Patients and reception | Not started | — | |
@@ -78,6 +78,32 @@ Update this file at the end of every work session and phase. Future sessions res
 - [x] 3b Patient record: chart over time in 3D (`PatientChartView.tsx`, "Chart view" 2D / 3D)
 - [x] 3b Evidence (`presentation/phase3b-3d.spec.ts`): 13 screenshots in `docs/screenshots/phase-3b/`, and `docs/perf/phase3b-3d.json` measured on the integrated GPU (default) and on the RTX 4050 (`--force_high_performance_gpu`). E2E 06 gained a 3D test (surface pick → entry, keyboard, roots, phone-width layout); E2E 08 now asserts the 3D primary model before using the 2D grid
 - [x] 3b Fixes found while testing: a missing tooth was drawn solid after a repaint (three.js keeps the `OPAQUE` shader define unless `needsUpdate` is set when `transparent` flips); "Focus tooth" used the camera's mid-animation angle; gums were not built for an empty chart; render stats were reported only once; the E2E server now uses the backend test host's public rate limit (all simulated users share one IP)
+- [x] 3c Periodontal data model (`Clinic.Domain/Periodontal.cs`, migration `PerioChart`) — one six-site chart per visit in a `Perio` jsonb column (sites DB, B, MB, DL, L, ML): pocket depth 0–15 mm, recession −10…15 mm (negative = margin coronal to the CEJ), bleeding, suppuration, plaque, mobility 0–3, furcation 0–3 only at real entrances (upper molars B/MP/DP, lower molars B/L, upper first premolars M/D), note up to 500 characters. Validation names the tooth and the problem; empty teeth are dropped and an empty chart is stored as none. Frozen with the visit by the existing signed-visit trigger
+- [x] 3c Summary figures — sites probed, BOP %, plaque %, sites ≥4 / ≥6 mm, deepest pocket, mean and maximum interdental CAL (CAL = PD + recession, only where recession was recorded). C# and TypeScript implementations checked against `tests/fixtures/perio-summary.json` (same rounding: half away from zero). Figures only: no stage, grade or diagnosis is derived
+- [x] 3c API — the visit draft accepts `perio`; `GET /api/visits/{id}` returns `previousPerio` (the latest signed chart before this visit); new `GET /api/doctor/patients/{id}/perio` (clinical access policy, audited `PatientPerioViewed`) lists every signed chart with its summary. The unified timeline and the SOAP note carry the summary line
+- [x] 3c Chart entry (`features/perio/PerioChart.tsx`, `perioModel.ts`) — Florida-style sheet per arch: buccal/palatal (lingual) rows mirrored around the tooth numbers, every row on the same 48-site grid; type a digit and the cursor walks the usual "snake" path (upper buccal → upper palatal → lower lingual → lower buccal), skipping teeth that the dental chart shows as absent (missing, extracted, pontic, unerupted). `+` for 10–15, `-` for recession above the CEJ, B/P/S marks bleeding, pus, plaque on the last site, M cycles mobility, F the nearest furcation entrance, Backspace steps back, arrows move across rows and arches. On-screen keypad for touch; full-screen mode for chairside entry; status line (`aria-live`) describes the current site
+- [x] 3c Graph — gingival margin and pocket-depth lines per side (SVG, roots up for the outer side and down for the inner), the earlier exam drawn in grey when comparing; hover a site for depth, recession, CAL and previous depth; palette checked with the dataviz validator
+- [x] 3c Comparison — against the previous signed chart: sites ≥2 mm deeper / shallower and attachment ≥2 mm worse / better are flagged on the cells (with screen-reader text) and counted in one sentence; tiles show the change of every figure. Changes under 2 mm are not highlighted (probing variability)
+- [x] 3c Workflow — Examination step section with BPE guidance (BSP 2019: code 3 → six-point chart of the sextant after initial therapy, code 4 → full chart), "Last chart" line, start/remove chart, note; the exam step counts as recorded with a chart; Review & sign asks for the full chart when a BPE 4 was recorded but no chart was entered. Patient record → "Periodontal": choose any chart, compare with any earlier one, read-only chart, figures over time table
+- [x] 3c Seed — Maya Hassan has two synthetic exams: September (healthy baseline) and November (gingival inflammation: deeper readings from swelling with unchanged attachment, more bleeding and plaque), generated deterministically (`SeedPerio.cs`)
+- [x] 3c Tests — backend 13 (fixture parity, validation, furcation anatomy, cleaning, save → sign → frozen → compared in the next visit, seeded exams, access control); web 19 (`src/test/perio.test.tsx`: model, navigation, keys, comparison, guidance, visit flows, signed read-only, SOAP, review prompt, record history); E2E 16 (2 tests: full keyboard flow across two visits; seeded record comparison, graph hover and phone layout)
+- [x] 3c Evidence (`presentation/phase3c-perio.spec.ts`): a full-mouth re-evaluation typed through the real keyboard flow (186 sites, 565 keys), 10 screenshots in `docs/screenshots/phase-3c/`, timings in `docs/perf/phase3c-perio.json`
+- [x] 3c Regression found and fixed before commit: a scripted edit had removed three existing lines from the visit endpoints (chart events in the visit response, examination validation and examination saving). The full E2E run caught it ("chartEvents is not iterable"); the lines were restored and every suite re-run
+
+### Phase 3c measured performance (Edge, 1440×900 at 1.5×, production build, `docs/perf/phase3c-perio.json`)
+| Measure | Result |
+|---|---|
+| Full mouth typed (31 teeth, 186 sites) | 565 keys: depths and bleeding 206 keys in 1.10 s, recession 359 keys in 1.60 s |
+| Key → paint (keydown → frame after the React commit) | median 13.1 ms, p95 29.5 ms, max 106.7 ms |
+| Chart DOM size (one arch, both sides, graph) | 959 nodes |
+Playwright types as fast as the page accepts keys, so these are worst-case bursts; a clinician types far slower. The p95 stays well under the 100 ms threshold for "instant" feedback (the evidence run asserts it).
+
+### Phase 3c known limits (honest)
+- Adult (permanent) layout only; a primary-dentition perio grid is not provided (a BPE with child codes remains the tool for children).
+- The graph shows −4 to 12 mm; deeper readings are clipped in the graph (the cells show the true value).
+- No printed perio chart yet (backlog for Phase 7, together with a patient-friendly report in Phase 6).
+- Voice entry for perio is planned with local speech in Phase 5.
+- Full-screen mode has no focus trap (Escape and the button exit it; focus stays in the chart).
 
 ### Phase 3b measured performance (Edge 158, 1440×900 at 1.5×, `docs/perf/phase3b-3d.json`)
 | Measure | Intel UHD (default GPU) | RTX 4050 Laptop |
