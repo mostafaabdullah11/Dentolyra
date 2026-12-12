@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** see §12 (independent-review fixes, after Phase 2f `086d92c`) · **Deployment:** none (local only).
+**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** `4817723` (independent-review fixes, after Phase 2f `086d92c`) · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -32,7 +32,7 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | Audit | System audit, international feature matrix, roadmap | Completed | `87dc26c` |
 | 1 | Foundation repair (audit findings F1–F12) | **Completed** | `489c64e` |
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
-| Review | Fixes for the independent review (§2a below) | **Completed** | see §12 |
+| Review | Fixes for the independent review (§2a below) | **Completed** | `4817723` |
 | 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | Planned (next); design note `PHASE3_DESIGN.md` written | — |
 | 4 | Imaging centre | Planned | — |
 | 5 | Advanced AI | Planned | — |
@@ -459,8 +459,8 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | `086d92c`: Phase 2f, printable documents with QR verification (Phase 2 complete) |
-| Previous commits | `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
+| Latest commit | `4817723`: independent-review fixes (consent withdrawal, private QR checks, template privacy, unsaved-work safety, latency monitor) |
+| Previous commits | `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |
 | Deployment | **Not deployed.** Local demo only (web `localhost:5273`, API `localhost:5080`). No server, container image, domain or HTTPS in use |

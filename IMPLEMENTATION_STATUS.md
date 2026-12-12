@@ -16,7 +16,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | Planning | Done | (this commit) | `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md` |
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
-| Review fixes | Done (2026-12-12) | `platform-upgrade` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
+| Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
 | 3 Charting and visualization | Design note written | — | `PHASE3_DESIGN.md`: asset licence research, approaches, decision |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
