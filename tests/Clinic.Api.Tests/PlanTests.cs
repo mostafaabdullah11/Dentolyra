@@ -228,4 +228,84 @@ public sealed class PlanTests(ClinicApiFactory f)
         Assert.Equal("Withdrawn", list.Single().Str("status"));
         Assert.Contains((await layla.Json($"/api/doctor/patients/{patient2}/timeline")).GetProperty("events").Items(), e => e.Str("title") == "Treatment plan withdrawn: Lower left molar");
     }
+
+    static object Withdrawal(uint version, string method = "By phone", string? signature = null, bool explained = true, string reason = "Family is moving abroad.") => new
+    {
+        version, signerName = "Synthetic Signer", signerRelationship = "Patient", method, reason, consequencesExplained = explained, signature,
+    };
+
+    [Fact]
+    public async Task Withdrawing_consent_stops_remaining_items_keeps_done_work_and_allows_a_fresh_revision()
+    {
+        var (layla, patient, presented) = await PresentedPlan("PlanConsentOff");
+        var url = $"/api/doctor/plans/{presented.Id()}";
+        // Only an accepted plan can have its consent withdrawn.
+        Assert.Equal(HttpStatusCode.Conflict, (await layla.Post($"{url}/withdraw-consent", Withdrawal(Version(presented)))).StatusCode);
+        var plan = await Api.Body(await layla.Post($"{url}/decision", Accept(presented)));
+        var items = plan.GetProperty("options")[0].GetProperty("items");
+
+        // Item 1 is carried out and signed.
+        var appt = await flow.Book(patient, Flow.LaylaName, 1);
+        await flow.HandOff(appt);
+        var visit1 = (await Api.Body(await layla.Post("/api/visits", new { appointmentId = appt.Id() }))).Id("visitId");
+        var v1 = await layla.Json($"/api/visits/{visit1}");
+        var saved1 = await layla.Put($"/api/visits/{visit1}/draft", new { version = Version(v1), draft = Flow.Draft([new { procedure = "x", tooth = 36, status = "Completed", shared = false, planItemId = items[0].Id() }]) });
+        Assert.Equal(HttpStatusCode.OK, (await layla.Post($"/api/visits/{visit1}/sign", new { version = (await Api.Body(saved1)).GetProperty("version").GetUInt32(), confirmed = true })).StatusCode);
+
+        // A second visit draft links item 2, then the patient withdraws consent.
+        var appt2 = await flow.Book(patient, Flow.LaylaName, 1);
+        await flow.HandOff(appt2);
+        var visit2 = (await Api.Body(await layla.Post("/api/visits", new { appointmentId = appt2.Id() }))).Id("visitId");
+        var v2 = await layla.Json($"/api/visits/{visit2}");
+        var linked = await layla.Put($"/api/visits/{visit2}/draft", new { version = Version(v2), draft = Flow.Draft([new { procedure = "x", tooth = 36, status = "Completed", shared = false, planItemId = items[1].Id() }]) });
+        Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
+
+        var current = await layla.Json(url);
+        var v = Version(current);
+        // Validation: the consequences must be explained, a reason given, and a signature only when received in person.
+        Assert.Equal(HttpStatusCode.BadRequest, (await layla.Post($"{url}/withdraw-consent", Withdrawal(v, explained: false))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await layla.Post($"{url}/withdraw-consent", Withdrawal(v, reason: "no"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await layla.Post($"{url}/withdraw-consent", Withdrawal(v, method: "In person"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await layla.Post($"{url}/withdraw-consent", Withdrawal(v, method: "By phone", signature: Signature))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await layla.Post($"{url}/withdraw-consent", Withdrawal(v, method: "By pigeon"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await f.Staff(Demo.Omar)).Post($"{url}/withdraw-consent", Withdrawal(v))).StatusCode);
+
+        var withdrawn = await layla.Post($"{url}/withdraw-consent", Withdrawal(v, method: "In person", signature: Signature));
+        Assert.Equal(HttpStatusCode.OK, withdrawn.StatusCode);
+        var after = await Api.Body(withdrawn);
+        Assert.Equal("ConsentWithdrawn", after.Str("status"));
+        var w = after.GetProperty("withdrawal");
+        Assert.Equal(1, w.GetProperty("itemsDone").GetInt32());
+        Assert.Equal(1, w.GetProperty("itemsNotDone").GetInt32());
+        Assert.Equal("verified", w.Str("integrity"));
+        Assert.Equal("verified", after.GetProperty("consent").Str("integrity"));
+        Assert.Equal(HttpStatusCode.Conflict, (await layla.Post($"{url}/withdraw-consent", Withdrawal(Version(after)))).StatusCode);
+
+        // The withdrawal record and the plan's decision are protected by the database.
+        Assert.StartsWith("immutable:", await Raw($"UPDATE clinic.\"TreatmentConsentWithdrawals\" SET \"Reason\" = 'tampered' WHERE \"PlanId\" = '{presented.Id()}'"));
+        Assert.StartsWith("immutable:", await Raw($"DELETE FROM clinic.\"TreatmentConsentWithdrawals\" WHERE \"PlanId\" = '{presented.Id()}'"));
+        Assert.StartsWith("immutable:", await Raw($"UPDATE clinic.\"TreatmentPlans\" SET \"Status\" = 'Accepted' WHERE \"Id\" = '{presented.Id()}'"));
+
+        // Remaining items no longer appear in visits, and the stale draft cannot be signed until it is updated.
+        Assert.Equal(0, (await layla.Json($"/api/visits/{visit2}")).GetProperty("openPlanItems").GetArrayLength());
+        var sign = await layla.Post($"/api/visits/{visit2}/sign", new { version = (await Api.Body(linked)).GetProperty("version").GetUInt32(), confirmed = true });
+        Assert.Equal(HttpStatusCode.Conflict, sign.StatusCode);
+        Assert.Contains("consent withdrawn", await sign.Content.ReadAsStringAsync());
+        // Work done before the withdrawal stays on record.
+        Assert.Equal("done", after.GetProperty("options")[0].GetProperty("items")[0].GetProperty("progress").Str("state"));
+
+        // Timeline, audit and patient portal all show it.
+        Assert.Contains((await layla.Json($"/api/doctor/patients/{patient}/timeline")).GetProperty("events").Items(), e => e.Str("title") == "Consent withdrawn: Lower left molar");
+        var audit = await layla.Json("/api/audit?action=TreatmentConsentWithdrawn&take=20");
+        Assert.Contains(audit.GetProperty("items").Items(), i => i.Str("entityId") == presented.Id().ToString());
+
+        // If the patient later agrees to new care, a revision carries over only the unfinished item.
+        var revised = await layla.Post($"{url}/revise", new { version = Version(after) });
+        Assert.Equal(HttpStatusCode.Created, revised.StatusCode);
+        var next = await Api.Body(revised);
+        Assert.Equal("Crown planning", next.GetProperty("options").Items().Single().GetProperty("items").Items().Single().Str("procedure"));
+        var old = await layla.Json(url);
+        Assert.Equal("Superseded", old.Str("status"));
+        Assert.Equal("verified", old.GetProperty("withdrawal").Str("integrity"));
+    }
 }

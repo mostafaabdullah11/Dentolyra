@@ -81,3 +81,24 @@ describe('Phase 2 — structured examination and SOAP view', () => {
     expect(within(soap).getByRole('region', { name: 'Subjective' })).toHaveTextContent('Penicillin');
   });
 });
+
+describe('Review fixes — unexamined areas are prompted, never forced', () => {
+  it('lists what was not recorded on the Review step, links to it, and still allows signing', async () => {
+    const draft = {
+      ...emptyDraftPayload(),
+      historyReviewed: true,
+      complaints: ['Toothache'],
+      category: 'Dental caries',
+      examination: { ...emptyDraftPayload().examination, bpSystolic: 120, bpDiastolic: 80, softTissue: [{ site: 'Tongue', status: 'Normal' as const, note: null }], oralHygiene: 'Good' },
+    };
+    mockApi({ 'GET /api/visits/v1': visitDetail({ draft }) });
+    renderApp('/doctor/visits/v1/review', fakeSession('Doctor'));
+    const box = await screen.findByRole('region', { name: 'Not recorded in this visit' });
+    const items = within(box).getAllByRole('link').map((a) => a.textContent);
+    expect(items).toEqual(['Extra-oral examination (face, TMJ, lymph nodes, mouth opening)', 'Soft tissues: 6 of 7 sites not examined', 'Periodontal screening (BPE)', 'Dental chart (no tooth findings)']);
+    expect(within(box).getByRole('link', { name: 'Periodontal screening (BPE)' })).toHaveAttribute('href', '/doctor/visits/v1/exam');
+    expect(within(box).getByText(/Nothing here is required/)).toBeInTheDocument();
+    // Not a blocker: once the identity is confirmed the visit can be signed.
+    expect(screen.queryByText('Before you sign')).not.toBeInTheDocument();
+  });
+});

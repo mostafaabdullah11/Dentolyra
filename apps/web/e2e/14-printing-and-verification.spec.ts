@@ -59,8 +59,16 @@ test('a signed visit prints a QR-verifiable prescription and summary; an amendme
   const pharmacy = await anon.newPage();
   await pharmacy.goto(`/verify/${rxCode}`);
   await expect(pharmacy.getByText('Matches the clinic’s record')).toBeVisible();
-  await expect(pharmacy.getByText('Paracetamol 500 mg (sample)')).toBeVisible();
+  // Nothing about the patient or the medicines is shown; details from the paper can be confirmed.
+  await expect(pharmacy.getByText('Paracetamol', { exact: false })).toHaveCount(0);
   await expect(pharmacy.getByText(patient.fullName)).toHaveCount(0);
+  await pharmacy.getByLabel('A medicine').fill('Paracetamol 500 mg');
+  await pharmacy.getByRole('button', { name: 'Confirm' }).click();
+  await expect(pharmacy.getByText('Matches', { exact: true })).toBeVisible();
+  await pharmacy.getByLabel('Detail', { exact: true }).selectOption('patient');
+  await pharmacy.getByLabel('Patient’s full name').fill(patient.fullName);
+  await pharmacy.getByRole('button', { name: 'Confirm' }).click();
+  await expect(pharmacy.getByText(`“${patient.fullName}” matches the printed record.`)).toBeVisible();
 
   // An amendment changes the summary: the old printout now reads as changed; a reprint gets a new code.
   await page.getByRole('link', { name: 'Back' }).click();

@@ -32,6 +32,7 @@ if (config["Dev:ClockStartsAt"] is { Length: > 0 } clockStart)
 }
 else builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(sp => new ClinicTime(zone, sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<Clinic.Api.Services.RequestTimings>();
 builder.Services.AddScoped<OtpService>();
 builder.Services.AddScoped<Scheduling>();
 // AI clinical assistant: local open-weights model only (no external API, no paid service).
@@ -109,6 +110,7 @@ if (config.GetValue<bool>("Proxy:TrustForwardedHeaders"))
 }
 if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<Clinic.Api.Services.RequestTimingMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

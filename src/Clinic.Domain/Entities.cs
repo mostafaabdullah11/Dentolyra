@@ -597,7 +597,8 @@ public sealed record TemplatePrescription(string Medication, string Instructions
 /// Draft (editable) → Presented (content frozen, awaiting the patient's decision) → Accepted / Declined (with an immutable
 /// consent record). A decided plan is changed only by revising it, which supersedes it with a new draft.
 /// </summary>
-public enum PlanStatus { Draft, Presented, Accepted, Declined, Superseded, Withdrawn }
+/// <summary>ConsentWithdrawn: the patient withdrew consent after accepting; work already done stays recorded, the rest is not carried out.</summary>
+public enum PlanStatus { Draft, Presented, Accepted, Declined, Superseded, Withdrawn, ConsentWithdrawn }
 
 public sealed class TreatmentPlan
 {
@@ -673,11 +674,37 @@ public sealed class TreatmentConsent
     public DateTimeOffset RecordedAt { get; set; }
 }
 
+/// <summary>
+/// The patient (or their representative) withdrew consent to an accepted plan. Append-only; one per plan. Remaining items are no
+/// longer offered in visits; completed items stay in the record. Hashed like the consent itself.
+/// </summary>
+public sealed class TreatmentConsentWithdrawal
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PlanId { get; set; }
+    public Guid PatientId { get; set; }
+    public string SignerName { get; set; } = "";
+    public string SignerRelationship { get; set; } = "Patient";
+    public string Method { get; set; } = "In person";
+    public string Reason { get; set; } = "";
+    /// <summary>The clinician confirms the consequences of stopping were explained (and the treatment done so far stays recorded).</summary>
+    public bool ConsequencesExplained { get; set; }
+    /// <summary>PNG data URL when withdrawn in person; null by phone or in writing.</summary>
+    public string? Signature { get; set; }
+    public int ItemsDone { get; set; }
+    public int ItemsNotDone { get; set; }
+    public string ContentHash { get; set; } = "";
+    public Guid RecordedBy { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+}
+
 public static class PlanOptions
 {
     public static readonly string[] Phases = ["Urgent care", "Disease control", "Definitive treatment", "Maintenance"];
     public static readonly string[] Priorities = ["Urgent", "High", "Routine", "Elective"];
     public static readonly string[] SignerRelationships = ["Patient", "Parent", "Guardian", "Representative"];
+    /// <summary>How a withdrawal of consent reached the clinic. Only "In person" carries a signature.</summary>
+    public static readonly string[] WithdrawalMethods = ["In person", "By phone", "In writing"];
 }
 
 /* ---------------- Printed documents (Phase 2f) ---------------- */

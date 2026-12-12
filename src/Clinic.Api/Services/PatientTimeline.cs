@@ -178,6 +178,7 @@ public static class PatientTimeline
         // ---- Treatment plans: presented, decided (with who signed) and withdrawn. Drafts are working documents and stay out. ----
         var plans = await db.TreatmentPlans.AsNoTracking().Include(p => p.Options).Where(p => p.PatientId == patientId && (p.PresentedAt != null || p.DecidedAt != null)).ToListAsync();
         var consents = await db.TreatmentConsents.AsNoTracking().Where(c => c.PatientId == patientId).ToDictionaryAsync(c => c.PlanId);
+        var withdrawals = await db.TreatmentConsentWithdrawals.AsNoTracking().Where(w => w.PatientId == patientId).ToDictionaryAsync(w => w.PlanId);
         foreach (var p in plans)
         {
             if (p.PresentedAt is { } presented)
@@ -190,6 +191,9 @@ public static class PatientTimeline
                     c.Decision == PlanEndpoints.Accept ? "success" : "warning", rank: 2));
             if (p.Status == PlanStatus.Withdrawn)
                 events.Add(E($"planw-{p.Id}", p.UpdatedAt, TimelineTypes.Treatment, $"Treatment plan withdrawn: {p.Title}", null, Name(p.UpdatedBy), rank: 2));
+            if (withdrawals.TryGetValue(p.Id, out var w))
+                events.Add(E($"consentw-{w.Id}", w.RecordedAt, TimelineTypes.Treatment, $"Consent withdrawn: {p.Title}",
+                    $"{w.Method} by {w.SignerName} ({w.SignerRelationship.ToLowerInvariant()}); {w.ItemsDone} done, {w.ItemsNotDone} not carried out", Name(w.RecordedBy), null, "warning", rank: 2));
         }
 
         var ordered = events.OrderByDescending(e => e.At).ThenBy(e => e.Rank).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();

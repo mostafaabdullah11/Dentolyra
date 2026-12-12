@@ -55,6 +55,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<TreatmentPlanOption> TreatmentPlanOptions => Set<TreatmentPlanOption>();
     public DbSet<TreatmentPlanItem> TreatmentPlanItems => Set<TreatmentPlanItem>();
     public DbSet<TreatmentConsent> TreatmentConsents => Set<TreatmentConsent>();
+    public DbSet<TreatmentConsentWithdrawal> TreatmentConsentWithdrawals => Set<TreatmentConsentWithdrawal>();
     public DbSet<IssuedDocument> IssuedDocuments => Set<IssuedDocument>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -167,7 +168,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.HasIndex(x => x.PatientId);
             e.Property(x => x.Title).HasMaxLength(100);
             e.Property(x => x.Notes).HasMaxLength(1000);
-            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Version).IsRowVersion();
             e.HasMany(x => x.Options).WithOne().HasForeignKey(o => o.PlanId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
@@ -202,6 +203,17 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Decision).HasMaxLength(10);
             e.Property(x => x.SignerName).HasMaxLength(120);
             e.Property(x => x.SignerRelationship).HasMaxLength(20);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.HasOne<TreatmentPlan>().WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<TreatmentConsentWithdrawal>(e =>
+        {
+            e.HasIndex(x => x.PlanId).IsUnique(); // consent can be withdrawn once
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.SignerName).HasMaxLength(120);
+            e.Property(x => x.SignerRelationship).HasMaxLength(20);
+            e.Property(x => x.Method).HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(500);
             e.Property(x => x.ContentHash).HasMaxLength(64);
             e.HasOne<TreatmentPlan>().WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Restrict);
         });

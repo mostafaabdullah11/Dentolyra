@@ -69,6 +69,7 @@ public static class TemplateEndpoints
             var errors = new Dictionary<string, string[]>();
             var name = CleanName(body.Name, errors);
             var content = CleanContent(body.Content, errors);
+            if (content is not null) await TemplatePrivacy.Check(db, PrivacyFields(name, body.Description, content), errors);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             var owner = body.Scope == Clinic ? (Guid?)null : me;
             if (await NameTaken(db, owner, name!, null)) return Taken(name!);
@@ -95,6 +96,7 @@ public static class TemplateEndpoints
             var errors = new Dictionary<string, string[]>();
             var name = CleanName(body.Name, errors);
             var content = body.Content is null ? t.Content : CleanContent(body.Content, errors);
+            if (content is not null) await TemplatePrivacy.Check(db, PrivacyFields(name, body.Description, content), errors);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             if (await NameTaken(db, t.OwnerUserId, name!, t.Id)) return Taken(name!);
             var what = t.Active != body.Active ? (body.Active ? "restored" : "archived") : t.Name != name ? $"renamed from {t.Name}" : "updated";
@@ -134,6 +136,14 @@ public static class TemplateEndpoints
 
         return app;
     }
+
+    /// <summary>Every free-text part of a template, keyed by the field the error is reported on.</summary>
+    static List<(string, IEnumerable<string?>)> PrivacyFields(string? name, string? description, TemplateContent c) =>
+    [
+        ("name", [name]), ("description", [description]), ("notes", [c.Notes]), ("complaints", c.Complaints), ("findings", c.Findings),
+        ("category", [c.Category]), ("plan", c.Plan.Select(p => p.Procedure)), ("prescriptions", c.Prescriptions.SelectMany(p => new[] { p.Medication, p.Instructions })),
+        ("referrals", c.Referrals),
+    ];
 
     static IResult Taken(string name) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [$"A template named \"{name}\" already exists here (it may be archived — restore it instead)."] });

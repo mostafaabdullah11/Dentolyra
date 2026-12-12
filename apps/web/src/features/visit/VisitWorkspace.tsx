@@ -22,8 +22,10 @@ import { ApprovedNote, AssistantPanel } from './AssistantPanel';
 import { assistantApi } from '../../data/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { TemplateDialog } from '../templates/TemplateDialog';
+import { draftBackup, type DraftBackup } from './draftBackup';
 
 const AUTOSAVE_MS = 1500;
+const RETRY_MS = 10000;
 
 export function VisitWorkspacePage() {
   const { visitId = '', step } = useParams();
@@ -70,6 +72,24 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   const index = STEPS.findIndex((s) => s.id === step);
   const json = JSON.stringify(draft);
   const dirty = !readOnly && json !== savedJson.current;
+  const userId = session?.user.id ?? '';
+  /** Unsaved changes left in this tab by an earlier attempt (reload, lost connection, conflict), offered back to the doctor. */
+  const [restore, setRestore] = useState<DraftBackup | null>(() => {
+    if (!userId) return null;
+    const b = draftBackup.read(userId, visit.id);
+    if (b && (readOnly || b.json === savedJson.current)) {
+      draftBackup.clear(userId, visit.id);
+      return null;
+    }
+    return b;
+  });
+
+  // Mirror unsaved changes to this tab until the server has them (kept untouched while a restore offer is open).
+  useEffect(() => {
+    if (readOnly || !userId || restore) return;
+    if (dirty) draftBackup.write(userId, visit.id, json, version.current);
+    else draftBackup.clear(userId, visit.id);
+  }, [json, dirty, readOnly, userId, restore, visit.id]);
 
   // Any edit invalidates a previous "I confirm" tick.
   useEffect(() => setConfirmed(false), [json]);
@@ -105,11 +125,17 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
     return run;
   }, [draft, readOnly, visit.id]);
 
-  // Debounced autosave: a draft is never more than a moment from the server.
+  // Debounced autosave: a draft is never more than a moment from the server. After a failure it retries
+  // less often, and at once when the browser reports the connection is back.
   useEffect(() => {
     if (!dirty || saveState === 'conflict') return;
-    const t = window.setTimeout(() => void save(), AUTOSAVE_MS);
-    return () => window.clearTimeout(t);
+    const retry = () => void save();
+    const t = window.setTimeout(retry, saveState === 'error' ? RETRY_MS : AUTOSAVE_MS);
+    if (saveState === 'error') window.addEventListener('online', retry);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('online', retry);
+    };
   }, [json, dirty, save, saveState]);
 
   const blocker = useBlocker(({ nextLocation }) => (dirty || saveState === 'saving') && !nextLocation.pathname.startsWith(base));
@@ -125,10 +151,11 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   async function sign() {
     setSigning(true);
     try {
-      if (!(await save())) throw new Error(Object.keys(examErrors(draft.examination)).length ? 'Fix the examination values before signing.' : 'Save the draft before signing.');
+      if (!(await save())) throw new Error(Object.keys(examErrors(draft.examination)).length ? 'Fix the examination values before signing.' : 'The draft could not be saved, so it was not signed. Your changes are kept in this tab and saving is retried automatically; sign again once it shows “Draft saved”.');
       const required = alerts.filter((a) => a.requiresAcknowledgement);
       await clinicalApi.sign(visit.id, version.current, required.map((a) => ({ code: a.code, reason: (acks[a.code] ?? '').trim() })));
       savedJson.current = JSON.stringify(draft);
+      if (userId) draftBackup.clear(userId, visit.id);
       toast(`Visit signed for ${visit.patient.fullName}`);
       reload();
     } catch (err) {
@@ -216,6 +243,21 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
       </div>
 
       {!visit.isAuthor && <Alert tone="info">You are viewing a visit signed by {visit.signedBy}. It is read-only.</Alert>}
+      {restore && (
+        <RestoreOffer
+          backup={restore}
+          changedSince={restore.baseVersion !== visit.version}
+          onRestore={() => {
+            dispatch({ type: 'load', draft: JSON.parse(restore.json) as VisitDraft });
+            setRestore(null);
+            toast('Unsaved changes restored. They will be saved now.');
+          }}
+          onDiscard={() => {
+            draftBackup.clear(userId, visit.id);
+            setRestore(null);
+          }}
+        />
+      )}
 
       <div className="visit-layout">
         <aside className="visit-context" aria-label="Patient context">
@@ -263,12 +305,12 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
               {STEPS.map((s, i) => {
                 const done = stepComplete(s.id, draft);
                 return (
-                  <li key={s.id}>
+                  <li key={s.id} className={done ? 'is-done' : undefined}>
                     <Link to={stepHref(s.id)} className={cx('visit-step', s.id === step && 'is-current', done && 'is-done')} aria-current={s.id === step ? 'step' : undefined}>
                       <span className="visit-step__num" aria-hidden="true">
-                        {done ? <Icon name="check" size={12} /> : i + 1}
+                        {done ? <Icon name="check" size={13} /> : i + 1}
                       </span>
-                      {s.label}
+                      <span className="visit-step__label">{s.label}</span>
                       {done && <span className="visually-hidden"> (completed)</span>}
                     </Link>
                   </li>
@@ -370,7 +412,7 @@ function SaveIndicator({ readOnly, signed, state, dirty, savedAt, onRetry, onRel
   if (state === 'error')
     return (
       <span className="row" role="alert">
-        <Badge tone="danger">Not saved</Badge>
+        <Badge tone="danger">Not saved · kept in this tab, retrying</Badge>
         <Button variant="link" size="sm" onClick={onRetry}>
           Retry
         </Button>
@@ -454,4 +496,25 @@ function ApprovedAssistantInline({ visitId }: { visitId: string }) {
   const state = useAsync(() => assistantApi.status(visitId), [visitId]);
   const approved = state.data?.notes?.find((n) => n.status === 'Approved');
   return approved ? <div style={{ marginTop: 'var(--sp-5)' }}><ApprovedNote note={approved} /></div> : null;
+}
+
+/** Offers back changes that were made in this tab but never reached the server. Nothing is restored without the doctor’s choice. */
+function RestoreOffer({ backup, changedSince, onRestore, onDiscard }: { backup: DraftBackup; changedSince: boolean; onRestore: () => void; onDiscard: () => void }) {
+  const at = new Date(backup.savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return (
+    <Alert tone="warning" title="Unsaved changes found" live>
+      <p>
+        Changes made at {at} in this browser tab never reached the server.
+        {changedSince ? ' The draft has been saved from elsewhere since then: restoring replaces that version.' : ''}
+      </p>
+      <div className="row" style={{ marginTop: 'var(--sp-2)' }}>
+        <Button size="sm" onClick={onRestore}>
+          Restore my changes
+        </Button>
+        <Button size="sm" variant="secondary" onClick={onDiscard}>
+          Discard them
+        </Button>
+      </div>
+    </Alert>
+  );
 }

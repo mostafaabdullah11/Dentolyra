@@ -149,22 +149,45 @@ describe('Phase 2f — printable documents', () => {
 
 describe('Phase 2f — public document check', () => {
   const check = {
-    kind: 'prescription', status: 'valid', issuedOn: '2026-12-02', issuedBy: 'Dr. Layla Ahmed', clinic: 'Dental Clinic', patient: 'M. H.', birthYear: 1997,
-    title: 'Prescription', documentDate: '2026-12-02', doctor: 'Dr. Layla Ahmed', lines: ['Paracetamol', 'Ibuprofen'],
+    kind: 'prescription', status: 'valid', issuedOn: '2026-12-02', issuedBy: 'Dr. Layla Ahmed', clinic: 'Dental Clinic',
+    title: 'Prescription', documentDate: '2026-12-02', doctor: 'Dr. Layla Ahmed', facts: ['2 medicine(s)'], canConfirm: ['patient', 'birthDate', 'medicine'],
   };
 
-  it('confirms a matching document without signing in and shows initials only', async () => {
-    const { calls } = mockApi({ 'GET /api/public/clinic': clinic, 'GET /api/public/verify/ABCDEFGHJKMN': check });
+  it('confirms the document without signing in, reveals nothing about the patient, and checks a detail from the paper', async () => {
+    const user = userEvent.setup();
+    const { calls } = mockApi({
+      'GET /api/public/clinic': clinic,
+      'GET /api/public/verify/ABCDEFGHJKMN': check,
+      'POST /api/public/verify/ABCDEFGHJKMN/confirm': (_u: URL, init: { body?: string }) => ({ match: JSON.parse(init.body!).value === 'Ibuprofen 400 mg', againstCurrentRecord: false }),
+    });
     renderApp('/verify/ABCDEFGHJKMN', null);
-    expect(await screen.findByText('Matches the clinic’s record')).toBeInTheDocument();
-    expect(screen.getByText('M. H. · born 1997')).toBeInTheDocument();
-    expect(screen.getByText('Paracetamol')).toBeInTheDocument();
-    expect(screen.queryByText(/Maya Hassan/)).not.toBeInTheDocument();
-    expect(calls.some((c) => c.url === '/api/public/verify/ABCDEFGHJKMN')).toBe(true);
+    const checks = await screen.findByRole('list', { name: 'What this check confirms' });
+    expect(within(checks).getByText('Issued by the clinic')).toBeInTheDocument();
+    expect(within(checks).getByText('Matches the clinic’s record')).toBeInTheDocument();
+    expect(within(checks).getByText('The paper itself is not checked by the code')).toBeInTheDocument();
+    expect(screen.getByText('2 medicine(s)')).toBeInTheDocument();
+    expect(screen.queryByText(/Paracetamol|Maya|1997/)).not.toBeInTheDocument();
+
+    // Medicine is offered first for prescriptions.
+    expect(screen.getByLabelText('Detail')).toHaveValue('medicine');
+    await user.type(screen.getByLabelText('A medicine'), 'Ibuprofen 400 mg');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText('Matches')).toBeInTheDocument();
+    expect(screen.getByText('“Ibuprofen 400 mg” matches the printed record.')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Detail'), 'patient');
+    await user.type(screen.getByLabelText('Patient’s full name'), 'Someone Else');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText('Does not match')).toBeInTheDocument();
+    expect(screen.getByText(/the paper may have been altered/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { field: 'medicine', value: 'Ibuprofen 400 mg' },
+      { field: 'patient', value: 'Someone Else' },
+    ]);
   });
 
   it('warns when the record changed after printing', async () => {
-    mockApi({ 'GET /api/public/clinic': clinic, 'GET /api/public/verify/ABCDEFGHJKMN': { ...check, kind: 'visit-summary', status: 'changed', title: 'Visit summary', lines: [] } });
+    mockApi({ 'GET /api/public/clinic': clinic, 'GET /api/public/verify/ABCDEFGHJKMN': { ...check, kind: 'visit-summary', status: 'changed', title: 'Visit summary', facts: [], canConfirm: ['patient', 'birthDate'] } });
     renderApp('/verify/ABCDEFGHJKMN', null);
     expect(await screen.findByText('The record has changed since printing')).toBeInTheDocument();
   });

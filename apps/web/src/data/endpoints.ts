@@ -126,6 +126,14 @@ export interface EmergencyGrant {
   active: boolean;
 }
 
+/** API latency since the server started (route templates only). */
+export interface PerformanceSnapshot {
+  since: string;
+  slowThresholdMs: number;
+  routes: { route: string; count: number; p50: number; p95: number; max: number; slow: number; errors: number }[];
+  recentSlow: { at: string; method: string; route: string; status: number; ms: number }[];
+}
+
 /** Clinical lead only. */
 export const auditApi = {
   list: (filters: { action?: string; from?: IsoDate; to?: IsoDate; before?: number }) =>
@@ -134,6 +142,7 @@ export const auditApi = {
     ),
   actions: () => api.get<string[]>('/api/audit/actions'),
   emergencyAccess: () => api.get<EmergencyGrant[]>('/api/audit/emergency-access'),
+  performance: () => api.get<PerformanceSnapshot>('/api/ops/performance'),
 };
 
 export const portalApi = {
@@ -481,7 +490,29 @@ export const templateApi = {
 };
 
 /* ---------------- Multi-visit treatment plans (Phase 2e) ---------------- */
-export type PlanStatus = 'Draft' | 'Presented' | 'Accepted' | 'Declined' | 'Superseded' | 'Withdrawn';
+export type PlanStatus = 'Draft' | 'Presented' | 'Accepted' | 'Declined' | 'Superseded' | 'Withdrawn' | 'ConsentWithdrawn';
+export const WITHDRAWAL_METHODS = ['In person', 'By phone', 'In writing'] as const;
+export interface ConsentWithdrawal {
+  signerName: string;
+  signerRelationship: string;
+  method: (typeof WITHDRAWAL_METHODS)[number];
+  reason: string;
+  signature: string | null;
+  itemsDone: number;
+  itemsNotDone: number;
+  recordedAt: string;
+  recordedBy: string | null;
+  contentHash: string;
+  integrity: 'verified' | 'mismatch';
+}
+export interface ConsentWithdrawalInput {
+  signerName: string;
+  signerRelationship: (typeof SIGNER_RELATIONSHIPS)[number];
+  method: (typeof WITHDRAWAL_METHODS)[number];
+  reason: string;
+  consequencesExplained: boolean;
+  signature: string | null;
+}
 export const PLAN_PHASES = ['Urgent care', 'Disease control', 'Definitive treatment', 'Maintenance'] as const;
 export const PLAN_PRIORITIES = ['Urgent', 'High', 'Routine', 'Elective'] as const;
 export const SIGNER_RELATIONSHIPS = ['Patient', 'Parent', 'Guardian', 'Representative'] as const;
@@ -554,6 +585,7 @@ export interface TreatmentPlan {
   options: PlanOption[];
   progress: { done: number; total: number } | null;
   consent: PlanConsent | null;
+  withdrawal?: ConsentWithdrawal | null;
   consentTemplates: { accept: string; decline: string; doctor: string };
 }
 
@@ -611,7 +643,7 @@ export interface PortalPlan {
   id: string;
   title: string;
   notes: string | null;
-  status: 'Presented' | 'Accepted';
+  status: 'Presented' | 'Accepted' | 'ConsentWithdrawn';
   presentedOn: IsoDate | null;
   decidedOn: IsoDate | null;
   acceptedOptionId: string | null;
@@ -635,6 +667,7 @@ export const planApi = {
   decide: (id: string, version: number, body: PlanDecisionInput) => api.post<TreatmentPlan>(`/api/doctor/plans/${id}/decision`, { version, ...body }),
   revise: (id: string, version: number) => api.post<TreatmentPlan>(`/api/doctor/plans/${id}/revise`, { version }),
   withdraw: (id: string, version: number) => api.post<void>(`/api/doctor/plans/${id}/withdraw`, { version }),
+  withdrawConsent: (id: string, version: number, body: ConsentWithdrawalInput) => api.post<TreatmentPlan>(`/api/doctor/plans/${id}/withdraw-consent`, { version, ...body }),
 };
 
 /** Fills the server's consent wording exactly as the server does when it stores the record. */
@@ -661,16 +694,20 @@ export interface DocumentCheck {
   issuedOn: IsoDate;
   issuedBy: string | null;
   clinic: string;
-  patient: string;
-  birthYear: number | null;
   title: string | null;
   documentDate: IsoDate | null;
   doctor: string | null;
-  lines: string[];
+  /** Non-identifying counts ("2 medicine(s)"). */
+  facts: string[];
+  /** Details a reader may confirm from the paper (never revealed). */
+  canConfirm: ConfirmField[];
 }
+export type ConfirmField = 'patient' | 'birthDate' | 'medicine';
 export const documentApi = {
   issue: (kind: DocumentKind, entityId: string) => api.post<IssuedDocument>('/api/documents/issue', { kind, entityId }),
   verify: (code: string) => api.get<DocumentCheck>(`/api/public/verify/${encodeURIComponent(code)}`),
+  confirm: (code: string, field: ConfirmField, value: string) =>
+    api.post<{ match: boolean; againstCurrentRecord: boolean }>(`/api/public/verify/${encodeURIComponent(code)}/confirm`, { field, value }),
 };
 /** Shows a 12-character code in readable groups: ABCD-EFGH-JKMN. */
 export const formatCode = (code: string) => code.replace(/(.{4})(?=.)/g, '$1-');

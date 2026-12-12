@@ -13,7 +13,8 @@ import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
-import { templateSummary } from '../../features/templates/applyTemplate';
+import { templateSaveErrors, templateSummary } from '../../features/templates/applyTemplate';
+import { SaveErrors } from '../../features/templates/TemplateDialog';
 import { EXAM, SEVERITY } from '../../features/visit/visitDraft';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
@@ -178,14 +179,19 @@ function TemplateEditor({
   const [description, setDescription] = useState(template?.description ?? '');
   const [scope, setScope] = useState<VisitTemplate['scope']>(template?.scope ?? 'personal');
   const [c, setC] = useState<TemplateContent>(template ? structuredClone(template.content) : emptyContent());
-  const [error, setError] = useState<string>();
+  const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<TemplateContent>) => setC((cur) => ({ ...cur, ...patch }));
+  const [initial] = useState(() => JSON.stringify({ name, description, scope, c }));
+  const dirty = JSON.stringify({ name, description, scope, c }) !== initial;
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  /** Closing (Cancel, Escape, backdrop) never silently throws away edits. */
+  const requestClose = () => (dirty ? setConfirmingClose(true) : onClose());
   const procedures = labels(catalog.procedure, c.plan.map((p) => p.procedure));
   const medicines = labels(catalog.medication, c.prescriptions.map((p) => p.medication));
 
   async function save() {
-    if (name.trim().length < 3) return setError('Give the template a name of 3–60 characters.');
+    if (name.trim().length < 3) return setErrors(['Name: Give the template a name of 3–60 characters.']);
     const body = {
       ...c,
       notes: c.notes?.trim() || null,
@@ -193,14 +199,14 @@ function TemplateEditor({
       prescriptions: c.prescriptions.filter((p) => p.medication).map((p) => ({ ...p, instructions: p.instructions.trim() })),
     };
     setBusy(true);
-    setError(undefined);
+    setErrors([]);
     try {
       if (template) await templateApi.update(template.id, { version: template.version, name: name.trim(), description: description.trim() || null, active: template.active, content: body });
       else await templateApi.create({ name: name.trim(), description: description.trim() || null, scope, content: body });
       onSaved(name.trim());
     } catch (err) {
       if (err instanceof ApiError && err.isConflict) return onConflict();
-      setError(errorMessage(err));
+      setErrors(templateSaveErrors(err));
     } finally {
       setBusy(false);
     }
@@ -210,12 +216,12 @@ function TemplateEditor({
     <Dialog
       open
       wide
-      onClose={onClose}
+      onClose={requestClose}
       title={template ? `Edit “${template.name}”` : 'New visit template'}
       description="Everything here is a suggestion the doctor reviews in the visit. A template never stores patient details or a specific tooth."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={requestClose}>
             Cancel
           </Button>
           <Button loading={busy} onClick={() => void save()}>
@@ -225,11 +231,19 @@ function TemplateEditor({
       }
     >
       <div className="stack">
-        {error && (
-          <Alert tone="error" live>
-            {error}
+        {confirmingClose && (
+          <Alert tone="warning" title="Discard your changes to this template?" live>
+            <div className="row" style={{ marginTop: 'var(--sp-2)' }}>
+              <Button size="sm" variant="danger" onClick={onClose}>
+                Discard changes
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setConfirmingClose(false)}>
+                Keep editing
+              </Button>
+            </div>
           </Alert>
         )}
+        {errors.length > 0 && <SaveErrors errors={errors} />}
         <div className="grid-2">
           <TextField label="Template name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
           <TextField label="Description (optional)" maxLength={200} value={description} onChange={(e) => setDescription(e.target.value)} />

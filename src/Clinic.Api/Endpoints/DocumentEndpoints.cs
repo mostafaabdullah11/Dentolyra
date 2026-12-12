@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Clinic.Api.Endpoints;
 
 public sealed record IssueDocumentRequest(string? Kind, Guid EntityId);
+public sealed record ConfirmDetailRequest(string? Field, string? Value);
 
 /// <summary>
 /// Printed documents. Issuing records who printed what and gives the paper a verification code (QR). The public check
@@ -21,7 +22,8 @@ public static class DocumentEndpoints
     public const string Prescription = "prescription", VisitSummary = "visit-summary", Plan = "plan";
     const string Alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789"; // no 0/O, 1/I/L, U
 
-    sealed record Content(Guid PatientId, string Canonical, string Date, string? Doctor, string Title, string[] Lines);
+    /// <summary>Facts: non-identifying counts shown publicly. Medicines: never shown, only used to confirm a detail typed from the paper.</summary>
+    sealed record Content(Guid PatientId, string Canonical, string Date, string? Doctor, string Title, string[] Facts, string[] Medicines);
 
     static string Hash(string canonical) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
 
@@ -42,15 +44,15 @@ public static class DocumentEndpoints
                 var rx = v.Prescriptions.OrderBy(p => p.CreatedAt).ToList();
                 if (rx.Count == 0) return null;
                 var canonical = JsonSerializer.Serialize(new { v.Id, v.SignedAt, v.SignedBy, rx = rx.Select(p => new { p.Medication, p.Instructions }) });
-                return new Content(v.PatientId, canonical, date, doctor, "Prescription", rx.Select(p => p.Medication).ToArray());
+                return new Content(v.PatientId, canonical, date, doctor, "Prescription", [$"{rx.Count} medicine(s)"], rx.Select(p => p.Medication).ToArray());
             }
             var summary = JsonSerializer.Serialize(new
             {
                 v.Id, v.SignedAt, v.SignedBy, draft = Clinical.DraftDto(v), v.SafetyAcknowledgements,
                 amendments = v.Amendments.OrderBy(a => a.CreatedAt).Select(a => new { a.Id, a.Reason, a.Text, a.CreatedAt }),
             });
-            // Public lines never include the diagnosis or notes: only what lets a reader match the paper.
-            return new Content(v.PatientId, summary, date, doctor, "Visit summary", [$"{v.Prescriptions.Count} prescribed medicine(s)", v.Amendments.Count == 0 ? "No amendments" : $"{v.Amendments.Count} amendment(s)"]);
+            // Public facts never include the diagnosis, notes or medicine names.
+            return new Content(v.PatientId, summary, date, doctor, "Visit summary", [$"{v.Prescriptions.Count} medicine(s)", v.Amendments.Count == 0 ? "No amendments" : $"{v.Amendments.Count} amendment(s)"], v.Prescriptions.Select(p => p.Medication).ToArray());
         }
         if (kind == Plan)
         {
@@ -60,13 +62,17 @@ public static class DocumentEndpoints
             var canonical = JsonSerializer.Serialize(new { snapshot = PlanEndpoints.Snapshot(p), status = p.Status.ToString(), consent = consent?.ContentHash });
             var lines = new List<string> { $"{p.Options.Count} option(s)" };
             if (consent is not null) lines.Add(consent.Decision == PlanEndpoints.Accept ? "Accepted with signed consent" : "Declined (informed refusal signed)");
-            return new Content(p.PatientId, canonical, time.Date(p.PresentedAt ?? p.UpdatedAt)!, names.GetValueOrDefault(p.CreatedBy), "Treatment plan" /* the title is free text and may name a diagnosis */, lines.ToArray());
+            return new Content(p.PatientId, canonical, time.Date(p.PresentedAt ?? p.UpdatedAt)!, names.GetValueOrDefault(p.CreatedBy), "Treatment plan" /* the title is free text and may name a diagnosis */, lines.ToArray(), []);
         }
         return null;
     }
 
-    static string Initials(string fullName) =>
-        string.Join(" ", fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(3).Select(w => $"{char.ToUpperInvariant(w[0])}."));
+    /// <summary>Lower case, letters and digits only, single spaces: "Paracetamol  500mg" and "paracetamol 500 mg" compare equal.</summary>
+    static string Norm(string s) =>
+        string.Join(" ", new string(s.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>At most this many detail checks per document per hour (counted from the audit log), so names cannot be guessed at scale.</summary>
+    public const int DetailChecksPerHour = 10;
 
     public static IEndpointRouteBuilder MapDocumentEndpoints(this IEndpointRouteBuilder app)
     {
@@ -106,7 +112,6 @@ public static class DocumentEndpoints
             await db.SaveChangesAsync();
             if (doc is null) return Results.Problem("No document with this code was issued by the clinic. Check the code on the paper.", statusCode: 404, title: "Not found");
             var content = await Load(db, time, doc.Kind, doc.EntityId);
-            var patient = await db.Patients.AsNoTracking().FirstAsync(p => p.Id == doc.PatientId);
             var names = await Clinical.StaffNames(db);
             return Results.Ok(new
             {
@@ -115,13 +120,43 @@ public static class DocumentEndpoints
                 issuedOn = time.Date(doc.IssuedAt),
                 issuedBy = names.GetValueOrDefault(doc.IssuedBy),
                 clinic = "Dental Clinic",
-                patient = Initials(patient.FullName),
-                birthYear = patient.DateOfBirth?.Year,
                 title = content?.Title,
                 documentDate = content?.Date,
                 doctor = content?.Doctor,
-                lines = content?.Lines ?? [],
+                facts = content?.Facts ?? [],
+                canConfirm = content is null ? Array.Empty<string>() : content.Medicines.Length > 0 && doc.Kind == Prescription ? ["patient", "birthDate", "medicine"] : ["patient", "birthDate"],
             });
+        }).AllowAnonymous().RequireRateLimiting("public");
+
+        // Confirms one detail read from the paper (patient name, date of birth, or a medicine) without revealing it:
+        // the answer is only "matches" or "does not match". This checks the physical document's contents,
+        // which the code alone cannot: someone could alter the paper and keep the code.
+        app.MapPost("/api/public/verify/{code}/confirm", async (string code, ConfirmDetailRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var normalized = new string(code.ToUpperInvariant().Where(char.IsLetterOrDigit).ToArray());
+            var doc = normalized.Length == 12 ? await db.IssuedDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Code == normalized) : null;
+            if (doc is null) return Results.Problem("No document with this code was issued by the clinic.", statusCode: 404, title: "Not found");
+            var value = Norm(body.Value ?? "");
+            if (body.Field is not ("patient" or "birthDate" or "medicine") || value.Length < 3 || value.Length > 120)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["value"] = ["Type the detail exactly as printed (at least 3 characters)."] });
+
+            var since = time.UtcNow.AddHours(-1);
+            var recent = await db.Audit.CountAsync(a => a.Action == "DocumentDetailChecked" && a.EntityId == doc.Id.ToString() && a.At >= since);
+            if (recent >= DetailChecksPerHour)
+                return Results.Problem("Too many checks for this document. Try again later or contact the clinic.", statusCode: 429, title: "Too many checks");
+
+            var content = await Load(db, time, doc.Kind, doc.EntityId);
+            var patient = await db.Patients.AsNoTracking().FirstAsync(p => p.Id == doc.PatientId);
+            bool match = body.Field switch
+            {
+                "patient" => Norm(patient.FullName) == value,
+                "birthDate" => patient.DateOfBirth is { } dob && DateOnly.TryParse(body.Value, System.Globalization.CultureInfo.InvariantCulture, out var typed) && typed == dob,
+                _ => doc.Kind == Prescription && content is not null && content.Medicines.Any(m => Norm(m).Replace(" ", "") == value.Replace(" ", "") || (value.Length >= 4 && Norm(m).StartsWith(value + " "))),
+            };
+            // The audit row holds only the field and the result, never the typed value.
+            db.Audit.Add(new AuditEntry { At = time.UtcNow, ActorType = "Anonymous", Action = "DocumentDetailChecked", Entity = "IssuedDocument", EntityId = doc.Id.ToString(), Detail = $"{body.Field}:{(match ? "match" : "no match")}" });
+            await db.SaveChangesAsync();
+            return Results.Ok(new { match, againstCurrentRecord = content is null || Hash(content.Canonical) != doc.ContentHash });
         }).AllowAnonymous().RequireRateLimiting("public");
 
         return app;

@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** `086d92c` (Phase 2f) · **Deployment:** none (local only).
+**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** see §12 (independent-review fixes, after Phase 2f `086d92c`) · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -32,7 +32,8 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | Audit | System audit, international feature matrix, roadmap | Completed | `87dc26c` |
 | 1 | Foundation repair (audit findings F1–F12) | **Completed** | `489c64e` |
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
-| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | Planned (next) | — |
+| Review | Fixes for the independent review (§2a below) | **Completed** | see §12 |
+| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | Planned (next); design note `PHASE3_DESIGN.md` written | — |
 | 4 | Imaging centre | Planned | — |
 | 5 | Advanced AI | Planned | — |
 | 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
@@ -44,7 +45,7 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 **Size (tracked files, 2026-12-12):**
 - 311 files.
 - About 41,600 lines of C#, TypeScript and CSS, including generated EF Core migration files.
-- 96 API routes and 33 database tables.
+- 99 API routes and 34 database tables.
 
 ---
 
@@ -96,9 +97,24 @@ All slices are **Completed**.
 | 2c Examination and SOAP | **Structured examination:**<br>• Vital signs, extra-oral, 7 soft-tissue sites, oral hygiene and BPE per sextant.<br>• Validated on the server and frozen at signing.<br>• Rule-based blood-pressure prompt.<br><br>**Other:**<br>• SOAP view of the same structured data (nothing is generated).<br>• A signed visit shows the medical-history version it was signed with | `ExaminationTests.cs` (6), E2E `11` |
 | 2d Templates | **Visit templates** (personal or clinic-wide):<br>• Applying a template *merges* into the draft and never overwrites it.<br>• A preview shows what will be added, what is kept and what still needs doing.<br>• "Save this visit as a template".<br>• Management page and usage ranking.<br><br>Also added: client request time limits | `TemplateTests.cs` (3), `templates.test.tsx` (9), E2E `12` |
 | 2e Treatment plans | **Multi-visit treatment plans:**<br>• Up to 3 alternatives.<br>• 4 phases (urgent, disease control, definitive, maintenance) and 4 priorities.<br>• Side-by-side comparison with rule-based safety checks **per option**.<br><br>**Decision and consent:**<br>• Chair-side signature by the patient or a representative.<br>• Consent text, plan snapshot and signature are stored append-only, with a SHA-256 hash re-verified on every view.<br><br>**Progress:** accepted items are ticked in visits, and progress is *derived from signed visits*. Database triggers freeze presented and decided plans | `PlanEndpoints.cs`, `PlanIntegrityTriggers.cs`, `PlanTests.cs` (4), `plans.test.tsx` (7), E2E `13` |
-| 2f Printing and verification | **Printouts:**<br>• A5 prescription with English · Arabic labels.<br>• A4 visit summary (SOAP and amendments).<br>• A4 treatment plan with consent and signature.<br><br>**Verification:**<br>• Every printout carries a QR code and a 12-character code.<br>• The public `/verify/{code}` page recomputes the hash from the live record and reports "matches" or "changed since printing".<br>• Minimal disclosure: initials, birth year, date, doctor and medicine names only.<br>• Demo printouts say "not valid for dispensing" | `DocumentEndpoints.cs`, `DocumentTests.cs` (3), `printing.test.tsx` (10), E2E `14`, screenshots 22–27 |
+| 2f Printing and verification | **Printouts:**<br>• A5 prescription with English · Arabic labels.<br>• A4 visit summary (SOAP and amendments).<br>• A4 treatment plan with consent and signature.<br><br>**Verification:**<br>• Every printout carries a QR code and a 12-character code.<br>• The public `/verify/{code}` page recomputes the hash from the live record and reports "matches" or "changed since printing".<br>• Minimal disclosure (tightened after the review, §2a): no patient or medicine names; details on the paper can be confirmed one at a time.<br>• Demo printouts say "not valid for dispensing" | `DocumentEndpoints.cs`, `DocumentTests.cs` (3), `printing.test.tsx` (10), E2E `14`, screenshots 22–27 |
 
 Screenshots of Phase 1 and Phase 2 are in `docs/screenshots/phase-1/` (9 images) and `docs/screenshots/phase-2/` (27 images). They were captured from the running system by Playwright scripts in `apps/web/presentation/`.
+
+### 2a. Independent-review fixes (session of 2026-12-12)
+
+Each finding from the independent review, what was done, and the evidence. Screenshots: `docs/screenshots/review-fixes/` (11 images, script `apps/web/presentation/review-fixes.spec.ts`).
+
+| Review finding | Resolution | Status | Evidence |
+|---|---|---|---|
+| Visit step navigation clipped; notifications covering action buttons | Stepper rebuilt as a 7-column grid with full labels and connectors; on phones only numbered dots show (the step title is in the page). Toasts moved to the bottom centre, let clicks pass through, can be dismissed, and a new confirmation replaces older confirmations (an error is never pushed away by one) | Completed | screenshots 01, 05; E2E `06` mobile |
+| Public QR check exposed patient initials, birth year and medicine names | The public page now shows only issuer, document type and date, doctor and counts (for example "2 medicine(s)"). A pharmacist can **confirm a detail printed on the paper** (patient name, birth date, a medicine): the server answers match / no match only, never echoes data, logs only "field: match/no match", and allows 10 checks per code per hour | Completed | `DocumentTests.cs` (asserts no name, initials, birth year or medicine in the response; 429 after 10), `printing.test.tsx`, E2E `14` |
+| Distinguish verifying the electronic record from verifying the paper | The result is three explicit statements: issued by the clinic · matches (or has changed since printing) · **the paper itself is not checked by the code**; the confirm-a-detail form is how the paper's contents are checked | Completed | `VerifyPage.tsx`, E2E `14` |
+| Verify consent withdrawal, revision and later treatment | New **consent withdrawal** record: who, relationship, how received (in person with signature / by phone / in writing, no signature), reason, "consequences explained", items done and not done; append-only and SHA-256 hashed. Plan becomes "Consent withdrawn": remaining items disappear from visits, a visit draft that still links them cannot be signed (clear message), done work stays. Revising afterwards carries over only unfinished items. Timeline, audit and patient portal ("Stopped at your request") show it | Completed | `PlanTests.Withdrawing_consent_…` (validation, 403, tamper → `immutable:`, stale draft sign → 409, revise), `plans.test.tsx` (3 new), E2E `13` extended, screenshots 08–10 |
+| Patient-specific information in reusable templates, including free text | Server-side screen on every template text field (name, description, notes, complaints, findings, diagnosis, steps, prescriptions, referrals): phone/ID numbers, e-mail, chart codes, dates, "Mr./Mrs. Name" and any registered patient's full name are refused with a message naming the field; the offending text is never echoed or logged. Ordinary wording (doses, tooth numbers, durations) passes | Completed | `Services/TemplatePrivacy.cs`, `TemplateTests` (6-case theory + field coverage), `templates.test.tsx`, screenshot 06 |
+| Unsaved changes silently lost (navigation, signing, connection failure) | Visit drafts: unsaved changes are mirrored to this tab's session storage (scoped to the doctor, cleared on save, signing and sign-out); after a reload or conflict the doctor is offered **Restore / Discard** (with a warning if the server copy changed since); failed saves retry every 10 s and immediately when the browser reports it is back online; signing explains it was not signed because saving failed. Plan editor: leave-page guard with "Save and leave". Template editor: asks before discarding | Completed | `draftBackup.ts`, `draftSafety.test.tsx` (4), plan/template guard tests; real offline → online and aborted-save → reload → restore captured by Playwright (screenshots 02–03) |
+| Review prompts for incomplete examinations without forcing entries | The Review step lists what was not recorded (vital signs, extra-oral, soft-tissue sites "6 of 7 not examined", oral hygiene, BPE, dental chart), each a link to the step. It is not a blocker: blanks stay "not examined", never normal | Completed | `unrecordedChecks()` in `visitDraft.ts`, `examination.test.tsx`, screenshot 04 |
+| Intermittent "Opening visit…" delay | Now **instrumented**: every API response carries a `Server-Timing` header; per-endpoint latency (typical, 95th percentile, slowest, slow and error counts) by route template only, plus the latest requests over 1 s, logged as warnings and shown to the clinical lead (Audit log → Performance). In the screenshot run the first (cold) visit load took 539 ms server time, later ones 74 ms; no request exceeded 1 s. The original timeout has still not been reproduced | Partial (monitored, not proven fixed) | `Services/RequestTiming.cs`, `MonitoringTests.cs`, `monitoring.test.tsx`, screenshot 11 |
 
 ---
 
@@ -163,6 +179,11 @@ These were not in the roadmap's wording. They were added because they make the s
 | Bilingual (English · Arabic) printed labels with correct RTL markup | Usable in the target region before full Phase 9 i18n | 2f |
 | AI prompt split into "documented" and "not yet documented" facts, plus a rule-based validator of the model's answer | Reduces hallucinated plans and assessments from a small local model | Phase 0, hardened since |
 | Client request time limits | A stalled request becomes a retryable error, not an endless spinner | 2d |
+| "Confirm a detail from the paper" on the public check | Proves what is printed without publishing anything identifying | Review fixes |
+| Consent withdrawal as a hashed, append-only record | Stops remaining work everywhere at once while keeping done work and the original consent | Review fixes |
+| Privacy screen for reusable templates | Patient identifiers cannot leak into text reused for other patients | Review fixes |
+| Unsaved visit changes survive reloads, conflicts and lost connections | No silent loss; nothing clinical outlives the browser tab | Review fixes |
+| Built-in latency monitor (route templates only) | Slow screens become measurable instead of anecdotal | Review fixes |
 
 ---
 
@@ -226,7 +247,7 @@ The system is a modular monolith:
 | Treatment-plan lifecycle | `PlanIntegrityTriggers`: items are editable only in Draft, decided plans can only be superseded, Superseded and Withdrawn are final |
 | One visit per plan item; a step completed once | Unique (filtered) indexes |
 
-### Migrations (8)
+### Migrations (9)
 
 | Migration | Phase |
 |---|---|
@@ -238,8 +259,9 @@ The system is a modular monolith:
 | `VisitTemplates` | 2d |
 | `TreatmentPlans` | 2e |
 | `IssuedDocuments` | 2f |
+| `ConsentWithdrawal` | Review fixes |
 
-### Tables (33)
+### Tables (34)
 
 | Area | Tables |
 |---|---|
@@ -248,7 +270,7 @@ The system is a modular monolith:
 | Scheduling | `Services`, `BookingRequests`, `Appointments`, `AppointmentEvents`, `FollowUpContacts` |
 | Visits | `Visits`, `ToothFindings`, `TreatmentSteps`, `TreatmentCompletions`, `Prescriptions`, `Referrals`, `Amendments`, `AssistantNotes` |
 | Configuration | `Catalog`, `VisitTemplates` |
-| Treatment plans | `TreatmentPlans`, `TreatmentPlanOptions`, `TreatmentPlanItems`, `TreatmentConsents` |
+| Treatment plans | `TreatmentPlans`, `TreatmentPlanOptions`, `TreatmentPlanItems`, `TreatmentConsents`, `TreatmentConsentWithdrawals` |
 | Documents and audit | `IssuedDocuments`, `Audit`, `DataProtectionKeys` |
 
 ### API changes since the baseline
@@ -262,8 +284,9 @@ All routes require authentication by default. Public routes are explicitly anony
 | Terminology | `/api/catalog`, `/api/catalog/manage` |
 | Timeline | `/api/doctor/patients/{id}/timeline` |
 | Templates | `/api/templates`, `/api/templates/manage`, `POST /api/visits/{id}/templates/{tid}/applied` |
-| Treatment plans | `/api/doctor/patients/{pid}/plans`, `/api/doctor/plans/{id}`, plus `/present`, `/return-to-draft`, `/decision`, `/revise` and `/withdraw` |
-| Documents | `POST /api/documents/issue` (Doctor), `GET /api/public/verify/{code}` (anonymous, rate-limited, audited) |
+| Treatment plans | `/api/doctor/patients/{pid}/plans`, `/api/doctor/plans/{id}`, plus `/present`, `/return-to-draft`, `/decision`, `/revise`, `/withdraw` and `/withdraw-consent` |
+| Documents | `POST /api/documents/issue` (Doctor), `GET /api/public/verify/{code}` and `POST /api/public/verify/{code}/confirm` (anonymous, rate-limited, audited; confirm limited to 10 per code per hour) |
+| Monitoring | `GET /api/ops/performance` (clinical lead); `Server-Timing` header on every API response |
 | Visits | The draft PUT accepts a structured examination and plan-item links. Signing re-validates safety acknowledgements and plan links |
 
 ---
@@ -272,23 +295,23 @@ All routes require authentication by default. Public routes are explicitly anony
 
 Commands are run from the repository root unless noted. The backend tests use a real PostgreSQL database (`dental_clinic_test`). The E2E tests run against an isolated stack: API on 5180, web on 5373, database `dental_clinic_e2e`, real local AI model.
 
-| Suite | Command | Result (re-run 2026-12-12, commit `086d92c`) |
+| Suite | Command | Result (re-run 2026-12-12, review-fixes working tree, after `086d92c`) |
 |---|---|---|
-| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **126 passed, 0 failed** (38 s; API build 0 warnings, 0 errors) |
-| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **98 passed, 0 failed** (10 files, 10.9 s) |
+| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **135 passed, 0 failed** (39 s; API build 0 warnings, 0 errors) |
+| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **109 passed, 0 failed** (12 files) |
 | Web typecheck | `cd apps/web && npm run typecheck` | **clean** |
-| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **27 passed, 0 failed** (2.5 min; the real-model AI test took 20.7 s) |
+| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **27 passed, 0 failed** (1.6 min, real local AI model included) |
 
-**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 126):
+**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 135):
 
 | File | Attributes | File | Attributes |
 |---|---|---|---|
 | `FoundationTests` | 25 | `ExaminationTests` | 6 |
 | `AuthTests` | 17 | `BackupTests` | 6 |
 | `AssistantTests` | 13 | `TimelineTests` | 5 |
-| `TerminologyAndSafetyTests` | 12 | `PlanTests` | 4 |
-| `ClinicalAndPortalTests` | 10 | `TemplateTests` | 3 |
-| `SchedulingTests` | 9 | `DocumentTests` | 3 |
+| `TerminologyAndSafetyTests` | 12 | `PlanTests` | 5 |
+| `ClinicalAndPortalTests` | 10 | `TemplateTests` | 5 |
+| `SchedulingTests` | 9 | `DocumentTests` | 3 · `MonitoringTests` 1 |
 
 The tests cover normal paths, validation, permissions (403 for the wrong role or doctor), concurrency (parallel bookings, registrations and decisions), and database tamper attempts (direct SQL updates rejected with `immutable:`).
 
@@ -306,8 +329,8 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 - **Spec 10:** terminology and safety.
 - **Spec 11:** examination and SOAP.
 - **Spec 12:** templates.
-- **Spec 13:** treatment plans with a real mouse-drawn signature.
-- **Spec 14:** printing and verification, including print-media emulation and an anonymous browser context.
+- **Spec 13:** treatment plans with a real mouse-drawn signature, then consent withdrawn by phone (record, integrity badge, timeline).
+- **Spec 14:** printing and verification, including print-media emulation and an anonymous browser context; asserts no patient or medicine name on the public page and confirms printed details.
 
 **Trend:**
 
@@ -317,21 +340,25 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 | Phase 1 | 90 | 55 | 22 |
 | Phase 2e | 123 | 88 | 26 |
 | Phase 2f | 126 | 98 | 27 |
+| Review fixes | 135 | 109 | 27 |
 
 The full history is in `TEST_REPORT.md`.
 
-**Flakiness record:** during Phase 2a the golden-path E2E timed out three times at "Opening visit…" under heavy machine load. It was not reproduced afterwards, including 4/4 repeats with all 16 CPU cores saturated. It is mitigated by client request time limits but **not proven fixed** (`TEST_REPORT.md`, Phase 2d row).
+**Flakiness record:** during Phase 2a the golden-path E2E timed out three times at "Opening visit…" under heavy machine load. It was not reproduced afterwards, including 4/4 repeats with all 16 CPU cores saturated. It is mitigated by client request time limits and, since the review fixes, **measured on every request** (Server-Timing and the lead's Performance view). It is **not proven fixed** (`TEST_REPORT.md`, Phase 2d and review rows).
 
 ---
 
 ## 9. Known bugs, incomplete features and external blockers
 
 ### Known issues and limits (honest)
-- **No confirmed open bug.** Bugs found while reviewing Phase 2f screenshots were all fixed before the commit:
-  - The public check of a visit summary showed the diagnosis.
-  - An RTL separator rendered on the wrong side.
-  - The prescription list stretched to fill the page.
-- **Intermittent risk:** the "Opening visit…" timeout described in §8.
+- **No confirmed open bug.** Issues found while reviewing this session's screenshots were fixed before the commit:
+  - The current step label wrapped mid-word on phones ("Exami/nation").
+  - The plan header's time wrapped onto its own line, and page-level alerts touched the content below.
+  - Two confirmation toasts could stack over page content.
+- **Intermittent risk:** the "Opening visit…" timeout described in §8 is now measured on every request (§2a) but has not recurred, so its cause is still unknown.
+- **Unsaved-change backup is per browser tab** (session storage, by design for shared workstations). Closing the tab still shows the browser's leave-page warning, but a crash of the whole browser loses changes that never reached the server.
+- **Template privacy screen is a heuristic.** It catches the common identifiers and registered patient names; it cannot recognise every way a person might be described in free text.
+- **Latency figures live in memory** and reset when the API restarts (no long-term metrics store yet; Phase 10).
 - **Charting:**
   - One finding per tooth per visit.
   - No surfaces or per-tooth state over time (Phase 3).
@@ -403,7 +430,7 @@ The products named here are benchmarked from public documentation; the sources a
 These are ordered by value relative to risk. They are the author's own assessment.
 
 1. **Add a git remote and run CI before Phase 3.** Every result so far is from one machine, so this is the largest engineering risk. A private remote with the existing CI workflow would give off-machine history and independent test runs.
-2. **Design Phase 3 around a persistent per-tooth state model.** Use a base chart plus dated condition events (existing, planned, completed per surface). Perio, specialties, imaging links and patient education all depend on it. Plan items (2e) should reference these conditions.
+2. **Design Phase 3 around a persistent per-tooth state model.** Use a base chart plus dated condition events (existing, planned, completed per surface). Perio, specialties, imaging links and patient education all depend on it. Plan items (2e) should reference these conditions. *Adopted:* `PHASE3_DESIGN.md` records the approaches considered and this decision; no cleanly licensed full-dentition mesh set was found, so anatomy stays procedural (own code) and the clinic's own STL/PLY/OBJ scans get a separate viewer.
 3. **Arrange a clinical review session with a dentist.** It should validate the safety rules, blood-pressure thresholds, catalogues, templates and consent wording. Until then they are labelled demonstration content, which limits real-world credibility.
 4. **Build an AI evaluation harness before expanding AI (Phase 5).**
    - Use a fixed set of synthetic visits with expected outputs.

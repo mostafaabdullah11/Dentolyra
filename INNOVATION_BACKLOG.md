@@ -18,6 +18,12 @@ Legend: ●●● high · ●● medium · ● low.
 | Plan progress read from signed visits, never typed twice | Phase 2e | Ticking an accepted item in the visit is the only step; the portal updates on signing |
 | Printouts verifiable by QR code with minimal disclosure | Phase 2f | Anyone can scan a prescription, summary or plan and see whether it still matches the record; a later amendment or revision shows "changed". Public check shows initials, date, doctor and (for prescriptions) medicine names only |
 | Bilingual (English · Arabic) printed labels, demo printouts marked "not valid for dispensing" | Phase 2f | Arabic labels are marked `lang="ar" dir="rtl"` so they shape and order correctly |
+| "Confirm a detail from the paper" verification | Review fixes | The public page discloses nothing identifying; a pharmacist types what is printed (name, birth date, a medicine) and the server only says match / no match — it proves the paper's contents without publishing them. Rate-limited per code, outcome-only audit |
+| Consent withdrawal as a first-class, hashed record | Review fixes | Stops remaining work everywhere at once (visits, signing, portal) while keeping completed work and the original consent intact; a later revision starts from unfinished items |
+| Privacy screen for reusable templates | Review fixes | Catches phone/ID numbers, e-mails, chart codes, dates, honorific names and registered patient names in any template text; the error names the field and never echoes the text |
+| Unsaved changes survive reloads, conflicts and lost connections | Review fixes | Tab-scoped backup (nothing clinical outlives the tab), Restore / Discard offer, automatic retry when the connection returns |
+| "Not recorded in this visit" prompt | Review fixes | Lists unexamined areas at review as links; never forces an entry, so nothing is falsely recorded as normal |
+| Built-in latency monitor for the clinical lead | Review fixes | Per-endpoint typical / 95th-percentile / slowest times and slow-request log by route template (no identifiers); `Server-Timing` on every response for browser tools and tests |
 
 ## Candidates
 

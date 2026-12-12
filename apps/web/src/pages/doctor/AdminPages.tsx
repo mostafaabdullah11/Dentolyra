@@ -314,7 +314,7 @@ function DeactivateDialog({ account, onClose, onSaved }: { account: StaffAccount
 
 /* ---------------- Audit log (clinical lead) ---------------- */
 export function DoctorAuditPage() {
-  const [tab, setTab] = useState<'log' | 'emergency'>('log');
+  const [tab, setTab] = useState<'log' | 'emergency' | 'performance'>('log');
   return (
     <>
       <PageHeader
@@ -329,11 +329,12 @@ export function DoctorAuditPage() {
             options={[
               { value: 'log', label: 'All activity' },
               { value: 'emergency', label: 'Emergency access' },
+              { value: 'performance', label: 'Performance' },
             ]}
           />
         }
       />
-      {tab === 'log' ? <AuditLogCard /> : <EmergencyAccessCard />}
+      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : <PerformanceCard />}
     </>
   );
 }
@@ -432,5 +433,57 @@ function EmergencyAccessCard() {
         )}
       </Async>
     </Card>
+  );
+}
+
+/** Server response times by endpoint since the API started — used to watch for slow screens (e.g. opening a visit). */
+function PerformanceCard() {
+  const state = useAsync(() => auditApi.performance(), []);
+  return (
+    <Async state={state}>
+      {(p) => (
+        <div className="stack">
+          <Card
+            title="Server response times"
+            subtitle={`Since the API started (${when(p.since)}). Server time only, by endpoint; requests over ${p.slowThresholdMs / 1000} s count as slow. No patient details are kept.`}
+            padded={false}
+            actions={
+              <Button variant="secondary" size="sm" onClick={state.reload}>
+                Refresh
+              </Button>
+            }
+          >
+            <DataTable
+              caption="Response times by endpoint"
+              rows={p.routes}
+              rowKey={(r) => r.route}
+              empty={<EmptyState compact bare icon="activity" title="No requests recorded yet" />}
+              columns={[
+                { key: 'route', header: 'Endpoint', kind: 'primary', render: (r) => <code className="hash">{r.route}</code> },
+                { key: 'count', header: 'Requests', render: (r) => r.count },
+                { key: 'p50', header: 'Typical', render: (r) => `${r.p50} ms` },
+                { key: 'p95', header: '95th percentile', render: (r) => (r.p95 >= p.slowThresholdMs ? <Badge tone="warning">{r.p95} ms</Badge> : `${r.p95} ms`) },
+                { key: 'max', header: 'Slowest', render: (r) => `${r.max} ms` },
+                { key: 'slow', header: 'Slow / errors', render: (r) => `${r.slow} / ${r.errors}` },
+              ]}
+            />
+          </Card>
+          <Card title="Recent slow requests" padded={false}>
+            <DataTable
+              caption="Recent slow requests"
+              rows={p.recentSlow}
+              rowKey={(r) => `${r.at}-${r.route}`}
+              empty={<EmptyState compact bare icon="check" title="No slow requests" body={`Nothing has taken longer than ${p.slowThresholdMs / 1000} s.`} />}
+              columns={[
+                { key: 'at', header: 'When', kind: 'time', render: (r) => when(r.at) },
+                { key: 'route', header: 'Endpoint', kind: 'primary', render: (r) => <code className="hash">{`${r.method} ${r.route}`}</code> },
+                { key: 'status', header: 'Result', render: (r) => r.status },
+                { key: 'ms', header: 'Time', render: (r) => `${r.ms} ms` },
+              ]}
+            />
+          </Card>
+        </div>
+      )}
+    </Async>
   );
 }

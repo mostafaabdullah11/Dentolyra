@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { templateApi, type VisitTemplate } from '../../data/endpoints';
-import { errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Choice';
@@ -10,7 +9,7 @@ import { CheckboxField, SearchField, TextField } from '../../components/ui/Field
 import { Async, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import type { VisitDraft } from '../visit/visitDraft';
-import { applyTemplate, templateFromDraft, templateSummary, type TemplateSection } from './applyTemplate';
+import { applyTemplate, templateFromDraft, templateSaveErrors, templateSummary, type TemplateSection } from './applyTemplate';
 
 const SECTIONS: { id: TemplateSection; label: string }[] = [
   { id: 'diagnosis', label: 'Complaint, findings and assessment' },
@@ -152,20 +151,22 @@ function SaveTemplate({ draft, canShareWithClinic, onSaved }: { draft: VisitDraf
   const [description, setDescription] = useState('');
   const [scope, setScope] = useState<'personal' | 'clinic'>('personal');
   const [sections, setSections] = useState<TemplateSection[]>(['diagnosis', 'exam', 'plan', 'prescriptions', 'referrals', 'notes']);
-  const [error, setError] = useState<string>();
+  const [nameError, setNameError] = useState<string>();
+  const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const content = templateFromDraft(draft, sections);
 
   async function save() {
-    if (name.trim().length < 3) return setError('Give the template a name of 3–60 characters.');
+    if (name.trim().length < 3) return setNameError('Give the template a name of 3–60 characters.');
     setBusy(true);
-    setError(undefined);
+    setNameError(undefined);
+    setErrors([]);
     try {
       await templateApi.create({ name: name.trim(), description: description.trim() || null, scope, content });
       toast(`Template “${name.trim()}” saved`);
       onSaved();
     } catch (err) {
-      setError(errorMessage(err));
+      setErrors(templateSaveErrors(err));
     } finally {
       setBusy(false);
     }
@@ -173,8 +174,9 @@ function SaveTemplate({ draft, canShareWithClinic, onSaved }: { draft: VisitDraf
 
   return (
     <div className="stack">
+      {errors.length > 0 && <SaveErrors errors={errors} />}
       <div className="grid-2">
-        <TextField label="Template name" maxLength={60} value={name} error={error} onChange={(e) => setName(e.target.value)} />
+        <TextField label="Template name" maxLength={60} value={name} error={nameError} onChange={(e) => setName(e.target.value)} />
         <TextField label="Description (optional)" maxLength={200} value={description} onChange={(e) => setDescription(e.target.value)} />
       </div>
       {canShareWithClinic && (
@@ -203,5 +205,22 @@ function SaveTemplate({ draft, canShareWithClinic, onSaved }: { draft: VisitDraf
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Server validation for a template save, one line per part of the template (e.g. privacy screening of free text). */
+export function SaveErrors({ errors }: { errors: string[] }) {
+  return (
+    <Alert tone="error" live title="The template was not saved">
+      {errors.length === 1 ? (
+        errors[0]
+      ) : (
+        <ul className="alert__list">
+          {errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      )}
+    </Alert>
   );
 }

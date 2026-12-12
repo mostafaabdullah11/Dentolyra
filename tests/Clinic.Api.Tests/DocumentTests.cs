@@ -49,12 +49,40 @@ public sealed class DocumentTests(ClinicApiFactory f)
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var check = await Api.Body(res);
         Assert.Equal("valid", check.Str("status"));
-        Assert.Equal("Paracetamol 500 mg", check.GetProperty("lines")[0].GetString());
+        Assert.Equal("1 medicine(s)", check.GetProperty("facts")[0].GetString());
         Assert.Equal(Flow.LaylaName, check.Str("doctor"));
         var raw = await res.Content.ReadAsStringAsync();
-        Assert.DoesNotContain("Print Rx", raw);           // no full name
+        Assert.DoesNotContain("Print Rx", raw);           // no name
+        Assert.DoesNotContain("P. R.", raw);              // not even initials
+        Assert.DoesNotContain("1992", raw);               // no birth year
+        Assert.DoesNotContain("Paracetamol", raw);        // no medicine names
         Assert.DoesNotContain("every 6 hours", raw);      // no instructions
-        Assert.Matches(@"^P\. R\. [A-Z0-9]\.$", check.Str("patient"));
+        Assert.False(check.TryGetProperty("patient", out _));
+
+        // Details read from the paper can be confirmed, never revealed.
+        var fullName = (await layla.Json($"/api/visits/{visit}")).GetProperty("patient").Str("fullName");
+        async Task<bool> Confirm(string field, string value)
+        {
+            var r = await anonymous.Post($"/api/public/verify/{code}/confirm", new { field, value });
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            var b = await Api.Body(r);
+            Assert.False(b.GetProperty("againstCurrentRecord").GetBoolean());
+            return b.GetProperty("match").GetBoolean();
+        }
+        Assert.True(await Confirm("patient", fullName.ToUpperInvariant()));       // case and spacing do not matter
+        Assert.False(await Confirm("patient", "Someone Else"));
+        Assert.True(await Confirm("birthDate", "1992-03-04"));
+        Assert.False(await Confirm("birthDate", "1992-03-05"));
+        Assert.True(await Confirm("medicine", "paracetamol 500mg"));
+        Assert.True(await Confirm("medicine", "Paracetamol"));                    // the name without the strength
+        Assert.False(await Confirm("medicine", "Amoxicillin"));
+        Assert.False(await Confirm("medicine", "Para"));                          // partial words do not count
+        Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.Post($"/api/public/verify/{code}/confirm", new { field = "phone", value = "0100" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.Post("/api/public/verify/AAAAAAAAAAAA/confirm", new { field = "patient", value = "abc" })).StatusCode);
+        // 8 checks so far; 2 more are allowed this hour, then guessing is stopped.
+        Assert.False(await Confirm("patient", "Guess One"));
+        Assert.False(await Confirm("patient", "Guess Two"));
+        Assert.Equal((HttpStatusCode)429, (await anonymous.Post($"/api/public/verify/{code}/confirm", new { field = "patient", value = "Guess Three" })).StatusCode);
 
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.Get("/api/public/verify/AAAAAAAAAAAA")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.Get("/api/public/verify/short")).StatusCode);
@@ -64,6 +92,7 @@ public sealed class DocumentTests(ClinicApiFactory f)
         var ex = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync($"UPDATE clinic.\"IssuedDocuments\" SET \"ContentHash\" = 'x' WHERE \"Code\" = '{code}'"));
         Assert.StartsWith("immutable:", ex.MessageText);
         Assert.True(await db.Audit.AnyAsync(a => a.Action == "DocumentPrinted" && a.Detail == code));
+        Assert.False(await db.Audit.AnyAsync(a => a.Action == "DocumentDetailChecked" && a.Detail!.Contains("Guess"))); // typed values are never stored
     }
 
     [Fact]

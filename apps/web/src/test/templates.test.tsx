@@ -216,4 +216,26 @@ describe('Phase 2d — template management page', () => {
     expect(body.content.plan).toEqual([{ procedure: 'Cleaning / scaling', onVisitTooth: false, status: 'Completed' }]);
     expect(body.content.oralHygiene).toBe('Fair');
   });
+
+  it('shows which part of a template looks patient-specific, and never discards edits without asking', async () => {
+    mockApi({
+      'GET /api/templates/manage': [],
+      'POST /api/templates': () =>
+        new Response(JSON.stringify({ title: 'One or more validation errors occurred.', errors: { notes: ['This looks like patient-specific information (a phone or ID number). Templates are reused for other patients: remove it.'] } }), { status: 400, headers: { 'Content-Type': 'application/json' } }),
+    });
+    renderApp('/doctor/templates', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'New template' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New visit template' });
+    await userEvent.type(within(dialog).getByLabelText('Template name'), 'Pain review');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save template' }));
+    expect(await within(dialog).findByText(/^Notes: This looks like patient-specific information \(a phone or ID number\)/)).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(within(dialog).getByText('Discard your changes to this template?')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    expect(within(dialog).getByLabelText('Template name')).toHaveValue('Pain review');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByRole('dialog', { name: 'New visit template' })).not.toBeInTheDocument();
+  });
 });

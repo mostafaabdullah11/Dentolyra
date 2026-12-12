@@ -23,6 +23,10 @@ public static class HealthEndpoints
             })
             .AllowAnonymous();
 
+        // Latency by endpoint since the API started (route templates only, no identifiers). Clinical lead only.
+        app.MapGet("/api/ops/performance", (Clinic.Api.Services.RequestTimings timings) => Results.Ok(timings.Snapshot()))
+            .RequireAuthorization(Clinic.Domain.Policies.StaffProvisioning);
+
         return app;
     }
 

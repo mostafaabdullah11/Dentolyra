@@ -103,4 +103,59 @@ public sealed class TemplateTests(ClinicApiFactory f)
         Assert.Equal(HttpStatusCode.OK, (await layla.Post($"/api/visits/{visitId}/sign", new { version = v.GetProperty("version").GetUInt32(), confirmed = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await layla.Post(url, new { })).StatusCode);
     }
+
+    static object Privacy(string? notes = null, string? instructions = null, string? referral = null, string complaint = "Tooth pain") => new
+    {
+        complaints = new[] { complaint }, findings = Array.Empty<string>(), category = (string?)null, severity = (string?)null, notes,
+        plan = Array.Empty<object>(),
+        prescriptions = instructions is null ? Array.Empty<object>() : new object[] { new { medication = "Ibuprofen 400 mg", instructions } },
+        referrals = referral is null ? Array.Empty<string>() : new[] { referral }, softTissuesNormal = false, oralHygiene = (string?)null,
+    };
+
+    [Theory]
+    [InlineData("Call back on 0100 000 0101 if pain persists.", "notes", "phone or ID number")]
+    [InlineData("Send results to someone@example.test.", "notes", "e-mail")]
+    [InlineData("Same as P-1001.", "notes", "chart code")]
+    [InlineData("Review on 14/06/2027.", "notes", "date")]
+    [InlineData("Discussed with Mrs. Hassan.", "notes", "person’s name")]
+    [InlineData("Maya Hassan prefers mornings.", "notes", "patient’s name")]
+    public async Task Templates_refuse_free_text_that_looks_patient_specific(string notes, string field, string kind)
+    {
+        var layla = await f.Doctor();
+        var response = await layla.Post("/api/templates", new { name = Unique("Privacy"), scope = "personal", content = Privacy(notes) });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        var errors = JsonDocument.Parse(body).RootElement.GetProperty("errors");
+        Assert.Contains(kind, errors.GetProperty(field)[0].GetString());
+        // The offending text is never echoed back.
+        Assert.DoesNotContain(notes, body);
+    }
+
+    [Fact]
+    public async Task Template_privacy_checks_every_free_text_field_but_allows_ordinary_clinical_wording()
+    {
+        var layla = await f.Doctor();
+        async Task<JsonElement> Errors(object content, string? name = null, string? description = null)
+        {
+            var r = await layla.Post("/api/templates", new { name = name ?? Unique("Privacy"), description, scope = "personal", content });
+            Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+            return JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("errors");
+        }
+        Assert.True((await Errors(Privacy(instructions: "Take after meals; phone 01000000101"))).TryGetProperty("prescriptions", out _));
+        Assert.True((await Errors(Privacy(referral: "Dr. Clinic, ref 2026-12-03"))).TryGetProperty("referrals", out _));
+        Assert.True((await Errors(Privacy(), description: "For maya@example.test")).TryGetProperty("description", out _));
+        Assert.True((await Errors(Privacy(), name: "Maya Hassan follow-up")).TryGetProperty("name", out _));
+
+        // Doses, tooth numbers, durations and short counts are ordinary template content.
+        var ok = await layla.Post("/api/templates", new
+        {
+            name = Unique("Post-extraction 36"), scope = "personal",
+            content = Privacy(notes: "Review tooth 36 in 7–10 days. Bite on gauze 30 min.", instructions: "1 tablet every 8 hours for 3 days, maximum 1200 mg/day."),
+        });
+        Assert.Equal(HttpStatusCode.Created, ok.StatusCode);
+        // Editing is screened too.
+        var t = await Api.Body(ok);
+        var edit = await layla.Put($"/api/templates/{t.Id()}", new { version = t.GetProperty("version").GetUInt32(), name = t.Str("name"), description = (string?)null, active = true, content = Privacy(notes: "Patient code P-1002") });
+        Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
+    }
 }

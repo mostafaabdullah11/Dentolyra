@@ -121,6 +121,7 @@
   border: 1px solid var(--c-border); background: var(--c-surface); line-height: 1.45;
 }
 .alert > svg { flex: none; margin-top: 1px; }
+.alert__list { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .alert--info { background: #f1f8fb; border-color: #d4e9f1; color: #1f4b62; }
 .alert--warning { background: var(--c-warning-soft); border-color: #f2dfb8; color: #5c3d00; }
 .alert--error { background: var(--c-error-soft); border-color: #f2c9cf; color: #7d1f2d; }
@@ -148,6 +149,8 @@
 
 /* ---------- Page header ---------- */
 .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-5); }
+.page-header ~ .alert { margin-bottom: var(--sp-4); }
+.nowrap { white-space: nowrap; }
 .page-header__title { font-size: clamp(1.5rem, 2.4vw, 1.875rem); letter-spacing: -0.02em; margin-top: 4px; }
 .page-header__subtitle { color: var(--c-muted); margin-top: 6px; max-width: 64ch; }
 .page-header__actions { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: flex-start; }

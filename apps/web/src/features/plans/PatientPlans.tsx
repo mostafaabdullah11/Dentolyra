@@ -51,7 +51,7 @@ export function PatientPlans({ patientId }: { patientId: string }) {
                     <span className="list__meta">
                       {p.acceptedOption ? `Accepted: ${p.acceptedOption}` : p.options === 1 ? '1 option' : `${p.options} options`} · {p.createdBy ?? '—'}
                     </span>
-                    {p.progress && p.status === 'Accepted' && <PlanProgress done={p.progress.done} total={p.progress.total} />}
+                    {p.progress && (p.status === 'Accepted' || p.status === 'ConsentWithdrawn') && <PlanProgress done={p.progress.done} total={p.progress.total} />}
                   </div>
                   <Badge tone={PLAN_STATUS[p.status].tone}>{PLAN_STATUS[p.status].label}</Badge>
                 </li>

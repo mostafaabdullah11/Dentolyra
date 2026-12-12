@@ -68,6 +68,42 @@ public static class PlanIntegrityTriggers
           FOR EACH ROW EXECUTE FUNCTION clinic.fn_append_only();
         """;
 
+    /// <summary>
+    /// Review fix: consent can be withdrawn after acceptance. Allowed paths become
+    /// Accepted → Superseded/ConsentWithdrawn and ConsentWithdrawn → Superseded (a revised plan may resume the work);
+    /// the decision fields stay frozen. Withdrawal records are append-only.
+    /// </summary>
+    public static string ConsentWithdrawal() => """
+        CREATE OR REPLACE FUNCTION clinic.fn_protect_plan() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+          IF OLD."Status" = 'Draft' THEN
+            IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+            RETURN NEW;
+          END IF;
+          IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'immutable: treatment plan % was presented and cannot be deleted', OLD."Id";
+          END IF;
+          IF (to_jsonb(NEW) - ARRAY['Status','DecidedAt','AcceptedOptionId','UpdatedAt','UpdatedBy','PresentedAt'])
+             <> (to_jsonb(OLD) - ARRAY['Status','DecidedAt','AcceptedOptionId','UpdatedAt','UpdatedBy','PresentedAt']) THEN
+            RAISE EXCEPTION 'immutable: treatment plan % was presented; revise it instead', OLD."Id";
+          END IF;
+          IF OLD."Status" IN ('Accepted','Declined','ConsentWithdrawn') THEN
+            IF NEW."AcceptedOptionId" IS DISTINCT FROM OLD."AcceptedOptionId" OR NEW."DecidedAt" IS DISTINCT FROM OLD."DecidedAt"
+               OR NOT (NEW."Status" = 'Superseded' OR (OLD."Status" = 'Accepted' AND NEW."Status" = 'ConsentWithdrawn')) THEN
+              RAISE EXCEPTION 'immutable: the decision on treatment plan % is recorded; revise the plan instead', OLD."Id";
+            END IF;
+          ELSIF OLD."Status" IN ('Superseded','Withdrawn') THEN
+            RAISE EXCEPTION 'immutable: treatment plan % is %', OLD."Id", lower(OLD."Status");
+          END IF;
+          RETURN NEW;
+        END $$;
+
+        DROP TRIGGER IF EXISTS trg_append_only ON clinic."TreatmentConsentWithdrawals";
+        CREATE TRIGGER trg_append_only BEFORE UPDATE OR DELETE ON clinic."TreatmentConsentWithdrawals"
+          FOR EACH ROW EXECUTE FUNCTION clinic.fn_append_only();
+        """;
+
     public static string Drop() => """
         DROP TRIGGER IF EXISTS trg_append_only ON clinic."TreatmentConsents";
         DROP TRIGGER IF EXISTS trg_protect_plan_content ON clinic."TreatmentPlanItems";

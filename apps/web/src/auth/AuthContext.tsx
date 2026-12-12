@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, apiRequest, setUnauthorizedHandler } from '../lib/api';
 import { isRole, type Role } from './roles';
+import { draftBackup } from '../features/visit/draftBackup';
 
 export interface SessionUser {
   id: string;
@@ -84,6 +85,8 @@ export function AuthProvider({ children, initialSession }: { children: ReactNode
   );
 
   const signOut = useCallback(async (reason: SignOutReason = 'user') => {
+    // A deliberate sign-out leaves nothing clinical behind in this tab (an expired session keeps the backup for the same doctor).
+    if (reason === 'user') draftBackup.clearAll();
     setSession(null);
     setEndedReason(reason);
     try {

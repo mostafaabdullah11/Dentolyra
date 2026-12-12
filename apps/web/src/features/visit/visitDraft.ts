@@ -137,6 +137,25 @@ export function finalizeBlockers(draft: VisitDraft) {
   return blockers;
 }
 
+/**
+ * Parts of a routine examination that were not recorded in this visit. Shown on the Review step as a gentle prompt,
+ * never a blocker: what was not examined is recorded as "not examined", never assumed normal.
+ */
+export function unrecordedChecks(draft: VisitDraft): { step: StepId; label: string }[] {
+  const e = draft.examination;
+  const out: { step: StepId; label: string }[] = [];
+  if (e.bpSystolic == null && e.pulse == null) out.push({ step: 'exam', label: 'Vital signs (blood pressure, pulse)' });
+  const extra = [e.facialSymmetry && 'face', e.tmj && 'TMJ', e.lymphNodes && 'lymph nodes', e.maxOpeningMm != null && 'opening'].filter(Boolean);
+  if (extra.length === 0) out.push({ step: 'exam', label: 'Extra-oral examination (face, TMJ, lymph nodes, mouth opening)' });
+  const sites = EXAM.softTissueSites.length - new Set(e.softTissue.map((s) => s.site)).size;
+  if (sites === EXAM.softTissueSites.length) out.push({ step: 'exam', label: 'Soft-tissue examination' });
+  else if (sites > 0) out.push({ step: 'exam', label: `Soft tissues: ${sites} of ${EXAM.softTissueSites.length} sites not examined` });
+  if (!e.oralHygiene) out.push({ step: 'exam', label: 'Oral hygiene' });
+  if (!e.bpe.some(Boolean)) out.push({ step: 'exam', label: 'Periodontal screening (BPE)' });
+  if (draft.toothFindings.length === 0) out.push({ step: 'chart', label: 'Dental chart (no tooth findings)' });
+  return out;
+}
+
 export const STEPS = [
   { id: 'history', label: 'History' },
   { id: 'exam', label: 'Examination' },

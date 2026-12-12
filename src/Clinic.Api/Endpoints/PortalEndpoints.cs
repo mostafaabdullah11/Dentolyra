@@ -142,7 +142,7 @@ public static class PortalEndpoints
                 .ToListAsync();
             // Treatment plans the patient has been shown (presented) or has accepted; drafts and replaced plans stay internal.
             var plans = await db.TreatmentPlans.AsNoTracking().Include(p => p.Options.OrderBy(o => o.SortOrder)).ThenInclude(o => o.Items.OrderBy(i => i.SortOrder)).AsSplitQuery()
-                .Where(p => p.PatientId == patientId && (p.Status == PlanStatus.Presented || p.Status == PlanStatus.Accepted)).OrderByDescending(p => p.UpdatedAt).ToListAsync();
+                .Where(p => p.PatientId == patientId && (p.Status == PlanStatus.Presented || p.Status == PlanStatus.Accepted || p.Status == PlanStatus.ConsentWithdrawn)).OrderByDescending(p => p.UpdatedAt).ToListAsync();
             var planProgress = await PlanEndpoints.Progress(db, time, plans.Select(p => p.Id));
             AuditLog.Add(db, http.User, "PortalCareViewed", "Patient", patientId);
             await db.SaveChangesAsync();

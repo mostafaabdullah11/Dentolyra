@@ -17,7 +17,7 @@ import { EmptyState, LoadingState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { webglAvailable } from '../odontogram/Odontogram3D';
 import { SoapNote, examLines } from './SoapNote';
-import { SEVERITY, STEPS, examIsEmpty, finalizeBlockers, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
+import { SEVERITY, STEPS, examIsEmpty, finalizeBlockers, unrecordedChecks, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
 
 const Odontogram3D = lazy(() => import('../odontogram/Odontogram3D'));
 
@@ -589,6 +589,10 @@ function EarlierPlan({ draft, dispatch, visit, readOnly }: Pick<StepProps, 'draf
 }
 
 export function TreatmentStep({ draft, dispatch, visit, catalog, alerts, readOnly }: StepProps) {
+  // A linked plan item that is no longer open: the plan was revised or the patient withdrew consent after this draft was saved.
+  const openIds = new Set((visit.openPlanItems ?? []).map((o) => o.id));
+  const isStale = (p: { planItemId?: string | null }) => !readOnly && !!p.planItemId && !openIds.has(p.planItemId);
+  const staleCount = draft.plan.filter(isStale).length;
   const [procedure, setProcedure] = useState('');
   const [tooth, setTooth] = useState(draft.tooth);
   const [doneToday, setDoneToday] = useState(false);
@@ -622,16 +626,21 @@ export function TreatmentStep({ draft, dispatch, visit, catalog, alerts, readOnl
           </div>
         </>
       )}
+      {staleCount > 0 && (
+        <Alert tone="warning" title="Treatment plan changed">
+          {staleCount === 1 ? 'One item is' : `${staleCount} items are`} linked to a treatment plan that is no longer accepted (it was revised, or the patient withdrew consent). Remove {staleCount === 1 ? 'it' : 'them'} to save and sign this visit.
+        </Alert>
+      )}
       <h3>Plan ({draft.plan.length})</h3>
       {draft.plan.length ? (
         <ul className="list list--boxed">
           {draft.plan.map((p, i) => (
-            <li key={`${i}-${p.procedure}`} className="list__item">
+            <li key={`${i}-${p.procedure}`} className={isStale(p) ? 'list__item list__item--stale' : 'list__item'}>
               <div>
                 <div className="list__title">{p.procedure}</div>
                 <div className="list__meta">
                   {p.tooth ? `Tooth ${p.tooth}` : 'General plan'} · {p.status === 'Completed' ? 'Done today' : 'Planned'}
-                  {p.planItemId ? ' · from the accepted treatment plan' : ''}
+                  {p.planItemId ? (isStale(p) ? ' · plan no longer accepted: remove' : ' · from the accepted treatment plan') : ''}
                 </div>
               </div>
               <span className="actions">
@@ -756,6 +765,7 @@ export function ReviewStep({
   setAck: (code: string, reason: string) => void;
 }) {
   const blockers = finalizeBlockers(draft);
+  const unrecorded = readOnly ? [] : unrecordedChecks(draft);
   const mustAcknowledge = readOnly ? [] : alerts.filter((a) => a.requiresAcknowledgement);
   const unacknowledged = mustAcknowledge.filter((a) => (acks[a.code] ?? '').trim().length < 5);
   const shared = draft.plan.filter((p) => p.shared).length + draft.prescriptions.filter((p) => p.shared).length + draft.referrals.filter((r) => r.shared).length;
@@ -863,6 +873,19 @@ export function ReviewStep({
         </Alert>
       ) : (
         <>
+          {unrecorded.length > 0 && (
+            <section className="subcard stack stack--sm unrecorded" aria-label="Not recorded in this visit">
+              <h3>Not recorded in this visit</h3>
+              <p className="field__hint">Nothing here is required. If you examined something, record it now; anything left blank is kept as “not examined”, never as normal.</p>
+              <ul className="unrecorded__list">
+                {unrecorded.map((u) => (
+                  <li key={u.label}>
+                    <Link to={stepHref(u.step)}>{u.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {blockers.length ? (
             <Alert tone="warning" title="Before you sign">
               <ul className="blockers">

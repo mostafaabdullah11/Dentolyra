@@ -416,7 +416,7 @@ public static class ClinicalEndpoints
             {
                 var stillOpen = (await PlanEndpoints.OpenItems(db, v.PatientId, v.Id)).Select(i => i.Id).ToHashSet();
                 if (!planItemIds.All(stillOpen.Contains))
-                    return Results.Problem("A treatment plan linked to this visit was revised or replaced. Open the Treatment step, update the linked items and sign again.", statusCode: 409, title: "Treatment plan changed");
+                    return Results.Problem("A treatment plan linked to this visit was revised, replaced or its consent withdrawn. Open the Treatment step, remove or update the linked items and sign again.", statusCode: 409, title: "Treatment plan changed");
             }
             v.SafetyAcknowledgements = high.Select(a => new SafetyAcknowledgement(a.Code, a.Title, given[a.Code]!, now)).ToList();
             foreach (var a in high) AuditLog.Add(db, http.User, "SafetyAlertOverridden", "Visit", v.Id, a.Code);

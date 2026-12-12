@@ -14,6 +14,7 @@ public sealed record PlanItemInput(int Phase, string? Priority, string? Procedur
 public sealed record PlanOptionInput(string? Title, bool Recommended, string? Benefits, string? Considerations, PlanItemInput[]? Items);
 public sealed record PlanUpdateRequest(uint Version, string? Title, string? Notes, PlanOptionInput[]? Options);
 public sealed record PlanVersionRequest(uint Version);
+public sealed record ConsentWithdrawalRequest(uint Version, string? SignerName, string? SignerRelationship, string? Method, string? Reason, bool ConsequencesExplained, string? Signature);
 public sealed record PlanDecisionRequest(
     uint Version, string? Decision, Guid? OptionId, string? SignerName, string? SignerRelationship,
     bool DiscussedRisks, bool DiscussedAlternatives, bool QuestionsAnswered, string? Signature);
@@ -79,6 +80,7 @@ public static class PlanEndpoints
         var history = await db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == p.PatientId).OrderByDescending(h => h.RecordedAt).ThenByDescending(h => h.Id).FirstOrDefaultAsync();
         var progress = await Progress(db, time, [p.Id]);
         var consent = await db.TreatmentConsents.AsNoTracking().FirstOrDefaultAsync(c => c.PlanId == p.Id);
+        var withdrawal = await db.TreatmentConsentWithdrawals.AsNoTracking().FirstOrDefaultAsync(w => w.PlanId == p.Id);
         var revisedBy = await db.TreatmentPlans.AsNoTracking().Where(x => x.RevisesPlanId == p.Id).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
         var patient = await db.Patients.AsNoTracking().FirstAsync(x => x.Id == p.PatientId);
         var accepted = p.Options.FirstOrDefault(o => o.Id == p.AcceptedOptionId);
@@ -108,6 +110,12 @@ public static class PlanEndpoints
                 consent.QuestionsAnswered, consent.ConsentText, consent.Signature, consent.RecordedAt, recordedBy = names.GetValueOrDefault(consent.RecordedBy),
                 consent.ContentHash, integrity = Hash(consent) == consent.ContentHash ? "verified" : "mismatch",
             },
+            withdrawal = withdrawal is null ? null : new
+            {
+                withdrawal.SignerName, withdrawal.SignerRelationship, withdrawal.Method, withdrawal.Reason, withdrawal.Signature, withdrawal.ItemsDone, withdrawal.ItemsNotDone,
+                withdrawal.RecordedAt, recordedBy = names.GetValueOrDefault(withdrawal.RecordedBy), withdrawal.ContentHash,
+                integrity = Hash(withdrawal) == withdrawal.ContentHash ? "verified" : "mismatch",
+            },
             consentTemplates = new { accept = AcceptTemplate, decline = DeclineTemplate, doctor = names.GetValueOrDefault(p.CreatedBy) ?? "the doctor" },
         };
     }
@@ -119,6 +127,16 @@ public static class PlanEndpoints
         {
             c.PlanId, c.PatientId, c.Decision, c.OptionId, c.SignerName, c.SignerRelationship, c.DiscussedRisks, c.DiscussedAlternatives,
             c.QuestionsAnswered, c.ConsentText, c.PlanSnapshot, c.Signature, c.RecordedBy, c.RecordedAt.ToUniversalTime().ToString("O"),
+        });
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    }
+
+    public static string Hash(TreatmentConsentWithdrawal w)
+    {
+        var canonical = JsonSerializer.Serialize(new object?[]
+        {
+            w.PlanId, w.PatientId, w.SignerName, w.SignerRelationship, w.Method, w.Reason, w.ConsequencesExplained, w.Signature, w.ItemsDone, w.ItemsNotDone,
+            w.RecordedBy, w.RecordedAt.ToUniversalTime().ToString("O"),
         });
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
@@ -332,11 +350,11 @@ public static class PlanEndpoints
             var p = await Full(db).FirstOrDefaultAsync(x => x.Id == id);
             if (p is null) return Results.NotFound();
             if (!await Clinical.CanAccessPatient(db, http.User, p.PatientId, time.UtcNow)) return Results.Forbid();
-            if (p.Status is not (PlanStatus.Presented or PlanStatus.Accepted or PlanStatus.Declined)) return WrongState("Only a presented or decided plan can be revised. Edit a draft directly.");
+            if (p.Status is not (PlanStatus.Presented or PlanStatus.Accepted or PlanStatus.Declined or PlanStatus.ConsentWithdrawn)) return WrongState("Only a presented or decided plan can be revised. Edit a draft directly.");
             var me = http.User.SubjectId();
             var now = time.UtcNow;
             var progress = await Progress(db, time, [p.Id]);
-            var source = p.Status == PlanStatus.Accepted ? p.Options.Where(o => o.Id == p.AcceptedOptionId).ToList() : p.Options;
+            var source = p.Status is PlanStatus.Accepted or PlanStatus.ConsentWithdrawn ? p.Options.Where(o => o.Id == p.AcceptedOptionId).ToList() : p.Options;
             var next = new TreatmentPlan { PatientId = p.PatientId, Title = p.Title, Notes = p.Notes, CreatedBy = me, CreatedAt = now, UpdatedBy = me, UpdatedAt = now, RevisesPlanId = p.Id };
             next.Options = source.Select((o, oi) =>
             {
@@ -356,6 +374,53 @@ public static class PlanEndpoints
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException) { return Conflict(); }
             return Results.Created($"/api/doctor/plans/{next.Id}", await Detail(db, time, http, next));
+        });
+
+        // The patient withdraws consent to an accepted plan. Any doctor caring for the patient can record it (patients may tell
+        // whoever they see). Work already done stays recorded; open items stop being offered, and draft visits that still link
+        // them cannot be signed until the links are removed. Append-only, hashed, once per plan.
+        plans.MapPost("/{id:guid}/withdraw-consent", async (Guid id, ConsentWithdrawalRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var p = await Full(db).FirstOrDefaultAsync(x => x.Id == id);
+            if (p is null) return Results.NotFound();
+            if (!await Clinical.CanAccessPatient(db, http.User, p.PatientId, time.UtcNow)) return Results.Forbid();
+            if (p.Status != PlanStatus.Accepted) return WrongState("Consent can only be withdrawn from an accepted plan.");
+            var errors = new Dictionary<string, string[]>();
+            var signer = PublicEndpoints.Trim(body.SignerName, 120);
+            if (signer is not { Length: >= 2 }) errors["signerName"] = ["Enter the name of the person withdrawing consent."];
+            if (!PlanOptions.SignerRelationships.Contains(body.SignerRelationship)) errors["signerRelationship"] = ["Choose who is withdrawing consent."];
+            if (!PlanOptions.WithdrawalMethods.Contains(body.Method)) errors["method"] = ["Choose how the withdrawal was received."];
+            var reason = PublicEndpoints.Trim(body.Reason, 500);
+            if (reason is not { Length: >= 5 }) errors["reason"] = ["Record the patient's reason or words (at least 5 characters)."];
+            if (!body.ConsequencesExplained) errors["consequencesExplained"] = ["Confirm that the consequences of stopping treatment were explained."];
+            if (body.Method == "In person" && !ValidSignature(body.Signature)) errors["signature"] = ["When withdrawn in person, the person withdrawing signs on the screen."];
+            if (body.Method != "In person" && body.Signature is not null) errors["signature"] = ["A signature is only captured in person."];
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+            var progress = await Progress(db, time, [p.Id]);
+            var items = p.Options.First(o => o.Id == p.AcceptedOptionId).Items;
+            var done = items.Count(i => progress.GetValueOrDefault(i.Id)?.State == "done");
+            var now = time.UtcNow;
+            var w = new TreatmentConsentWithdrawal
+            {
+                PlanId = p.Id, PatientId = p.PatientId, SignerName = signer!, SignerRelationship = body.SignerRelationship!, Method = body.Method!, Reason = reason!,
+                ConsequencesExplained = true, Signature = body.Method == "In person" ? body.Signature : null, ItemsDone = done, ItemsNotDone = items.Count - done,
+                RecordedBy = http.User.SubjectId(), RecordedAt = new DateTimeOffset(now.UtcTicks - now.UtcTicks % 10, TimeSpan.Zero),
+            };
+            w.ContentHash = Hash(w);
+            db.TreatmentConsentWithdrawals.Add(w);
+            db.Entry(p).Property(x => x.Version).OriginalValue = body.Version;
+            p.Status = PlanStatus.ConsentWithdrawn;
+            p.UpdatedAt = now;
+            p.UpdatedBy = http.User.SubjectId();
+            AuditLog.Add(db, http.User, "TreatmentConsentWithdrawn", "TreatmentPlan", p.Id, $"{body.Method}; {done} done, {items.Count - done} not done");
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateConcurrencyException) { return Conflict(); }
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+            {
+                return WrongState("Consent was already withdrawn for this plan.");
+            }
+            return Results.Ok(await Detail(db, time, http, p));
         });
 
         // Withdraw: a draft is deleted (never shown to the patient); a presented plan is kept as Withdrawn.

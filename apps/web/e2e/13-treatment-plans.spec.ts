@@ -93,5 +93,20 @@ test('a phased plan with two options is presented, signed by the patient on scre
   await expect(page.getByRole('list', { name: 'Treatment plans' }).getByText('1 of 2 items done')).toBeVisible();
   await page.getByRole('link', { name: 'Lower left molar' }).click();
   await expect(page.getByRole('region', { name: 'Option: Save the tooth' }).getByText(/^Done/)).toBeVisible();
+
+  // The patient later phones to withdraw consent: recorded permanently, remaining work stops, done work stays.
+  await page.getByRole('button', { name: 'Record consent withdrawal' }).click();
+  const withdraw = page.getByRole('dialog', { name: 'Withdrawal of consent' });
+  await expect(withdraw.getByText(/1 of 2 items are done\. The remaining item will stop appearing in visits/)).toBeVisible();
+  await withdraw.getByRole('button', { name: 'By phone' }).click();
+  await withdraw.getByLabel(/Reason given/).fill('Prefers to continue care closer to home.');
+  await withdraw.getByLabel('The consequences of stopping or delaying treatment were explained').check();
+  await withdraw.getByRole('button', { name: 'Record withdrawal' }).click();
+  await expect(page.getByText('Consent withdrawal recorded. The remaining items no longer appear in visits.')).toBeVisible();
+  await expect(page.getByText('Consent was withdrawn', { exact: true })).toBeVisible();
+  await expect(page.getByText('Record unchanged since it was made')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Record consent withdrawal' })).toHaveCount(0);
+  await page.goto(`/doctor/patients/${patient.id}`);
+  await expect(page.getByRole('list', { name: 'Patient timeline' }).getByText('Consent withdrawn: Lower left molar')).toBeVisible();
   await signOut(page);
 });

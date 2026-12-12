@@ -8,6 +8,8 @@ import {
   PLAN_PRIORITIES,
   planApi,
   SIGNER_RELATIONSHIPS,
+  WITHDRAWAL_METHODS,
+  type ConsentWithdrawalInput,
   type Catalog,
   type PlanDecisionInput,
   type PlanItem,
@@ -30,6 +32,7 @@ import { Icon } from '../../components/ui/Icon';
 import { Async } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { SignaturePad } from './SignaturePad';
+import { LeaveGuard } from '../../components/ui/LeaveGuard';
 
 export const PLAN_STATUS: Record<PlanStatus, { label: string; tone: Tone }> = {
   Draft: { label: 'Draft', tone: 'neutral' },
@@ -38,6 +41,7 @@ export const PLAN_STATUS: Record<PlanStatus, { label: string; tone: Tone }> = {
   Declined: { label: 'Declined', tone: 'danger' },
   Superseded: { label: 'Replaced by a revision', tone: 'neutral' },
   Withdrawn: { label: 'Withdrawn', tone: 'neutral' },
+  ConsentWithdrawn: { label: 'Consent withdrawn', tone: 'warning' },
 };
 const PRIORITY_TONE: Record<PlanPriority, Tone> = { Urgent: 'danger', High: 'warning', Routine: 'info', Elective: 'neutral' };
 const TEETH = [...ALL_TEETH, ...ALL_PRIMARY_TEETH].map((n) => ({ value: String(n), label: toothName(n) }));
@@ -57,6 +61,7 @@ export function PlanPage() {
 function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: Catalog; reload: () => void }) {
   const [plan, setPlan] = useState(initial);
   const [deciding, setDeciding] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [busy, setBusy] = useState<string>();
   const toast = useToast();
   const navigate = useNavigate();
@@ -87,7 +92,7 @@ function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: C
           <div className="eyebrow">Treatment plan · {plan.patient.code}</div>
           <h1 className="page-header__title">{plan.title}</h1>
           <p className="page-header__subtitle">
-            <Badge tone={status.tone}>{status.label}</Badge> Created by {plan.createdBy ?? '—'} · updated {when(plan.updatedAt)}
+            <Badge tone={status.tone}>{status.label}</Badge> Created by {plan.createdBy ?? '—'} · <span className="nowrap">updated {when(plan.updatedAt)}</span>
           </p>
         </div>
         <div className="page-header__actions">
@@ -108,7 +113,12 @@ function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: C
               </Button>
             </>
           )}
-          {(plan.status === 'Accepted' || plan.status === 'Declined') && (
+          {plan.status === 'Accepted' && (
+            <Button variant="ghost" onClick={() => setWithdrawing(true)}>
+              Record consent withdrawal
+            </Button>
+          )}
+          {(plan.status === 'Accepted' || plan.status === 'Declined' || plan.status === 'ConsentWithdrawn') && (
             <Button
               variant="secondary"
               loading={busy === 'revise'}
@@ -131,6 +141,11 @@ function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: C
           It is kept for the record. <Link to={`/doctor/plans/${plan.revisedBy}`}>Open the current version</Link>.
         </Alert>
       )}
+      {plan.status === 'ConsentWithdrawn' && !plan.revisedBy && (
+        <Alert tone="warning" title="Consent was withdrawn">
+          The remaining items no longer appear in visits. Work already done stays on record. If the patient agrees to new care, revise the plan and record a fresh decision.
+        </Alert>
+      )}
       {plan.revisesPlanId && plan.status === 'Draft' && (
         <Alert tone="info">
           Revision of an earlier plan (<Link to={`/doctor/plans/${plan.revisesPlanId}`}>view it</Link>). Work already carried out is not repeated here.
@@ -145,6 +160,7 @@ function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: C
           {plan.progress && <PlanProgress done={plan.progress.done} total={plan.progress.total} />}
           <PlanComparison plan={plan} />
           {plan.consent && <ConsentRecord plan={plan} />}
+          {plan.withdrawal && <WithdrawalRecord plan={plan} />}
           {plan.status === 'Draft' && <Alert tone="info">This draft belongs to {plan.createdBy}. Only they or the clinical lead can edit or present it.</Alert>}
           {plan.status === 'Presented' && plan.canEdit && (
             <div>
@@ -156,6 +172,17 @@ function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: C
         </div>
       )}
 
+      {withdrawing && (
+        <WithdrawConsentDialog
+          plan={plan}
+          onClose={() => setWithdrawing(false)}
+          onDone={(next) => {
+            setPlan(next);
+            setWithdrawing(false);
+            toast('Consent withdrawal recorded. The remaining items no longer appear in visits.');
+          }}
+        />
+      )}
       {deciding && (
         <ConsentDialog
           plan={plan}
@@ -479,6 +506,7 @@ function PlanEditor({ plan, catalog, onSaved }: { plan: TreatmentPlan; catalog: 
         </Button>
       </div>
       <p className="field__hint">Presenting freezes the plan so the patient decides on exactly what they were shown. Changes after that are made by revising it.</p>
+      <LeaveGuard when={dirty && !busy} what="this treatment plan" onSave={async () => !!(await save())} />
     </div>
   );
 }
@@ -585,6 +613,132 @@ function ConsentDialog({ plan, onClose, onDecided }: { plan: TreatmentPlan; onCl
           {text}
         </blockquote>
         <SignaturePad label="Signature" onChange={setSignature} />
+      </div>
+    </Dialog>
+  );
+}
+
+/* ---------------- Consent withdrawal (read-only record) ---------------- */
+function WithdrawalRecord({ plan }: { plan: TreatmentPlan }) {
+  const w = plan.withdrawal!;
+  return (
+    <Card title="Consent withdrawn" subtitle={`Recorded ${when(w.recordedAt)} by ${w.recordedBy ?? '—'} · received ${w.method.toLowerCase()}`}>
+      <div className="consent-record">
+        <dl className="plan-facts">
+          <div>
+            <dt>Withdrawn by</dt>
+            <dd>
+              {w.signerName} · {w.signerRelationship}
+            </dd>
+          </div>
+          <div>
+            <dt>Items done before</dt>
+            <dd>{w.itemsDone}</dd>
+          </div>
+          <div>
+            <dt>Items not carried out</dt>
+            <dd>{w.itemsNotDone}</dd>
+          </div>
+        </dl>
+        <blockquote className="consent-text">{w.reason}</blockquote>
+        {w.signature && (
+          <figure className="consent-signature">
+            <img src={w.signature} alt={`Signature of ${w.signerName}`} />
+            <figcaption>
+              {w.signerName} · {w.signerRelationship}
+            </figcaption>
+          </figure>
+        )}
+        <ul className="checklist">
+          <li>Consequences of stopping treatment explained</li>
+        </ul>
+        <p className="field__hint">
+          {w.integrity === 'verified' ? (
+            <Badge tone="success">Record unchanged since it was made</Badge>
+          ) : (
+            <Badge tone="danger">Integrity check failed: the stored record no longer matches its hash</Badge>
+          )}{' '}
+          SHA-256 <code className="hash">{w.contentHash.slice(0, 16)}…</code>
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+/* ---------------- Recording a withdrawal of consent ---------------- */
+function WithdrawConsentDialog({ plan, onClose, onDone }: { plan: TreatmentPlan; onClose: () => void; onDone: (p: TreatmentPlan) => void }) {
+  const [signerName, setSignerName] = useState(plan.consent?.signerName ?? plan.patient.fullName);
+  const [relationship, setRelationship] = useState<ConsentWithdrawalInput['signerRelationship']>(
+    (SIGNER_RELATIONSHIPS as readonly string[]).includes(plan.consent?.signerRelationship ?? '') ? (plan.consent!.signerRelationship as ConsentWithdrawalInput['signerRelationship']) : 'Patient',
+  );
+  const [method, setMethod] = useState<ConsentWithdrawalInput['method']>('In person');
+  const [reason, setReason] = useState('');
+  const [explained, setExplained] = useState(false);
+  const [signature, setSignature] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const remaining = plan.progress ? plan.progress.total - plan.progress.done : null;
+  const inPerson = method === 'In person';
+  const ready = signerName.trim().length >= 2 && reason.trim().length >= 5 && explained && (!inPerson || !!signature);
+
+  async function submit() {
+    if (!ready) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      onDone(
+        await planApi.withdrawConsent(plan.id, plan.version, {
+          signerName: signerName.trim(),
+          signerRelationship: relationship,
+          method,
+          reason: reason.trim(),
+          consequencesExplained: explained,
+          signature: inPerson ? signature : null,
+        }),
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      wide
+      onClose={onClose}
+      title="Withdrawal of consent"
+      description="A patient may withdraw consent at any time. This record is kept permanently alongside the original consent; it cannot be edited afterwards."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={() => void submit()} loading={busy} disabled={!ready}>
+            Record withdrawal
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        {error && (
+          <Alert tone="error" live>
+            {error}
+          </Alert>
+        )}
+        {remaining !== null && (
+          <Alert tone="info">
+            {plan.progress!.done} of {plan.progress!.total} items are done. {remaining === 1 ? 'The remaining item' : `The remaining ${remaining} items`} will stop appearing in visits; unsigned visit drafts that include them must be updated before signing.
+          </Alert>
+        )}
+        <div className="grid-2">
+          <TextField label="Name of the person withdrawing" maxLength={120} value={signerName} onChange={(e) => setSignerName(e.target.value)} />
+          <SelectField label="Withdrawing as" value={relationship} onChange={(e) => setRelationship(e.target.value as typeof relationship)} options={SIGNER_RELATIONSHIPS.map((r) => ({ value: r, label: r }))} />
+        </div>
+        <Segmented label="Received" value={method} onChange={(m) => { setMethod(m); if (m !== 'In person') setSignature(null); }} options={WITHDRAWAL_METHODS.map((m) => ({ value: m, label: m }))} />
+        <TextareaField label="Reason given" hint="In the patient’s words where possible (at least 5 characters)." maxLength={1000} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <CheckboxField label="The consequences of stopping or delaying treatment were explained" checked={explained} onChange={setExplained} />
+        {inPerson ? <SignaturePad label="Signature" onChange={setSignature} /> : <p className="field__hint">No signature is taken when the withdrawal is received {method.toLowerCase()}; you are recorded as the person who received it.</p>}
       </div>
     </Dialog>
   );

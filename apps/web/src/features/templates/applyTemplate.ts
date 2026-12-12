@@ -1,5 +1,6 @@
 import type { TemplateContent } from '../../data/endpoints';
 import { EXAM, type VisitDraft } from '../visit/visitDraft';
+import { ApiError, errorMessage } from '../../lib/api';
 
 export interface TemplateMerge {
   draft: VisitDraft;
@@ -133,4 +134,17 @@ export function templateSummary(t: TemplateContent): string {
     t.notes && 'notes',
   ].filter(Boolean);
   return parts.join(' · ') || 'Complaint and findings';
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  name: 'Name', description: 'Description', notes: 'Notes', complaints: 'Complaints', findings: 'Findings', category: 'Diagnosis',
+  plan: 'Treatment steps', prescriptions: 'Prescriptions', referrals: 'Referrals', severity: 'Severity', content: 'Content', oralHygiene: 'Oral hygiene',
+};
+
+/** Every validation message from a failed template save, each prefixed with the part of the template it concerns. */
+export function templateSaveErrors(err: unknown): string[] {
+  if (err instanceof ApiError && err.body?.errors) {
+    return Object.entries(err.body.errors).map(([k, msgs]) => `${FIELD_LABELS[k] ?? k}: ${msgs[0] ?? ''}`);
+  }
+  return [errorMessage(err)];
 }

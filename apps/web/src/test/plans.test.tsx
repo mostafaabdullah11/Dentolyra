@@ -251,3 +251,102 @@ describe('Phase 2e — accepted items in the visit and the portal', () => {
     expect(within(card).getByText(/^Done/)).toBeInTheDocument();
   });
 });
+
+describe('Review fixes — withdrawal of consent', () => {
+  const consent = { decision: 'Accepted' as const, optionId: 'o1', signerName: 'Omar Hassan', signerRelationship: 'Parent', discussedRisks: true, discussedAlternatives: true, questionsAnswered: true, consentText: 'I accept.', signature: SIGNATURE, recordedAt: '2026-12-01T10:00:00Z', recordedBy: 'Dr. Layla Ahmed', contentHash: 'a'.repeat(64), integrity: 'verified' as const };
+  const accepted = () => plan({ status: 'Accepted', acceptedOptionId: 'o1', version: 6, progress: { done: 1, total: 2 }, consent });
+
+  it('records a withdrawal by phone without a signature and shows the permanent record', async () => {
+    const { calls } = mockApi({
+      'GET /api/doctor/plans/pl1': accepted(),
+      'POST /api/doctor/plans/pl1/withdraw-consent': plan({
+        status: 'ConsentWithdrawn', acceptedOptionId: 'o1', version: 7, progress: { done: 1, total: 2 }, consent,
+        withdrawal: { signerName: 'Omar Hassan', signerRelationship: 'Parent', method: 'By phone', reason: 'Family moving abroad.', signature: null, itemsDone: 1, itemsNotDone: 1, recordedAt: '2026-12-05T10:00:00Z', recordedBy: 'Dr. Layla Ahmed', contentHash: 'b'.repeat(64), integrity: 'verified' },
+      }),
+    });
+    renderApp('/doctor/plans/pl1', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Record consent withdrawal' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Withdrawal of consent' });
+    expect(within(dialog).getByText(/1 of 2 items are done\. The remaining item will stop appearing in visits/)).toBeInTheDocument();
+    // The signer defaults to whoever gave consent.
+    expect(within(dialog).getByLabelText('Name of the person withdrawing')).toHaveValue('Omar Hassan');
+    expect(within(dialog).getByLabelText('Withdrawing as')).toHaveValue('Parent');
+    const record = within(dialog).getByRole('button', { name: 'Record withdrawal' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'By phone' }));
+    expect(within(dialog).queryByRole('img', { name: /Signature/ })).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/Reason given/), 'Family moving abroad.');
+    expect(record).toBeDisabled(); // consequences not yet explained
+    await userEvent.click(within(dialog).getByLabelText('The consequences of stopping or delaying treatment were explained'));
+    await userEvent.click(record);
+
+    expect(await screen.findByText('Consent withdrawal recorded. The remaining items no longer appear in visits.')).toBeInTheDocument();
+    expect(calls.find((c) => c.url === '/api/doctor/plans/pl1/withdraw-consent')!.body).toEqual({
+      version: 6, signerName: 'Omar Hassan', signerRelationship: 'Parent', method: 'By phone', reason: 'Family moving abroad.', consequencesExplained: true, signature: null,
+    });
+    expect(screen.getAllByText('Consent withdrawn').length).toBeGreaterThan(0);
+    expect(screen.getByText('Family moving abroad.')).toBeInTheDocument();
+    expect(screen.getByText('Record unchanged since it was made')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Record consent withdrawal' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Revise plan' })).toBeInTheDocument();
+  });
+
+  it('in person, the withdrawal needs a signature', async () => {
+    mockApi({ 'GET /api/doctor/plans/pl1': accepted() });
+    renderApp('/doctor/plans/pl1', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Record consent withdrawal' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Withdrawal of consent' });
+    await userEvent.type(within(dialog).getByLabelText(/Reason given/), 'Prefers to wait.');
+    await userEvent.click(within(dialog).getByLabelText('The consequences of stopping or delaying treatment were explained'));
+    const record = within(dialog).getByRole('button', { name: 'Record withdrawal' });
+    expect(record).toBeDisabled();
+    const pad = within(dialog).getByRole('img', { name: /Signature: sign here/ });
+    fireEvent.pointerDown(pad, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(pad, { clientX: 90, clientY: 40, pointerId: 1 });
+    fireEvent.pointerMove(pad, { clientX: 160, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(pad, { clientX: 160, clientY: 20, pointerId: 1 });
+    expect(record).toBeEnabled();
+  });
+
+  it('the patient sees that the plan was stopped at their request', async () => {
+    mockApi({
+      'GET /api/portal/care': {
+        steps: [], referrals: [],
+        plans: [{
+          id: 'pl1', title: 'Lower left molar', notes: null, status: 'ConsentWithdrawn', presentedOn: '2026-12-01', decidedOn: '2026-12-01', acceptedOptionId: 'o1',
+          options: [{ id: 'o1', title: 'Save the tooth', recommended: true, benefits: null, considerations: null, items: [
+            { id: 'i1', phase: 'Disease control', procedure: 'Root canal evaluation', tooth: 36, estimatedVisits: 2, done: true, completedOn: '2026-12-02' },
+            { id: 'i2', phase: 'Definitive treatment', procedure: 'Crown planning', tooth: 36, estimatedVisits: 2, done: false, completedOn: null },
+          ] }],
+        }],
+      },
+    });
+    renderApp('/patient/care-plan', fakeSession('Patient'));
+    const card = await screen.findByRole('group', { name: 'Treatment plan: Lower left molar' });
+    expect(screen.getByText('Stopped at your request')).toBeInTheDocument();
+    expect(within(card).getByText('Not carried out')).toBeInTheDocument();
+    expect(within(card).queryByText('Coming up')).not.toBeInTheDocument();
+  });
+});
+
+describe('Review fixes — the plan editor guards unsaved changes', () => {
+  it('asks before leaving a draft plan with unsaved edits', async () => {
+    mockApi({
+      'GET /api/doctor/plans/pl1': plan({ status: 'Draft', presentedAt: null }),
+      'GET /api/doctor/patients/p1/record': {
+        patient: { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: null, email: null },
+        history: { allergyStatus: 'Known', allergies: [], conditions: [], medications: [], notes: null, recordedAt: null, recordedBy: null },
+        historyVersions: 1, alerts: [], visits: [], appointments: [], identityCorrections: [],
+      },
+    });
+    renderApp('/doctor/plans/pl1', fakeSession('Doctor'));
+    const title = await screen.findByLabelText('Plan title');
+    await userEvent.type(title, ' (revised)');
+    await userEvent.click(screen.getByRole('link', { name: /Maya Hassan/ }));
+    const ask = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Plan title')).toHaveValue('Lower left molar (revised)');
+    await userEvent.click(screen.getByRole('link', { name: /Maya Hassan/ }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Leave without saving?' })).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(screen.queryByLabelText('Plan title')).not.toBeInTheDocument());
+  });
+});

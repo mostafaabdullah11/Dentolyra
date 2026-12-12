@@ -25,6 +25,16 @@ The roadmap is the minimum, not the limit. Work as a product architect, innovato
 - Implement an innovation when it is safe, technically justified and consistent with the project; otherwise record it in `INNOVATION_BACKLOG.md` with benefit, complexity, safety and feasibility.
 - Never add complexity without practical value. Powerful inside, simple outside. Never trade reliability, clinical safety or working functionality for novelty.
 
+## Proactive creative mindset (permanent)
+- Act as a product creator, not a programmer following instructions. Do not wait for design references, screenshots or ideas from the owner: research visual references, international products, open-source assets and emerging technology yourself.
+- For significant features, explore several creative approaches (write them down briefly) before choosing; prefer the one that is most useful, simplest to use and legally clean.
+- Develop an original visual identity for Dental Clinic; learn from other products but never copy their look, text or assets.
+- Surprise the owner with genuinely useful innovations they did not ask for, always with simplicity, clinical safety, performance and fully working end-to-end workflows.
+- Review your own screenshots critically (clipping, overlap, hierarchy, wasted space, privacy) before calling a phase done.
+- For 3D and AI features, provide evidence of real interaction and measured performance (timings, frame rates, test traces), not screenshots alone.
+- Reporting after every major session: `PROJECT_PROGRESS_REPORT.md`, `FEATURE_MATRIX.md`, `IMPLEMENTATION_STATUS.md`, `INNOVATION_BACKLOG.md`, `TEST_REPORT.md` (actual screenshots, exact test results, innovations, limits, latest verified commit).
+- Prepare CI and private-repository integration, but ask the owner before creating or publishing any remote repository.
+
 ## Stack and layout
 - `apps/web` React 19 + TypeScript (Vite, Vitest, Playwright on local Edge).
 - `src/Clinic.Api` ASP.NET Core 10 minimal APIs; `src/Clinic.Domain`; `src/Clinic.Infrastructure` EF Core 10 + PostgreSQL 18 (schema `clinic`, DB triggers protect signed records); `src/Clinic.Ops` encrypted backup / verified restore CLI.
