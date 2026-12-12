@@ -84,18 +84,18 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Feature | Seen in | Status | Phase |
 |---|---|---|---|
 | FDI permanent and primary numbering | All | Implemented | — |
-| Mixed dentition | Open Dental, Dentrix | Missing | 3 |
-| Surface-level charting (M/O/D/B/L/I) | All | Missing | 3 |
-| Multiple conditions per tooth; existing / planned / completed states | All | Missing | 3 |
-| Persistent per-tooth condition history | All | Missing | 3 |
-| Restoration, crown, bridge, implant, RCT and missing-tooth graphics | All | Missing | 3 |
-| Interactive 3D odontogram | Few PMS products; 3Shape for scans | Partial (procedural, permanent teeth only) | 3 |
+| Mixed dentition | Open Dental, Dentrix | Implemented in 2D (permanent, primary and mixed views; default chosen from age and charted teeth; arrow keys move between aligned rows). 3D mixed dentition: 3b | 3 |
+| Surface-level charting (M/O/D/B/L/I) | All | Implemented (M, O/I, D, B/F, L/P and cervical; clickable surface diagram per tooth; anterior teeth show I/F/P names) | 3a |
+| Multiple conditions per tooth; existing / planned / completed states | All | Implemented (17 conditions with materials; validated in client, server and database) | 3a |
+| Persistent per-tooth condition history | All | Implemented (chart replayed from signed visits; "since" date and visit per condition; open planned work from earlier visits and accepted plans) | 3a |
+| Restoration, crown, bridge, implant, RCT and missing-tooth graphics | All | Implemented in 2D (per-type crown/root profiles; fillings and caries on surfaces; crown cap, root filling, implant screw, pontic, periapical lesion, missing and planned extraction marks; planned work hatched). 3D surfaces: 3b | 3a |
+| Interactive 3D odontogram | Few PMS products; 3Shape for scans | Partial (procedural, permanent teeth only; since 3a coloured from the same chart state as the 2D chart, absent teeth shown as ghosts). Anatomy v2, surfaces, primary/mixed: 3b | 3 |
 | Anatomically accurate licensed tooth models | — | **External** (needs CC-BY/CC0 assets or a commissioned model) | 3 |
 | Six-site periodontal chart (PD, recession, CAL, BOP, mobility, furcation, plaque) | Open Dental, Dentrix, CareStack, Dentally | Missing | 3 |
 | Perio exam comparison and trends | Open Dental (6 exams), CareStack | Missing | 3 |
 | Voice perio charting | CareStack, Overjet, Curve | Missing; needs local speech-to-text | 5 |
 | STL/PLY/OBJ scan import and 3D viewing | 3Shape (export) | Missing | 3 |
-| Before/after comparison | 3Shape Smile Design (photo-based) | Missing | 3 |
+| Before/after comparison | 3Shape Smile Design (photo-based) | Chart: implemented (any two signed visits side by side with a list of changes, and a history playback). Photo/scan comparison: 3e and Phase 4 | 3a |
 
 ## 4. Imaging
 

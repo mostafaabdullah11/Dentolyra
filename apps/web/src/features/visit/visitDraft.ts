@@ -3,6 +3,11 @@
  * findings (O), assessment/severity (A) and treatment/prescription/referral (P).
  */
 import type { DraftPayload, Examination } from '../../data/endpoints';
+import type { DraftChartEntry } from '../chart/chartModel';
+
+/** Identity of a chart entry within a visit (mirrors the server's de-duplication). */
+export const entryKey = (f: DraftChartEntry) =>
+  [f.tooth, f.condition ?? 'other', f.surfaces ?? '', f.status ?? 'existing', !f.condition || f.condition === 'other' ? (f.detail ?? f.finding).trim() : ''].join('|');
 
 /** Severity is a fixed scale. All other clinical terms come from the configurable catalogue (see data/catalog.ts). */
 export const SEVERITY = ['Mild', 'Moderate', 'Severe', 'Uncertain'] as const;
@@ -62,8 +67,9 @@ export const emptyDraft = (): VisitDraft => ({
 export type DraftAction =
   | { type: 'load'; draft: VisitDraft }
   | { type: 'set'; patch: Partial<VisitDraft> }
-  | { type: 'setToothFinding'; tooth: number; finding: string }
-  | { type: 'clearToothFinding'; tooth: number }
+  /** Add a chart entry; the same condition on the same tooth, surfaces and status replaces the earlier one. */
+  | { type: 'addChartEntry'; entry: DraftChartEntry }
+  | { type: 'removeChartEntry'; index: number }
   | { type: 'addPlan'; item: VisitDraft['plan'][number] }
   | { type: 'updatePlan'; index: number; patch: Partial<VisitDraft['plan'][number]> }
   | { type: 'removePlan'; index: number }
@@ -100,13 +106,12 @@ export function draftReducer(state: VisitDraft, action: DraftAction): VisitDraft
     }
     case 'set':
       return { ...state, ...action.patch };
-    case 'setToothFinding':
-      return {
-        ...state,
-        toothFindings: [...state.toothFindings.filter((f) => f.tooth !== action.tooth), { tooth: action.tooth, finding: action.finding, note: '' }],
-      };
-    case 'clearToothFinding':
-      return { ...state, toothFindings: state.toothFindings.filter((f) => f.tooth !== action.tooth) };
+    case 'addChartEntry': {
+      const k = entryKey(action.entry);
+      return { ...state, toothFindings: [...state.toothFindings.filter((f) => entryKey(f) !== k), action.entry] };
+    }
+    case 'removeChartEntry':
+      return { ...state, toothFindings: state.toothFindings.filter((_, i) => i !== action.index) };
     case 'addPlan':
       return { ...state, plan: [...state.plan, action.item] };
     case 'updatePlan':
@@ -152,7 +157,7 @@ export function unrecordedChecks(draft: VisitDraft): { step: StepId; label: stri
   else if (sites > 0) out.push({ step: 'exam', label: `Soft tissues: ${sites} of ${EXAM.softTissueSites.length} sites not examined` });
   if (!e.oralHygiene) out.push({ step: 'exam', label: 'Oral hygiene' });
   if (!e.bpe.some(Boolean)) out.push({ step: 'exam', label: 'Periodontal screening (BPE)' });
-  if (draft.toothFindings.length === 0) out.push({ step: 'chart', label: 'Dental chart (no tooth findings)' });
+  if (draft.toothFindings.length === 0) out.push({ step: 'chart', label: 'Dental chart (nothing charted)' });
   return out;
 }
 

@@ -24,6 +24,13 @@ Legend: ●●● high · ●● medium · ● low.
 | Unsaved changes survive reloads, conflicts and lost connections | Review fixes | Tab-scoped backup (nothing clinical outlives the tab), Restore / Discard offer, automatic retry when the connection returns |
 | "Not recorded in this visit" prompt | Review fixes | Lists unexamined areas at review as links; never forces an entry, so nothing is falsely recorded as normal |
 | Built-in latency monitor for the clinical lead | Review fixes | Per-endpoint typical / 95th-percentile / slowest times and slow-request log by route template (no identifiers); `Server-Timing` on every response for browser tools and tests |
+| Chart as a replay of signed visits (no stored "current chart" that can drift) | Phase 3a | The same pure function gives today's chart, the chart after any past visit and the comparison between two visits; C# and TypeScript implementations share one golden test fixture |
+| Chart time machine: compare any two signed visits, or play the history | Phase 3a | Before/after charts side by side with a plain list of what was added or resolved per tooth; playback steps through every signed visit |
+| Planned work drawn on the chart from where it really lives | Phase 3a | Unfinished planned steps of earlier visits and accepted plan items appear hatched on the tooth, with their source; nothing is typed twice |
+| "Add to treatment" from a chart entry | Phase 3a | A planned chart entry becomes a treatment step on the same tooth in one click (procedure suggested from the condition; the doctor can still edit it) |
+| Live preview of the record line before adding | Phase 3a | "Will record: Tooth 36 · Filling (MO, Composite), planned" — the exact text the signed visit will show, so ambiguity is caught before it is written |
+| Mixed-dentition default from age and charted teeth | Phase 3a | A 9-year-old opens in the mixed view, an adult in permanent; the doctor can switch at any time |
+| Startup query warm-up | Phase 3a | Found the real cause of the intermittent "Opening visit…" delay (EF Core compiling ~15 query shapes on the first request) and removed it: first visit load 3.6 s → 0.38 s |
 
 ## Candidates
 

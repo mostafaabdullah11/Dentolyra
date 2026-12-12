@@ -1,6 +1,20 @@
 # Phase 3 — Visualization: approaches and decision
 
-Status: design note written before implementation (2026-12-12). Updated as work lands.
+Status: design note written before implementation (2026-12-12); approved by the owner. Updated as work lands.
+
+## Progress
+| Slice | Scope | Status |
+|---|---|---|
+| 3a | Unified chart model (conditions × surfaces × status, replay over signed visits), 2D anatomical chart with surfaces, permanent / primary / mixed dentition, chart editor in the visit, open planned work, chart over time with visit-to-visit comparison and playback | **Done** (see `IMPLEMENTATION_STATUS.md`) |
+| 3b | Procedural anatomy v2 in 3D (lofted crowns, roots, gingiva, jaws), conditions on 3D surfaces, primary and mixed dentition in 3D, fullscreen and touch, measured frame rate and load time | Next |
+| 3c | Six-site periodontal chart and exam comparison | Planned |
+| 3d | Cross-section and patient-education mode | Planned |
+| 3e | STL / PLY / OBJ viewer for the clinic's own scans | Planned |
+
+### 3a decisions taken while building
+- **Replay, not a stored "current chart".** A tooth's state on any date is computed from the entries of signed visits in signing order, so the chart can never disagree with the signed record, and "the chart after visit N" is the same function applied to fewer events. The rules (a crown removes caries and fillings, a filling subtracts its surfaces from caries, an extraction or "missing" clears the tooth, planned work is fulfilled by the same condition done later, …) are written twice, in C# and TypeScript, and both are tested against one golden fixture (`tests/fixtures/chart-replay.json`) so they cannot drift.
+- **Legacy rows are classified, not rewritten.** Earlier free-text tooth findings were mapped once to a condition by the migration (exact matches of the five old list labels; everything else becomes "Other" with the text kept); the original `Finding` text stays untouched, so signed visits read exactly as before.
+- **Two figures, one source.** The 2D tooth figure (crown/root profile per tooth type plus a five-surface diagram) and the 3D model both draw from `ChartState`.
 
 ## Goal
 Charting that a dentist trusts and a patient understands: anatomically credible permanent, primary and mixed dentition with gums and jaws; interactive surfaces with several conditions per tooth; existing / planned / completed states with history over time; 2D and 3D always in sync; six-site periodontal chart with comparison; cross-sections and explanations for patients; viewing of the clinic's own STL / PLY / OBJ scans; fullscreen and touch.

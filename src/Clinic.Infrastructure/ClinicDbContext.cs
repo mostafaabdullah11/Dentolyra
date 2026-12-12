@@ -275,7 +275,17 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
         b.Entity<ToothFinding>(e =>
         {
             e.HasIndex(x => x.PatientId);
-            e.ToTable(t => t.HasCheckConstraint("ck_tooth_fdi", "(\"Tooth\" / 10 BETWEEN 1 AND 4 AND \"Tooth\" % 10 BETWEEN 1 AND 8) OR (\"Tooth\" / 10 BETWEEN 5 AND 8 AND \"Tooth\" % 10 BETWEEN 1 AND 5)"));
+            e.Property(x => x.Condition).HasMaxLength(20).HasDefaultValue("other");
+            e.Property(x => x.Surfaces).HasMaxLength(6).HasDefaultValue("");
+            e.Property(x => x.Status).HasMaxLength(10).HasDefaultValue(DentalChart.Existing);
+            e.Property(x => x.Material).HasMaxLength(30);
+            e.Property(x => x.Detail).HasMaxLength(80);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_tooth_fdi", "(\"Tooth\" / 10 BETWEEN 1 AND 4 AND \"Tooth\" % 10 BETWEEN 1 AND 8) OR (\"Tooth\" / 10 BETWEEN 5 AND 8 AND \"Tooth\" % 10 BETWEEN 1 AND 5)");
+                t.HasCheckConstraint("ck_chart_status", "\"Status\" IN ('existing', 'planned', 'completed')");
+                t.HasCheckConstraint("ck_chart_surfaces", "\"Surfaces\" ~ '^M?O?D?B?L?C?$'");
+            });
         });
         b.Entity<TreatmentStep>(e =>
         {

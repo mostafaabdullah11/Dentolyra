@@ -60,13 +60,14 @@ test('primary (child) dentition: 20 FDI teeth, finding saved on tooth 84', async
   await staffSignIn(page, LAYLA);
   await page.getByRole('row', { name: /Youssef Adel/ }).locator('a, button').filter({ hasText: /Start visit|Continue visit/ }).click();
   await page.getByRole('navigation', { name: 'Visit steps' }).getByRole('link', { name: /Dental chart/ }).click();
-  await page.getByRole('group', { name: 'Dentition' }).getByRole('button', { name: 'Primary (child)' }).click();
+  await page.getByRole('group', { name: 'Dentition' }).getByRole('button', { name: 'Primary' }).click();
   const grid = page.getByRole('grid', { name: /Primary \(child\) dental chart/ });
   await expect(grid.getByRole('button')).toHaveCount(20);
   await grid.getByRole('button', { name: /^Tooth 84/ }).click();
-  await page.getByLabel('Finding', { exact: true }).selectOption('Caries (observed)');
-  await page.getByRole('button', { name: 'Record finding' }).click();
+  await page.getByRole('group', { name: 'Surfaces of tooth 84' }).getByRole('button', { name: 'Occlusal' }).click();
+  await page.getByRole('button', { name: 'Add to chart' }).click();
   await expect(page.getByRole('region', { name: 'Current patient' }).getByText(/Draft saved/)).toBeVisible({ timeout: 15_000 });
   await page.reload();
-  await expect(page.getByRole('grid', { name: /Primary \(child\) dental chart/ }).getByRole('button', { name: /Tooth 84 .*finding: Caries/ })).toBeVisible();
+  // An adult with a primary-tooth entry opens in the mixed view; the entry persisted.
+  await expect(page.getByRole('grid', { name: /dental chart/ }).getByRole('button', { name: /Tooth 84 .*Caries \(O\)/ })).toBeVisible();
 });

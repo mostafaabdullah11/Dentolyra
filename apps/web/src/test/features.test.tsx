@@ -9,6 +9,7 @@ import { TextField } from '../components/ui/Field';
 import { resetReferenceCache } from '../data/useReference';
 import { ADULT_TEETH, LAYOUT, placeTooth } from '../features/odontogram/layout';
 import { draftReducer, emptyDraft, finalizeBlockers } from '../features/visit/visitDraft';
+import { replay } from '../features/chart/chartModel';
 import { jsonResponse, fakeSession, renderApp } from './renderApp';
 import { appt, mockApi, visitDetail } from './mockApi';
 
@@ -36,13 +37,14 @@ describe('odontogram FDI layout (U08)', () => {
   it('2D chart: 32 buttons, one tab stop, arrows move along and across arches', async () => {
     function Harness() {
       const [sel, setSel] = useState(46);
-      return <ToothChart selected={sel} onSelect={setSel} findings={{ 36: 'Caries (observed)' }} />;
+      return <ToothChart selected={sel} onSelect={setSel} state={replay([{ tooth: 36, condition: 'caries', surfaces: 'O', status: 'existing', label: 'Caries (O)', date: '2026-01-01', visitId: 'v' }])} />;
     }
     render(<Harness />);
     const grid = screen.getByRole('grid', { name: /adult dental chart/i });
     expect(within(grid).getAllByRole('button')).toHaveLength(32);
     expect(within(grid).getAllByRole('button').filter((b) => b.tabIndex === 0)).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /tooth 36 .*finding: caries/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /tooth 36 .*: caries \(o\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /tooth 46 .*: no findings/i })).toBeInTheDocument();
     screen.getByRole('button', { name: /^tooth 46/i }).focus();
     await userEvent.keyboard('{ArrowLeft}');
     expect(screen.getByRole('button', { name: /^tooth 47/i })).toHaveFocus();
@@ -61,11 +63,16 @@ describe('visit draft rules (U07, U09, U11)', () => {
     expect(d.prescriptions).toEqual([]);
   });
 
-  it('keeps one finding per tooth and referrals toggle by destination', () => {
+  it('keeps several chart entries per tooth (the same entry once) and referrals toggle by destination', () => {
     let d = emptyDraft();
-    d = draftReducer(d, { type: 'setToothFinding', tooth: 46, finding: 'Caries (observed)' });
-    d = draftReducer(d, { type: 'setToothFinding', tooth: 46, finding: 'Needs review' });
-    expect(d.toothFindings).toEqual([{ tooth: 46, finding: 'Needs review', note: '' }]);
+    const caries = { tooth: 46, condition: 'caries', surfaces: 'MO', status: 'existing' as const, finding: 'Caries (MO)', note: '' };
+    const filling = { tooth: 46, condition: 'filling', surfaces: 'MO', status: 'planned' as const, finding: 'Filling (MO), planned', note: '' };
+    d = draftReducer(d, { type: 'addChartEntry', entry: caries });
+    d = draftReducer(d, { type: 'addChartEntry', entry: filling });
+    d = draftReducer(d, { type: 'addChartEntry', entry: { ...caries, note: 'deep' } });
+    expect(d.toothFindings).toEqual([filling, { ...caries, note: 'deep' }]);
+    d = draftReducer(d, { type: 'removeChartEntry', index: 0 });
+    expect(d.toothFindings.map((f) => f.condition)).toEqual(['caries']);
     d = draftReducer(d, { type: 'toggleReferral', destination: 'Orthodontics' });
     expect(d.referrals[0]).toMatchObject({ destination: 'Orthodontics', shared: false });
     d = draftReducer(d, { type: 'toggleReferral', destination: 'Orthodontics' });
@@ -311,7 +318,7 @@ describe('primary dentition chart', () => {
   it('shows the 20 primary FDI teeth with keyboard navigation', async () => {
     function Harness() {
       const [sel, setSel] = useState(84);
-      return <ToothChart selected={sel} onSelect={setSel} findings={{}} dentition="primary" />;
+      return <ToothChart selected={sel} onSelect={setSel} state={new Map()} dentition="primary" />;
     }
     render(<Harness />);
     const grid = screen.getByRole('grid', { name: /primary \(child\) dental chart/i });

@@ -3,6 +3,7 @@
  * these functions only shape requests and responses.
  */
 import { api } from '../lib/api';
+import type { ActiveCondition, ChartEvent, DraftChartEntry } from '../features/chart/chartModel';
 import type {
   Appointment,
   AppointmentEvent,
@@ -195,7 +196,8 @@ export interface DraftPayload {
   tooth: string;
   findings: string[];
   notes: string;
-  toothFindings: { tooth: number; finding: string; note: string }[];
+  /** Chart entries of this visit (unified chart model, see features/chart/chartModel.ts). */
+  toothFindings: DraftChartEntry[];
   plan: { procedure: string; tooth: string; status: 'Planned' | 'Completed'; shared: boolean; /** Set when this step carries out an accepted treatment-plan item. */ planItemId?: string | null }[];
   prescriptions: { medication: string; instructions: string; shared: boolean }[];
   referrals: { destination: string; reason: string; shared: boolean }[];
@@ -291,7 +293,8 @@ export interface VisitDetail {
   patient: PatientSummary;
   history: MedicalHistory;
   encounters: { date: IsoDate; title: string; doctor: string }[];
-  chartHistory: { tooth: number; finding: string; date: IsoDate }[];
+  /** Chart entries of signed visits before this one, in signing order (replayed with features/chart/chartModel.ts). */
+  chartEvents: ChartEvent[];
   draft: DraftPayload;
   amendments: Amendment[];
   /** Rule-based safety prompts for this visit (server-computed; refreshed on every draft save). */
@@ -402,6 +405,7 @@ export const clinicalApi = {
       identityCorrections: IdentityCorrection[];
     }>(`/api/doctor/patients/${patientId}/record`),
   timeline: (patientId: string) => api.get<PatientTimelineData>(`/api/doctor/patients/${patientId}/timeline`),
+  chart: (patientId: string) => api.get<PatientChart>(`/api/doctor/patients/${patientId}/chart`),
   lookup: (code: string) => api.get<{ id: string; code: string; fullName: string; hasAccess: boolean }>(`/api/doctor/patients/lookup${q({ code })}`),
   emergencyAccess: (patientId: string, reason: string) => api.post<{ id: string; expiresAt: string }>(`/api/doctor/patients/${patientId}/emergency-access`, { reason }),
   saveHistory: (patientId: string, h: { allergyStatus: MedicalHistory['allergyStatus']; allergies: string[]; conditions: string[]; medications?: Medication[]; notes?: string }) =>
@@ -711,3 +715,11 @@ export const documentApi = {
 };
 /** Shows a 12-character code in readable groups: ABCD-EFGH-JKMN. */
 export const formatCode = (code: string) => code.replace(/(.{4})(?=.)/g, '$1-');
+
+/** The unified dental chart of a patient (signed visits only) plus open planned work that names a tooth. */
+export interface PatientChart {
+  dateOfBirth: string | null;
+  events: ChartEvent[];
+  teeth: { tooth: number; conditions: ActiveCondition[] }[];
+  openWork: { tooth: number; procedure: string; condition: string | null; source: 'visit' | 'plan'; title: string }[];
+}

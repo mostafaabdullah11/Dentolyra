@@ -133,7 +133,19 @@ public static class Seeder
         var v1 = Signed(pastMaya1, maya, dNada, ["Routine check-up"], "Preventive review", "Mild", null, ["Gingival inflammation"]);
         v1.TreatmentSteps.Add(new TreatmentStep { PatientId = maya.Id, Procedure = "Cleaning / scaling", Status = TreatmentStatus.Completed, SharedWithPatient = true });
         v1.TreatmentSteps.Add(new TreatmentStep { PatientId = maya.Id, Procedure = "Composite restoration", Tooth = 46, Status = TreatmentStatus.Planned, SharedWithPatient = true });
-        v1.ToothFindings.Add(new ToothFinding { PatientId = maya.Id, Tooth = 46, Finding = "Caries (observed)", AuthorId = nada.Id, CreatedAt = pastMaya1.EndsAt });
+        // Structured chart entries (Phase 3): Omar's September visit (v2) is the baseline chart, Nada's November visit (v1) adds to it,
+        // so the chart can be compared over time.
+        var order = 0;
+        ToothFinding C(Patient p, Guid author, DateTimeOffset at, int tooth, string code, string surfaces = "", string status = DentalChart.Existing, string? material = null) => new()
+        {
+            PatientId = p.Id, Tooth = tooth, Condition = code, Surfaces = surfaces, Status = status, Material = material, AuthorId = author,
+            Finding = DentalChart.Describe(tooth, code, surfaces, status, material), CreatedAt = at.AddMicroseconds(order++),
+        };
+        v1.ToothFindings.AddRange([
+            C(maya, nada.Id, pastMaya1.EndsAt, 46, "caries", "MO"),
+            C(maya, nada.Id, pastMaya1.EndsAt, 46, "filling", "MO", DentalChart.Planned, "Composite"),
+            C(maya, nada.Id, pastMaya1.EndsAt, 47, "sealant", "O", DentalChart.Completed),
+        ]);
         v1.Prescriptions.Add(new Prescription
         {
             PatientId = maya.Id, DoctorId = dNada.Id, Medication = "Chlorhexidine 0.12% mouthwash (sample)", Instructions = "Rinse 15 ml twice daily for 7 days",
@@ -144,6 +156,14 @@ public static class Seeder
         v2.TreatmentSteps.Add(new TreatmentStep { PatientId = maya.Id, Procedure = "Preventive follow-up", Status = TreatmentStatus.Completed, SharedWithPatient = true });
         // A private, unshared item: must never appear in the patient portal.
         v2.TreatmentSteps.Add(new TreatmentStep { PatientId = maya.Id, Procedure = "Crown planning", Tooth = 36, Status = TreatmentStatus.Planned, SharedWithPatient = false });
+        v2.ToothFindings.AddRange([
+            C(maya, omar.Id, pastMaya2.EndsAt, 36, "filling", "O", material: "Amalgam"),
+            C(maya, omar.Id, pastMaya2.EndsAt, 16, "rct"),
+            C(maya, omar.Id, pastMaya2.EndsAt, 16, "crown", material: "Metal-ceramic"),
+            C(maya, omar.Id, pastMaya2.EndsAt, 28, "missing"),
+            C(maya, omar.Id, pastMaya2.EndsAt, 21, "wear", "O"),
+            C(maya, omar.Id, pastMaya2.EndsAt, 36, "crown", status: DentalChart.Planned, material: "Zirconia"),
+        ]);
 
         var v3 = Signed(todayKarim, karim, dLayla, ["Routine check-up"], "Preventive review", "Mild", null, ["No visible abnormality"]);
         v3.TreatmentSteps.Add(new TreatmentStep { PatientId = karim.Id, Procedure = "Cleaning / scaling", Status = TreatmentStatus.Completed, SharedWithPatient = true });

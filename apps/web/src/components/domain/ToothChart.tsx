@@ -1,5 +1,7 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { Fragment, useId, useRef, type KeyboardEvent } from 'react';
 import { cx } from '../ui/Button';
+import type { ActiveCondition, ChartState } from '../../features/chart/chartModel';
+import { ChartPatterns, ToothFigure } from '../../features/chart/ToothFigure';
 
 /** Adult FDI (ISO 3950) arches, as seen facing the patient: patient's right on the viewer's left. */
 export const UPPER = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28] as const;
@@ -9,7 +11,7 @@ export const PRIMARY_UPPER = [55, 54, 53, 52, 51, 61, 62, 63, 64, 65] as const;
 export const PRIMARY_LOWER = [85, 84, 83, 82, 81, 71, 72, 73, 74, 75] as const;
 export const ALL_TEETH = [...UPPER, ...LOWER];
 export const ALL_PRIMARY_TEETH = [...PRIMARY_UPPER, ...PRIMARY_LOWER];
-export type Dentition = 'permanent' | 'primary';
+export type Dentition = 'permanent' | 'primary' | 'mixed';
 
 const QUADRANT: Record<number, string> = { 1: 'upper right', 2: 'upper left', 3: 'lower left', 4: 'lower right', 5: 'upper right', 6: 'upper left', 7: 'lower left', 8: 'lower right' };
 const isPrimary = (n: number) => Math.floor(n / 10) >= 5;
@@ -23,77 +25,131 @@ export function toothName(n: number) {
   return `Tooth ${n} · ${QUADRANT[Math.floor(n / 10)]} ${isPrimary(n) ? 'primary ' : ''}${TYPE(n)}`;
 }
 
+interface Row {
+  teeth: readonly number[];
+  arch: 'upper' | 'lower';
+  /** Column offset within a 16-column grid (primary teeth sit under/over the permanent incisors, canines and premolars). */
+  offset: number;
+}
+
+function rowsFor(dentition: Dentition): Row[] {
+  if (dentition === 'primary')
+    return [
+      { teeth: PRIMARY_UPPER, arch: 'upper', offset: 0 },
+      { teeth: PRIMARY_LOWER, arch: 'lower', offset: 0 },
+    ];
+  if (dentition === 'mixed')
+    return [
+      { teeth: UPPER, arch: 'upper', offset: 0 },
+      { teeth: PRIMARY_UPPER, arch: 'upper', offset: 3 },
+      { teeth: PRIMARY_LOWER, arch: 'lower', offset: 3 },
+      { teeth: LOWER, arch: 'lower', offset: 0 },
+    ];
+  return [
+    { teeth: UPPER, arch: 'upper', offset: 0 },
+    { teeth: LOWER, arch: 'lower', offset: 0 },
+  ];
+}
+
+const EMPTY: ActiveCondition[] = [];
+
 /**
- * Accessible 2D odontogram (the required fallback; the real 3D model arrives in Phase 5).
- * One tab stop; arrow keys move left/right along an arch and up/down between arches.
+ * Accessible 2D odontogram drawn from the unified chart state: per tooth a profile (roots, crown, root canal, implant,
+ * missing) and a five-surface diagram. One tab stop; arrow keys move along a row and between rows (columns aligned).
  */
 export function ToothChart({
   selected,
   onSelect,
-  findings,
+  state,
   dentition = 'permanent',
+  highlight,
+  label,
+  showKey = true,
 }: {
-  selected: number;
-  onSelect: (tooth: number) => void;
-  findings: Record<number, string>;
+  selected?: number;
+  onSelect?: (tooth: number) => void;
+  state: ChartState;
   dentition?: Dentition;
+  /** Teeth to outline (e.g. changed between two dates, or changed today). */
+  highlight?: ReadonlySet<number>;
+  /** Accessible name prefix, e.g. "Chart on 2026-03-02". */
+  label?: string;
+  /** Hide the colour key (e.g. on the first of two charts shown together). */
+  showKey?: boolean;
 }) {
   const refs = useRef(new Map<number, HTMLButtonElement>());
-  const upper: readonly number[] = dentition === 'primary' ? PRIMARY_UPPER : UPPER;
-  const lower: readonly number[] = dentition === 'primary' ? PRIMARY_LOWER : LOWER;
-  const last = upper.length - 1;
-  const mid = upper.length / 2;
-  const focusable = upper.includes(selected) || lower.includes(selected) ? selected : upper[0];
+  const hatchId = `hatch${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const rows = rowsFor(dentition);
+  const all = rows.flatMap((r) => r.teeth);
+  const focusable = selected !== undefined && all.includes(selected) ? selected : rows[0]!.teeth[0];
+  const columns = dentition === 'primary' ? 10 : 16;
 
   function move(e: KeyboardEvent, tooth: number) {
-    const row = upper.includes(tooth) ? upper : lower;
-    const other = row === upper ? lower : upper;
-    const i = row.indexOf(tooth);
+    const r = rows.findIndex((row) => row.teeth.includes(tooth));
+    const row = rows[r]!;
+    const i = row.teeth.indexOf(tooth);
     let next: number | undefined;
-    if (e.key === 'ArrowRight') next = row[Math.min(i + 1, last)];
-    else if (e.key === 'ArrowLeft') next = row[Math.max(i - 1, 0)];
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') next = other[i];
-    else if (e.key === 'Home') next = row[0];
-    else if (e.key === 'End') next = row[last];
+    const toRow = (target: Row | undefined) => {
+      if (!target) return undefined;
+      const col = i + row.offset - target.offset;
+      return target.teeth[Math.max(0, Math.min(target.teeth.length - 1, col))];
+    };
+    if (e.key === 'ArrowRight') next = row.teeth[Math.min(i + 1, row.teeth.length - 1)];
+    else if (e.key === 'ArrowLeft') next = row.teeth[Math.max(i - 1, 0)];
+    else if (e.key === 'ArrowUp') next = toRow(rows[r - 1]);
+    else if (e.key === 'ArrowDown') next = toRow(rows[r + 1]);
+    else if (e.key === 'Home') next = row.teeth[0];
+    else if (e.key === 'End') next = row.teeth[row.teeth.length - 1];
     if (next === undefined) return;
     e.preventDefault();
-    onSelect(next);
+    onSelect?.(next);
     refs.current.get(next)?.focus();
   }
 
-  const renderRow = (teeth: readonly number[], arch: 'upper' | 'lower') => (
-    <div className="odo__row" role="row" aria-label={`${arch === 'upper' ? 'Upper' : 'Lower'} arch`}>
-      {teeth.map((n, i) => {
-        const finding = findings[n];
-        return (
-          <span role="gridcell" key={n} className={cx('odo__cell', i === mid && 'odo__cell--midline')}>
-            <button
-              ref={(el) => {
-                if (el) refs.current.set(n, el);
-                else refs.current.delete(n);
-              }}
-              type="button"
-              className={cx('odo__tooth', `odo__tooth--${TYPE(n)}`, arch === 'lower' && 'odo__tooth--lower')}
-              aria-pressed={selected === n}
-              aria-label={`${toothName(n)}${finding ? `, finding: ${finding}` : ''}`}
-              data-finding={finding ? 'true' : undefined}
-              tabIndex={focusable === n ? 0 : -1}
-              onClick={() => onSelect(n)}
-              onKeyDown={(e) => move(e, n)}
-            >
-              <svg viewBox="0 0 24 28" aria-hidden="true" focusable="false">
-                <path d="M6 3C3 4 2.5 7 3 10c.5 3 2 5 3 9 .5 2 2 2 2.5 0 .5-2 1-6 3.5-6s3 4 3.5 6c.5 2 2 2 2.5 0 1-4 2.5-6 3-9 .5-3 0-6-3-7-2-1-4 0-6 1-2-1-4-2-6-1z" />
-              </svg>
-              <span className="odo__num">{n}</span>
-            </button>
-          </span>
-        );
-      })}
-    </div>
-  );
+  const renderRow = (row: Row, index: number) => {
+    const mid = row.teeth.length / 2;
+    return (
+      <div
+        key={index}
+        className={cx('odo__row', row.offset > 0 && 'odo__row--inner')}
+        role="row"
+        aria-label={`${row.arch === 'upper' ? 'Upper' : 'Lower'} ${row.teeth.length === 10 ? 'primary' : 'permanent'} teeth`}
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(34px, 1fr))` }}
+      >
+        {row.teeth.map((n, i) => {
+          const list = state.get(n) ?? EMPTY;
+          const summary = list.length ? list.map((a) => a.label + (a.draft ? ' (today)' : '')).join('; ') : 'no findings';
+          return (
+            <span role="gridcell" key={n} className={cx('odo__cell', i === mid && 'odo__cell--midline')} style={i === 0 && row.offset ? { gridColumnStart: row.offset + 1 } : undefined}>
+              <button
+                ref={(el) => {
+                  if (el) refs.current.set(n, el);
+                  else refs.current.delete(n);
+                }}
+                type="button"
+                className={cx('odo__tooth', row.arch === 'lower' && 'odo__tooth--lower', highlight?.has(n) && 'odo__tooth--changed')}
+                aria-pressed={onSelect ? selected === n : undefined}
+                aria-label={`${toothName(n)}: ${summary}`}
+                data-finding={list.length ? 'true' : undefined}
+                tabIndex={focusable === n ? 0 : -1}
+                onClick={() => onSelect?.(n)}
+                onKeyDown={(e) => move(e, n)}
+              >
+                {row.arch === 'lower' && <span className="odo__num">{n}</span>}
+                <ToothFigure tooth={n} list={list} hatchId={hatchId} />
+                {row.arch === 'upper' && <span className="odo__num">{n}</span>}
+              </button>
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
 
+  const name = dentition === 'primary' ? 'Primary (child)' : dentition === 'mixed' ? 'Mixed (child and adult)' : 'Adult';
   return (
     <div className="odo">
+      <ChartPatterns id={hatchId} />
       <div className="odo__sides" aria-hidden="true">
         <span>Patient's right</span>
         <span>Patient's left</span>
@@ -101,23 +157,44 @@ export function ToothChart({
       <div
         className={cx('odo__grid', dentition === 'primary' && 'odo__grid--primary')}
         role="grid"
-        aria-label={`${dentition === 'primary' ? 'Primary (child)' : 'Adult'} dental chart, FDI numbering. Use arrow keys to move between teeth.`}
+        aria-label={`${label ? `${label}: ` : ''}${name} dental chart, FDI numbering. Use arrow keys to move between teeth.`}
       >
-        {renderRow(upper, 'upper')}
-        <div className="odo__divider" aria-hidden="true" />
-        {renderRow(lower, 'lower')}
+        {rows.map((row, i) => (
+          <Fragment key={i}>
+            {i === rows.length / 2 && <div className="odo__divider" aria-hidden="true" />}
+            {renderRow(row, i)}
+          </Fragment>
+        ))}
       </div>
-      <div className="odo__key" aria-hidden="true">
-        <span>
-          <i className="odo__dot" /> No finding
-        </span>
-        <span>
-          <i className="odo__dot odo__dot--finding" /> Finding recorded
-        </span>
-        <span>
-          <i className="odo__dot odo__dot--selected" /> Selected
-        </span>
-      </div>
+      {showKey && <ChartKey hatchId={hatchId} />}
+    </div>
+  );
+}
+
+export function ChartKey({ hatchId }: { hatchId: string }) {
+  return (
+    <div className="odo__key" aria-hidden="true">
+      <span>
+        <i className="odo__dot p-pathology" /> Caries / pathology
+      </span>
+      <span>
+        <i className="odo__dot p-restoration" /> Existing work
+      </span>
+      <span>
+        <i className="odo__dot p-done" /> Done
+      </span>
+      <span>
+        <svg width="12" height="12" className="odo__dot odo__dot--svg">
+          <rect width="12" height="12" fill={`url(#${hatchId})`} />
+        </svg>{' '}
+        Planned
+      </span>
+      <span>
+        <i className="odo__dot p-note" /> Watch / note
+      </span>
+      <span>
+        <b className="odo__x">✕</b> Missing
+      </span>
     </div>
   );
 }

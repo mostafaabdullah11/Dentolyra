@@ -11,7 +11,11 @@ public sealed record AvailabilityRequest(int WorkDays, string? WorkStart, string
 public sealed record MedicationInput(string? Name, string? Dose, string? Frequency);
 public sealed record HistoryRequest(string? AllergyStatus, string[]? Allergies, string[]? Conditions, string? Notes, MedicationInput[]? Medications = null);
 public sealed record OpenVisitRequest(Guid AppointmentId);
-public sealed record ToothFindingInput(int Tooth, string? Finding, string? Note);
+public sealed record ToothFindingInput(int Tooth, string? Finding, string? Note, string? Condition = null, string? Surfaces = null, string? Status = null, string? Material = null, string? Detail = null)
+{
+    /// <summary>The doctor's wording of an "other" finding (older clients send it as Finding).</summary>
+    public string? OtherText => Condition is null or "other" ? (Detail ?? Finding)?.Trim() : null;
+}
 public sealed record PlanInput(string? Procedure, int? Tooth, string? Status, bool Shared, Guid? PlanItemId = null);
 public sealed record PrescriptionInput(string? Medication, string? Instructions, bool Shared);
 public sealed record ReferralInput(string? Destination, string? Reason, bool Shared);
@@ -43,9 +47,7 @@ public static class DoctorEndpoints
             var day = Validation.TryDate(date, out var d) ? d : time.Today;
             var (s, e) = time.DayRange(day);
             var doctorId = http.User.DoctorId();
-            var list = await db.Appointments.AsNoTracking().Include(a => a.Doctor).ThenInclude(x => x.User).Include(a => a.Service).Include(a => a.Patient)
-                .Where(a => a.DoctorId == doctorId && a.StartsAt >= s && a.StartsAt < e && a.PatientId != null)
-                .OrderBy(a => a.StartsAt).ToListAsync();
+            var list = await Clinical.QueueAppointments(db, doctorId, s, e);
             var visits = await AppointmentEndpoints.VisitsFor(db, list);
             var patientIds = list.Select(a => a.PatientId!.Value).Distinct().ToList();
             var safety = await Clinical.CurrentHistories(db, patientIds);
@@ -161,6 +163,29 @@ public static class DoctorEndpoints
                 visits = visits.Select(v => Clinical.VisitSummary(v, time, names, steps, notes.GetValueOrDefault(v.Id))),
                 appointments = appts.Select(a => a.ToDto(time, false)),
                 identityCorrections = identity.Select(c => new { c.Field, c.OldValue, c.NewValue, c.Reason, c.ChangedAt, changedBy = names.GetValueOrDefault(c.ChangedBy) }),
+            });
+        });
+
+        // The unified dental chart: signed chart events (for time comparison), the current replayed state,
+        // and open planned work from visits and accepted treatment plans that has a tooth.
+        g.MapGet("/patients/{id:guid}/chart", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
+            var p = await db.Patients.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (p is null) return Results.NotFound();
+            var events = await Clinical.ChartEvents(db, time, id);
+            var state = DentalChart.Replay(events.Select(e => e.ToEvent()));
+            var steps = await Clinical.OpenPlannedSteps(db, id, Guid.Empty);
+            var items = await PlanEndpoints.OpenItems(db, id, Guid.Empty);
+            AuditLog.Add(db, http.User, "PatientChartViewed", "Patient", id);
+            await db.SaveChangesAsync();
+            return Results.Ok(new
+            {
+                dateOfBirth = p.DateOfBirth,
+                events,
+                teeth = state.Select(kv => new { tooth = kv.Key, conditions = kv.Value }),
+                openWork = steps.Where(s => s.Tooth is not null).Select(s => new { tooth = s.Tooth!.Value, s.Procedure, condition = DentalChart.ConditionForProcedure(s.Procedure), source = "visit", title = "Planned in a visit" })
+                    .Concat(items.Where(i => i.Tooth is not null).Select(i => new { tooth = i.Tooth!.Value, i.Procedure, condition = DentalChart.ConditionForProcedure(i.Procedure), source = "plan", title = i.PlanTitle })),
             });
         });
 
@@ -281,18 +306,15 @@ public static class ClinicalEndpoints
 
         g.MapGet("/{id:guid}", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            var v = await Clinical.FullVisits(db).Include(x => x.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.User)
-                .Include(x => x.Appointment).ThenInclude(a => a.Service).Include(x => x.Appointment).ThenInclude(a => a.Patient)
-                .AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            var v = await Clinical.VisitForView(db, id);
             if (v is null) return Results.NotFound();
             // Drafts are private to their author; signed visits to any authorized doctor.
             var isAuthor = v.Doctor.UserId == http.User.SubjectId();
             if (!(isAuthor || (v.Status == VisitStatus.Signed && await Clinical.CanAccessPatient(db, http.User, v.PatientId, time.UtcNow)))) return Results.Forbid();
             var history = await Clinical.HistoryForVisit(db, v);
-            var current = await db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == v.PatientId).OrderByDescending(h => h.RecordedAt).ThenByDescending(h => h.Id).FirstOrDefaultAsync();
+            var current = await Clinical.CurrentHistory(db, v.PatientId);
             var names = await Clinical.StaffNames(db);
-            var previous = await Clinical.FullVisits(db).AsNoTracking()
-                .Where(x => x.PatientId == v.PatientId && x.Id != v.Id && x.Status == VisitStatus.Signed).OrderByDescending(x => x.SignedAt).Take(10).ToListAsync();
+            var previous = await Clinical.EarlierEncounters(db, v.PatientId, v.Id);
             // Planned work from earlier signed visits that can be marked done in this (draft) visit.
             var open = isAuthor && v.Status == VisitStatus.Draft ? await Clinical.OpenPlannedSteps(db, v.PatientId, v.Id) : [];
             var steps = await Clinical.StepDetails(db, [v]);
@@ -320,8 +342,9 @@ public static class ClinicalEndpoints
                 history = Clinical.HistoryDto(history, names),
                 // A signed visit shows the history it was signed with; say so when the patient's history has changed since.
                 historyChangedSinceSigning = v.Status == VisitStatus.Signed && current is not null && current.Id != history?.Id,
-                encounters = previous.Select(p => new { date = time.Date(p.SignedAt ?? p.OpenedAt), title = p.Category ?? "Visit", doctor = p.Doctor.User.FullName }),
-                chartHistory = previous.SelectMany(p => p.ToothFindings.Select(f => new { f.Tooth, f.Finding, date = time.Date(p.SignedAt ?? p.OpenedAt) })),
+                encounters = previous.Select(p => new { date = time.Date(p.At), title = p.Category ?? "Visit", doctor = p.Doctor }),
+                // Signed history before this visit (a signed visit shows the chart as it was when signed).
+                chartEvents = await Clinical.ChartEvents(db, time, v.PatientId, v.Id, v.Status == VisitStatus.Signed ? v.SignedAt : null),
                 draft = Clinical.DraftDto(v),
                 amendments = v.Amendments.OrderBy(a => a.CreatedAt).Select(a => new { a.Id, author = names.GetValueOrDefault(a.AuthorId), a.CreatedAt, a.Reason, a.Text }),
             });
@@ -473,6 +496,29 @@ public static class Clinical
             .Include(v => v.ToothFindings).Include(v => v.TreatmentSteps).Include(v => v.Prescriptions).Include(v => v.Referrals).Include(v => v.Amendments).Include(v => v.Completions)
             .AsSplitQuery();
 
+    /// <summary>A visit with everything the visit screen shows (shared with <see cref="Services.QueryWarmup"/>, so the query is compiled at startup).</summary>
+    public static Task<Visit?> VisitForView(ClinicDbContext db, Guid id) =>
+        FullVisits(db).Include(x => x.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.User)
+            .Include(x => x.Appointment).ThenInclude(a => a.Service).Include(x => x.Appointment).ThenInclude(a => a.Patient)
+            .AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+
+    public static Task<List<Appointment>> QueueAppointments(ClinicDbContext db, Guid doctorId, DateTimeOffset start, DateTimeOffset end) =>
+        db.Appointments.AsNoTracking().Include(a => a.Doctor).ThenInclude(x => x.User).Include(a => a.Service).Include(a => a.Patient)
+            .Where(a => a.DoctorId == doctorId && a.StartsAt >= start && a.StartsAt < end && a.PatientId != null)
+            .OrderBy(a => a.StartsAt).ToListAsync();
+
+    public static Task<MedicalHistoryEntry?> CurrentHistory(ClinicDbContext db, Guid patientId) =>
+        db.MedicalHistory.AsNoTracking().Where(h => h.PatientId == patientId).OrderByDescending(h => h.RecordedAt).ThenByDescending(h => h.Id).FirstOrDefaultAsync();
+
+    public sealed record Encounter(DateTimeOffset At, string? Category, string Doctor);
+
+    /// <summary>The patient's ten latest signed visits before this one: date, category and doctor only.</summary>
+    public static async Task<List<Encounter>> EarlierEncounters(ClinicDbContext db, Guid patientId, Guid excludeVisitId) =>
+        (await db.Visits.AsNoTracking().Where(x => x.PatientId == patientId && x.Id != excludeVisitId && x.Status == VisitStatus.Signed)
+            .OrderByDescending(x => x.SignedAt).Take(10)
+            .Select(x => new { x.SignedAt, x.OpenedAt, x.Category, Doctor = x.Doctor.User.FullName }).ToListAsync())
+        .Select(x => new Encounter(x.SignedAt ?? x.OpenedAt, x.Category, x.Doctor)).ToList();
+
 
     public const int UpcomingAccessDays = 7;
     public static readonly TimeSpan EmergencyAccessLifetime = TimeSpan.FromHours(4);
@@ -562,7 +608,7 @@ public static class Clinical
         tooth = v.Tooth?.ToString() ?? "",
         findings = v.Findings,
         notes = v.Notes ?? "",
-        toothFindings = v.ToothFindings.OrderBy(f => f.CreatedAt).Select(f => new { f.Tooth, f.Finding, note = f.Note ?? "" }),
+        toothFindings = v.ToothFindings.OrderBy(f => f.CreatedAt).Select(ChartEntryDto),
         plan = v.TreatmentSteps.OrderBy(t => t.CreatedAt).Select(t => new { t.Procedure, tooth = t.Tooth?.ToString() ?? "", status = t.Status.ToString(), shared = t.SharedWithPatient, planItemId = t.PlanItemId }),
         prescriptions = v.Prescriptions.OrderBy(p => p.CreatedAt).Select(p => new { p.Medication, p.Instructions, shared = p.SharedWithPatient }),
         referrals = v.Referrals.OrderBy(r => r.CreatedAt).Select(r => new { r.Destination, reason = r.Reason ?? "", shared = r.SharedWithPatient }),
@@ -632,8 +678,14 @@ public static class Clinical
         if ((d.Notes?.Length ?? 0) > 800) e["notes"] = ["Notes are limited to 800 characters."];
         if (d.Severity is { Length: > 0 } s && s is not ("Mild" or "Moderate" or "Severe" or "Uncertain")) e["severity"] = ["Choose Mild, Moderate, Severe or Uncertain."];
         if (d.Tooth is { } t && !Fdi.IsValid(t)) e["tooth"] = ["Use an FDI tooth number (permanent 11–48 or primary 51–85)."];
+        if ((d.ToothFindings?.Length ?? 0) > 96) e["toothFindings"] = ["Too many chart entries in one visit."];
         foreach (var f in d.ToothFindings ?? [])
-            if (!Fdi.IsValid(f.Tooth) || string.IsNullOrWhiteSpace(f.Finding)) { e["toothFindings"] = ["Each finding needs an FDI tooth (11–48 or 51–85) and a finding."]; break; }
+        {
+            // Older clients send only a free-text finding: it is kept as an "other" finding.
+            var error = DentalChart.Validate(f.Tooth, f.Condition ?? "other", f.Surfaces, f.Status, f.Material, f.OtherText);
+            if ((f.Note?.Length ?? 0) > 300) error = "Chart notes are limited to 300 characters.";
+            if (error is not null) { e["toothFindings"] = [$"Tooth {f.Tooth}: {error}"]; break; }
+        }
         foreach (var p in d.Plan ?? [])
             if (string.IsNullOrWhiteSpace(p.Procedure) || (p.Tooth is { } pt && !Fdi.IsValid(pt)) || p.Status is not (null or "Planned" or "Completed")) { e["plan"] = ["Each step needs a procedure and a valid tooth."]; break; }
         foreach (var rx in d.Prescriptions ?? [])
@@ -690,6 +742,49 @@ public static class Clinical
         return q.OrderByDescending(h => h.RecordedAt).ThenByDescending(h => h.Id).FirstOrDefaultAsync();
     }
 
+    /// <summary>A validated chart input as an entity (visit, patient, author and order are set by the caller).</summary>
+    public static ToothFinding ToChartEntry(ToothFindingInput f)
+    {
+        var code = f.Condition ?? "other";
+        var surfaces = DentalChart.NormalizeSurfaces(f.Surfaces) ?? "";
+        var status = f.Status ?? DentalChart.Existing;
+        var material = string.IsNullOrWhiteSpace(f.Material) ? null : f.Material;
+        var detail = f.OtherText;
+        return new ToothFinding
+        {
+            Tooth = f.Tooth, Condition = code, Surfaces = surfaces, Status = status, Material = material, Detail = detail,
+            Finding = DentalChart.Describe(f.Tooth, code, surfaces, status, material, detail),
+            Note = PublicEndpoints.Trim(f.Note, 300),
+        };
+    }
+
+    /// <summary>The same condition on the same tooth, surfaces and status is recorded once (the last one wins).</summary>
+    public static IEnumerable<ToothFindingInput> DedupeChart(ToothFindingInput[]? entries) =>
+        (entries ?? []).GroupBy(f => (f.Tooth, f.Condition ?? "other", DentalChart.NormalizeSurfaces(f.Surfaces), f.Status ?? DentalChart.Existing, f.OtherText))
+            .Select(g => g.Last());
+
+    public static object ChartEntryDto(ToothFinding f) => new
+    {
+        f.Tooth, f.Finding, note = f.Note ?? "", condition = f.Condition, surfaces = f.Surfaces, status = f.Status, material = f.Material, detail = f.Detail,
+    };
+
+    /// <summary>One chart entry of a signed visit, in the order used by <see cref="DentalChart.Replay"/>.</summary>
+    public sealed record ChartEventRow(int Tooth, string Condition, string Surfaces, string Status, string? Material, string Label, string? Note, string? Detail, string Date, Guid VisitId, string Doctor)
+    {
+        public DentalChart.Event ToEvent() => new(Tooth, Condition, Surfaces, Status, Material, Label, DateOnly.Parse(Date), VisitId);
+    }
+
+    /// <summary>Chart events of signed visits in signing order (the input of <see cref="DentalChart.Replay"/>).</summary>
+    public static async Task<List<ChartEventRow>> ChartEvents(ClinicDbContext db, ClinicTime time, Guid patientId, Guid? excludeVisitId = null, DateTimeOffset? signedBefore = null)
+    {
+        var rows = await db.ToothFindings.AsNoTracking()
+            .Join(db.Visits.Where(v => v.PatientId == patientId && v.Status == VisitStatus.Signed && v.Id != excludeVisitId && (signedBefore == null || v.SignedAt < signedBefore)), f => f.VisitId, v => v.Id,
+                (f, v) => new { f, v.SignedAt, doctor = v.Doctor.User.FullName })
+            .OrderBy(x => x.SignedAt).ThenBy(x => x.f.CreatedAt).ToListAsync();
+        return rows.Select(x => new ChartEventRow(x.f.Tooth, x.f.Condition, x.f.Surfaces, x.f.Status, x.f.Material, x.f.Finding, x.f.Note, x.f.Detail,
+            time.Date(x.SignedAt!.Value), x.f.VisitId, x.doctor)).ToList();
+    }
+
     /// <summary>Replaces the draft content (only allowed while the visit is a Draft).</summary>
     public static void ApplyDraft(ClinicDbContext db, Visit v, DraftInput d, Guid authorId, DateTimeOffset now)
     {
@@ -708,9 +803,13 @@ public static class Clinical
         db.Prescriptions.RemoveRange(v.Prescriptions);
         db.Referrals.RemoveRange(v.Referrals);
         var i = 0;
-        DateTimeOffset Order() => now.AddTicks(i++); // keeps the doctor's order stable
-        db.ToothFindings.AddRange((d.ToothFindings ?? []).GroupBy(f => f.Tooth).Select(g => g.Last()).Select(f =>
-            new ToothFinding { VisitId = v.Id, PatientId = v.PatientId, Tooth = f.Tooth, Finding = f.Finding!.Trim(), Note = PublicEndpoints.Trim(f.Note, 300), AuthorId = authorId, CreatedAt = Order() }));
+        DateTimeOffset Order() => now.AddMicroseconds(i++); // keeps the doctor's order stable (PostgreSQL stores microseconds)
+        db.ToothFindings.AddRange(DedupeChart(d.ToothFindings).Select(f =>
+        {
+            var e = Clinical.ToChartEntry(f);
+            e.VisitId = v.Id; e.PatientId = v.PatientId; e.AuthorId = authorId; e.CreatedAt = Order();
+            return e;
+        }));
         db.TreatmentSteps.AddRange((d.Plan ?? []).Select(p =>
             new TreatmentStep { VisitId = v.Id, PatientId = v.PatientId, Procedure = p.Procedure!.Trim(), Tooth = p.Tooth, Status = p.Status == "Completed" ? TreatmentStatus.Completed : TreatmentStatus.Planned, SharedWithPatient = p.Shared, PlanItemId = p.PlanItemId, CreatedAt = Order() }));
         db.Prescriptions.AddRange((d.Prescriptions ?? []).Select(p =>

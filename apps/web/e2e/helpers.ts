@@ -54,14 +54,15 @@ export async function expectNoHorizontalOverflow(page: Page) {
 }
 
 /** Setup through the real API as Reception: a new synthetic patient booked with a doctor today and handed to them. */
-export async function patientWithDoctorToday(fullName: string, doctorName = 'Dr. Layla Ahmed') {
+/** Pass `existing` to book an existing patient again (e.g. a second visit the same day). */
+export async function patientWithDoctorToday(fullName: string, doctorName = 'Dr. Layla Ahmed', existing?: { id: string; code: string; fullName: string }) {
   const H = { 'X-Requested-With': 'DentalClinic' };
   const reception = await pwRequest.newContext();
   expect((await reception.post(`${API}/api/auth/staff/login`, { headers: H, data: { email: SARA, password: STAFF_PASSWORD } })).ok()).toBe(true);
   const { today } = await (await reception.get(`${API}/api/public/clinic`)).json();
   const doctor = (await (await reception.get(`${API}/api/public/doctors`)).json()).find((d: { name: string }) => d.name === doctorName);
   const service = (await (await reception.get(`${API}/api/public/services`)).json())[0].id;
-  const patient = await (await reception.post(`${API}/api/patients`, { headers: H, data: { fullName, phone: '01233334444', confirmDistinct: true } })).json();
+  const patient = existing ?? (await (await reception.post(`${API}/api/patients`, { headers: H, data: { fullName, phone: '01233334444', confirmDistinct: true } })).json());
   const { times } = await (await reception.get(`${API}/api/public/slots?doctorId=${doctor.id}&date=${today}`)).json();
   let appt: { id: string; version: number } | undefined;
   for (const time of times as string[]) {

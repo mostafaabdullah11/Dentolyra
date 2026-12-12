@@ -144,15 +144,17 @@ test('presentation scenario', async ({ page, request, browser }) => {
 
   await steps.getByRole('link', { name: /Dental chart/ }).click();
   await page.getByLabel('Selected tooth').selectOption('46');
-  await page.getByLabel('Finding', { exact: true }).selectOption('Caries (observed)');
-  await page.getByRole('button', { name: 'Record finding' }).click();
+  const surfaces = page.getByRole('group', { name: 'Surfaces of tooth 46' });
+  await surfaces.getByRole('button', { name: 'Mesial' }).click();
+  await surfaces.getByRole('button', { name: 'Occlusal' }).click();
+  await page.getByRole('button', { name: 'Add to chart' }).click();
   await expect(page.locator('.odo3d__canvas canvas')).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Focus tooth 46' }).click();
   await page.locator('.odo3d').scrollIntoViewIfNeeded();
   await shot(page, 'odontogram-3d');
   await page.getByRole('group', { name: 'Chart view' }).getByRole('button', { name: '2D chart' }).click();
   await shot(page, 'odontogram-2d-fdi');
-  await page.getByRole('group', { name: 'Dentition' }).getByRole('button', { name: 'Primary (child)' }).click();
+  await page.getByRole('group', { name: 'Dentition' }).getByRole('button', { name: 'Primary', exact: true }).click();
   await shot(page, 'odontogram-primary-dentition');
   await page.getByRole('group', { name: 'Dentition' }).getByRole('button', { name: 'Permanent (adult)' }).click();
 

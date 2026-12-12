@@ -107,9 +107,12 @@ test('complete clinic lifecycle across all three roles', async ({ page, request 
   await steps.getByRole('link', { name: /Dental chart/ }).click();
   await page.getByRole('group', { name: 'Chart view' }).getByRole('button', { name: '2D chart' }).click();
   await page.getByRole('button', { name: /^Tooth 46 · lower right molar/ }).click();
-  await page.getByLabel('Finding', { exact: true }).selectOption('Caries (observed)');
-  await page.getByRole('button', { name: 'Record finding' }).click();
-  await expect(page.getByRole('button', { name: /Tooth 46 .*finding: Caries/ })).toBeVisible();
+  // Caries is the default condition: pick its surfaces and add it.
+  const surfaces = page.getByRole('group', { name: 'Surfaces of tooth 46' });
+  await surfaces.getByRole('button', { name: 'Mesial' }).click();
+  await surfaces.getByRole('button', { name: 'Occlusal' }).click();
+  await page.getByRole('button', { name: 'Add to chart' }).click();
+  await expect(page.getByRole('button', { name: /Tooth 46 .*Caries \(MO\) \(today\)/ })).toBeVisible();
 
   // Treatment shared with the patient; one private step.
   await steps.getByRole('link', { name: /Treatment/ }).click();

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState, type Dispatch, type ReactNode } from 'react';
+import { useMemo, useState, type Dispatch, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatDate } from '../../data/dates';
 import { clinicalApi, PLAN_PHASES, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
@@ -6,20 +6,17 @@ import { labels } from '../../data/catalog';
 import type { AllergyStatus, MedicalHistory, Medication } from '../../data/model';
 import { errorMessage } from '../../lib/api';
 import { AllergyBanner, SafetyAlerts } from '../../components/domain/Clinical';
-import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName, ToothChart, type Dentition } from '../../components/domain/ToothChart';
-import { ageFrom } from '../../data/dates';
+import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName } from '../../components/domain/ToothChart';
 import { Button } from '../../components/ui/Button';
 import { ChipMultiSelect, RadioChips, Segmented } from '../../components/ui/Choice';
 import { Alert, Badge, Summary } from '../../components/ui/Display';
 import { CheckboxField, SelectField, TextareaField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
-import { EmptyState, LoadingState } from '../../components/ui/States';
+import { EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
-import { webglAvailable } from '../odontogram/Odontogram3D';
 import { SoapNote, examLines } from './SoapNote';
 import { SEVERITY, STEPS, examIsEmpty, finalizeBlockers, unrecordedChecks, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
 
-const Odontogram3D = lazy(() => import('../odontogram/Odontogram3D'));
 
 export interface StepProps {
   draft: VisitDraft;
@@ -344,147 +341,6 @@ export function DiagnosisStep({ draft, dispatch, catalog, stepHref, readOnly }: 
   );
 }
 
-/* ---------------- 3. Dental chart ---------------- */
-export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepProps) {
-  const age = ageFrom(visit.patient.dateOfBirth ?? undefined);
-  const hasPrimaryFindings = draft.toothFindings.some((f) => f.tooth >= 51);
-  const [dentition, setDentition] = useState<Dentition>(hasPrimaryFindings || (age !== undefined && age < 6) || Number(draft.tooth) >= 51 ? 'primary' : 'permanent');
-  const [selected, setSelected] = useState<number>(Number(draft.tooth) || (dentition === 'primary' ? 84 : 46));
-  const current = draft.toothFindings.find((f) => f.tooth === selected)?.finding ?? '';
-  const [finding, setFinding] = useState(current);
-  const has3d = useMemo(() => webglAvailable(), []);
-  const [view, setView] = useState<'3d' | '2d'>(has3d && window.innerWidth >= 700 ? '3d' : '2d');
-  const [failure, setFailure] = useState<string>();
-  const findingsMap = useMemo(() => Object.fromEntries(draft.toothFindings.map((f) => [f.tooth, f.finding])), [draft.toothFindings]);
-  const onError = useCallback((m: string) => {
-    setFailure(m);
-    setView('2d');
-  }, []);
-
-  function select(n: number) {
-    setSelected(n);
-    setFinding(draft.toothFindings.find((f) => f.tooth === n)?.finding ?? '');
-  }
-
-  return (
-    <div className="stack">
-      <StepIntro n={4} title="Dental chart">
-        Select a tooth, then record a finding. The 3D and 2D views share FDI numbering and the same saved findings.
-      </StepIntro>
-      <div className="row row--between" style={{ alignItems: 'center' }}>
-        <Segmented
-          label="Dentition"
-          value={dentition}
-          onChange={(d) => {
-            setDentition(d);
-            select(d === 'primary' ? 84 : 46);
-          }}
-          options={[
-            { value: 'permanent', label: 'Permanent (adult)' },
-            { value: 'primary', label: 'Primary (child)' },
-          ]}
-        />
-        {dentition === 'permanent' && (
-        <Segmented
-          label="Chart view"
-          value={view}
-          onChange={(v) => {
-            if (v === '3d' && !has3d) return;
-            setFailure(undefined);
-            setView(v);
-          }}
-          options={[
-            { value: '3d', label: '3D model' },
-            { value: '2d', label: '2D chart' },
-          ]}
-        />
-        )}
-        {dentition === 'primary' && <span className="field__hint">Primary teeth use the 2D chart (the 3D model shows permanent teeth).</span>}
-        {dentition === 'permanent' && !has3d && <span className="field__hint">3D is not available on this device; the 2D chart is fully equivalent.</span>}
-      </div>
-      {failure && <Alert tone="warning">{failure} Showing the 2D chart instead — your findings are unchanged.</Alert>}
-      <div className="chart-layout">
-        <div className="subcard">
-          {view === '3d' && dentition === 'permanent' ? (
-            <Suspense fallback={<LoadingState label="Loading 3D model" rows={2} />}>
-              <Odontogram3D selected={selected} onSelect={select} findings={findingsMap} onError={onError} />
-            </Suspense>
-          ) : (
-            <ToothChart selected={selected} onSelect={select} findings={findingsMap} dentition={dentition} />
-          )}
-          <p className="field__hint" style={{ textAlign: 'center' }}>
-            FDI numbering: permanent 11–48, primary 51–85. Simplified anatomy for documentation, not a diagnostic image.
-          </p>
-        </div>
-        <div className="stack">
-          <section className="subcard" aria-live="polite">
-            <SelectField label="Selected tooth" value={String(selected)} onChange={(e) => select(Number(e.target.value))} options={dentition === 'primary' ? PRIMARY_OPTIONS : PERMANENT_OPTIONS} />
-            <div className="stack stack--sm" style={{ marginTop: 'var(--sp-3)' }}>
-              <SelectField
-                label="Finding"
-                placeholder="Select a finding"
-                value={finding}
-                disabled={readOnly}
-                onChange={(e) => setFinding(e.target.value)}
-                options={labels(catalog.toothFinding).map((f) => ({ value: f, label: f }))}
-              />
-              {!readOnly && (
-                <>
-                  <Button block icon={<Icon name="check" size={18} />} disabled={!finding || finding === current} onClick={() => dispatch({ type: 'setToothFinding', tooth: selected, finding })}>
-                    {current ? 'Update finding' : 'Record finding'}
-                  </Button>
-                  <Button block variant="secondary" disabled={draft.tooth === String(selected)} onClick={() => dispatch({ type: 'set', patch: { tooth: String(selected) } })}>
-                    {draft.tooth === String(selected) ? 'Used in Diagnosis' : 'Use this tooth in Diagnosis'}
-                  </Button>
-                </>
-              )}
-            </div>
-          </section>
-          <section className="subcard">
-            <h3>Recorded this visit ({draft.toothFindings.length})</h3>
-            {draft.toothFindings.length ? (
-              <ul className="list list--boxed">
-                {draft.toothFindings.map((f) => (
-                  <li key={f.tooth} className="list__item">
-                    <div>
-                      <div className="list__title">Tooth {f.tooth}</div>
-                      <div className="list__meta">{f.finding}</div>
-                    </div>
-                    {!readOnly && (
-                      <Button variant="link" size="sm" aria-label={`Remove finding on tooth ${f.tooth}`} onClick={() => dispatch({ type: 'clearToothFinding', tooth: f.tooth })}>
-                        Remove
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">No findings recorded yet.</p>
-            )}
-            {visit.chartHistory.length > 0 && (
-              <>
-                <h3 style={{ marginTop: 'var(--sp-4)' }}>From previous visits</h3>
-                <ul className="list list--boxed">
-                  {visit.chartHistory.map((f, i) => (
-                    <li key={i} className="list__item">
-                      <div>
-                        <div className="list__title">Tooth {f.tooth}</div>
-                        <div className="list__meta">
-                          {f.finding} · {formatDate(f.date)}
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ---------------- 4. Treatment ---------------- */
 /** Items of the patient's accepted treatment plans: tick what was carried out today (recorded in this visit when signed). */
 function AcceptedPlanItems({ draft, dispatch, visit }: Pick<StepProps, 'draft' | 'dispatch' | 'visit'>) {
@@ -802,7 +658,7 @@ export function ReviewStep({
           { label: 'Assessment', value: [draft.category, draft.severity, draft.tooth && `tooth ${draft.tooth}`].filter(Boolean).join(' · ') || 'Not entered' },
           { label: 'Examination', value: examIsEmpty(draft.examination) ? 'Not recorded' : examRows.filter((r) => !/^Not (examined|recorded)$/.test(r.value)).map((r) => `${r.label}: ${r.value}`).join(' · ') },
           { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
-          { label: 'Dental chart', value: `${draft.toothFindings.length} teeth with findings` },
+          { label: 'Dental chart', value: draft.toothFindings.length ? `${draft.toothFindings.length} ${draft.toothFindings.length === 1 ? 'entry' : 'entries'} on ${new Set(draft.toothFindings.map((f) => f.tooth)).size} ${new Set(draft.toothFindings.map((f) => f.tooth)).size === 1 ? 'tooth' : 'teeth'}` : 'Nothing charted' },
           { label: 'Treatment plan', value: draft.plan.length ? `${draft.plan.length} step(s)` : 'None' },
           ...((draft.completedSteps?.length ?? 0) > 0 ? [{ label: 'Completed from earlier plan', value: `${draft.completedSteps.length} step(s)` }] : []),
           { label: 'Prescription', value: draft.prescriptions.length ? `${draft.prescriptions.length} item(s)` : 'None' },

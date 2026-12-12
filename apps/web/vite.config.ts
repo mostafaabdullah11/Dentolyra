@@ -25,5 +25,8 @@ export default defineConfig({
     css: false,
     include: ['src/**/*.test.{ts,tsx}'],
     testTimeout: 15000, // long user-event flows (booking wizard, visit) under full-suite load
+    // jsdom suites are CPU-bound; one worker per logical CPU starves each other (and anything else
+    // running on the machine) and turns slow user-event flows into timeouts. Half the CPUs is faster overall.
+    maxWorkers: '50%',
   },
 });

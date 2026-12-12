@@ -1,0 +1,109 @@
+{
+  "about": "Golden cases for the dental chart replay. Run by tests/Clinic.Api.Tests/ChartTests.cs (C#) and apps/web/src/test/chartModel.test.ts (TypeScript): both implementations must produce exactly these states. Expected entries are condition|surfaces|status|material|label (label only for 'other').",
+  "cases": [
+    {
+      "name": "A filling removes caries from the surfaces it covers and keeps the rest",
+      "events": [
+        { "tooth": 46, "condition": "caries", "surfaces": "MOD", "status": "existing" },
+        { "tooth": 46, "condition": "filling", "surfaces": "MO", "status": "completed", "material": "Composite" }
+      ],
+      "expected": { "46": ["caries|D|existing||", "filling|MO|completed|Composite|"] }
+    },
+    {
+      "name": "Completing planned work fulfils the plan",
+      "events": [
+        { "tooth": 36, "condition": "crown", "surfaces": "", "status": "planned", "material": "Zirconia" },
+        { "tooth": 36, "condition": "crown", "surfaces": "", "status": "completed", "material": "Zirconia" }
+      ],
+      "expected": { "36": ["crown||completed|Zirconia|"] }
+    },
+    {
+      "name": "A crown ends caries and fillings but keeps the root canal treatment",
+      "events": [
+        { "tooth": 16, "condition": "caries", "surfaces": "O", "status": "existing" },
+        { "tooth": 16, "condition": "filling", "surfaces": "M", "status": "existing", "material": "Amalgam" },
+        { "tooth": 16, "condition": "rct", "surfaces": "", "status": "existing" },
+        { "tooth": 16, "condition": "crown", "surfaces": "", "status": "completed", "material": "Metal-ceramic" }
+      ],
+      "expected": { "16": ["rct||existing||", "crown||completed|Metal-ceramic|"] }
+    },
+    {
+      "name": "A completed extraction ends everything on the tooth, plans included",
+      "events": [
+        { "tooth": 26, "condition": "caries", "surfaces": "O", "status": "existing" },
+        { "tooth": 26, "condition": "extraction", "surfaces": "", "status": "planned" },
+        { "tooth": 26, "condition": "crown", "surfaces": "", "status": "planned" },
+        { "tooth": 26, "condition": "extraction", "surfaces": "", "status": "completed" }
+      ],
+      "expected": { "26": ["extraction||completed||"] }
+    },
+    {
+      "name": "An implant replaces a missing tooth and keeps the planned crown",
+      "events": [
+        { "tooth": 36, "condition": "missing", "surfaces": "", "status": "existing" },
+        { "tooth": 36, "condition": "implant", "surfaces": "", "status": "planned" },
+        { "tooth": 36, "condition": "crown", "surfaces": "", "status": "planned" },
+        { "tooth": 36, "condition": "implant", "surfaces": "", "status": "completed" }
+      ],
+      "expected": { "36": ["crown||planned||", "implant||completed||"] }
+    },
+    {
+      "name": "Planning the same work again replaces the earlier plan",
+      "events": [
+        { "tooth": 11, "condition": "veneer", "surfaces": "", "status": "planned", "material": "Ceramic" },
+        { "tooth": 11, "condition": "veneer", "surfaces": "", "status": "planned", "material": "Composite" }
+      ],
+      "expected": { "11": ["veneer||planned|Composite|"] }
+    },
+    {
+      "name": "Different 'other' findings coexist; the same text replaces the earlier one",
+      "events": [
+        { "tooth": 12, "condition": "other", "surfaces": "", "status": "existing", "label": "Discoloration" },
+        { "tooth": 12, "condition": "other", "surfaces": "", "status": "existing", "label": "Hypoplasia" },
+        { "tooth": 12, "condition": "other", "surfaces": "", "status": "existing", "label": "Discoloration" }
+      ],
+      "expected": { "12": ["other||existing||Hypoplasia", "other||existing||Discoloration"] }
+    },
+    {
+      "name": "Caries recorded again on overlapping surfaces is merged by surface",
+      "events": [
+        { "tooth": 46, "condition": "caries", "surfaces": "MO", "status": "existing" },
+        { "tooth": 46, "condition": "caries", "surfaces": "OD", "status": "existing" }
+      ],
+      "expected": { "46": ["caries|M|existing||", "caries|OD|existing||"] }
+    },
+    {
+      "name": "A new filling replaces an older filling on the surfaces it covers",
+      "events": [
+        { "tooth": 36, "condition": "filling", "surfaces": "MO", "status": "existing", "material": "Amalgam" },
+        { "tooth": 36, "condition": "filling", "surfaces": "O", "status": "completed", "material": "Composite" }
+      ],
+      "expected": { "36": ["filling|M|existing|Amalgam|", "filling|O|completed|Composite|"] }
+    },
+    {
+      "name": "A missing tooth clears earlier conditions",
+      "events": [
+        { "tooth": 18, "condition": "caries", "surfaces": "O", "status": "existing" },
+        { "tooth": 18, "condition": "missing", "surfaces": "", "status": "existing" }
+      ],
+      "expected": { "18": ["missing||existing||"] }
+    },
+    {
+      "name": "Caries recorded without surfaces (before the structured chart) is treated by any filling",
+      "events": [
+        { "tooth": 46, "condition": "caries", "surfaces": "", "status": "existing" },
+        { "tooth": 46, "condition": "filling", "surfaces": "MO", "status": "completed" }
+      ],
+      "expected": { "46": ["filling|MO|completed||"] }
+    },
+    {
+      "name": "Teeth are independent",
+      "events": [
+        { "tooth": 21, "condition": "wear", "surfaces": "O", "status": "existing" },
+        { "tooth": 11, "condition": "sealant", "surfaces": "O", "status": "completed" },
+        { "tooth": 21, "condition": "periapical", "surfaces": "", "status": "existing" }
+      ],
+      "expected": { "11": ["sealant|O|completed||"], "21": ["wear|O|existing||", "periapical||existing||"] }
+    }
+  ]
+}

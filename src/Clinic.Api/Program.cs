@@ -46,6 +46,7 @@ builder.Services.AddDataProtection()
 
 builder.Services.AddExceptionHandler<ClinicExceptionHandler>();
 builder.Services.AddHostedService<Housekeeping>();
+builder.Services.AddHostedService<Clinic.Api.Services.QueryWarmup>();
 
 // Email: development mailbox, any SMTP relay, or none (features that need email then answer 503).
 builder.Services.Configure<EmailOptions>(config.GetSection(EmailOptions.Section));

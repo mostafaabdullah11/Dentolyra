@@ -17,6 +17,7 @@ import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
 import { PatientTimeline } from '../../features/timeline/PatientTimeline';
+import { PatientChartView } from '../../features/chart/PatientChartView';
 import { PatientPlans } from '../../features/plans/PatientPlans';
 import { DoctorAppointmentAction } from './doctorShared';
 
@@ -178,7 +179,7 @@ export function DoctorPatientRecordPage() {
   const [attempt, setAttempt] = useState(0);
   const state = useAsync(() => clinicalApi.record(patientId), [patientId, attempt]);
   const timeline = useAsync(() => clinicalApi.timeline(patientId), [patientId, attempt]);
-  const [view, setView] = useState<'timeline' | 'visits' | 'plans'>('timeline');
+  const [view, setView] = useState<'timeline' | 'chart' | 'visits' | 'plans'>('timeline');
 
   if (state.status === 'error' && state.error instanceof ApiError && state.error.isForbidden)
     return (
@@ -211,12 +212,14 @@ export function DoctorPatientRecordPage() {
                 <AllergyBanner history={history} />
                 <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
                 <Card
-                  title={view === 'timeline' ? 'Patient timeline' : view === 'plans' ? 'Treatment plans' : 'Visit details'}
+                  title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'plans' ? 'Treatment plans' : 'Visit details'}
                   subtitle={
                     view === 'timeline'
                       ? 'Visits, treatment, prescriptions, history changes, appointments and record access, newest first. Built from the record itself.'
+                      : view === 'chart'
+                        ? 'The chart after any signed visit. Compare two visits or play the history.'
                       : view === 'plans'
-                        ? 'Multi-visit plans with alternatives, the patient2019s signed decision and progress from signed visits.'
+                        ? 'Multi-visit plans with alternatives, the patient’s signed decision and progress from signed visits.'
                       : 'Signed visits from every doctor, newest first. Your unsigned drafts are marked.'
                   }
                   actions={
@@ -226,6 +229,7 @@ export function DoctorPatientRecordPage() {
                       onChange={setView}
                       options={[
                         { value: 'timeline', label: 'Timeline' },
+                        { value: 'chart', label: 'Dental chart' },
                         { value: 'visits', label: 'Visit details' },
                         { value: 'plans', label: 'Treatment plans' },
                       ]}
@@ -236,6 +240,8 @@ export function DoctorPatientRecordPage() {
                     <Async state={timeline} loadingLabel="Loading timeline" rows={3}>
                       {(data) => <PatientTimeline data={data} />}
                     </Async>
+                  ) : view === 'chart' ? (
+                    <PatientChartView patientId={patientId} />
                   ) : view === 'plans' ? (
                     <PatientPlans patientId={patientId} />
                   ) : visits.length ? (

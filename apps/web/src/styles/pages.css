@@ -174,27 +174,18 @@
 .odo__grid { display: flex; flex-direction: column; gap: var(--sp-2); overflow-x: auto; padding-bottom: 4px; }
 .odo__row { display: grid; grid-template-columns: repeat(16, minmax(34px, 1fr)); gap: 4px; min-width: 560px; }
 .odo__cell { display: flex; }
-.odo__cell--midline { border-left: 2px dashed #c9dbe2; padding-left: 4px; }
+.odo__cell { position: relative; }
+.odo__cell--midline::before { content: ""; position: absolute; left: -3px; top: 0; bottom: 0; border-left: 2px dashed #c9dbe2; }
 .odo__divider { height: 1px; background: var(--c-border); min-width: 560px; }
 .odo__tooth {
   flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px;
   border: 1px solid transparent; border-radius: 10px; background: transparent; cursor: pointer; color: #8fb3c1;
 }
-.odo__tooth--lower { flex-direction: column-reverse; }
-.odo__tooth--lower svg { transform: rotate(180deg); }
-.odo__tooth svg { width: 26px; height: 30px; fill: #eef7fa; stroke: currentColor; stroke-width: 1.2; }
-.odo__tooth--molar svg { width: 30px; }
-.odo__tooth--incisor svg { width: 20px; }
 .odo__num { font-size: 0.6875rem; font-weight: 750; color: var(--c-navy); }
 .odo__tooth:hover { background: #f0f7f8; }
-.odo__tooth[data-finding='true'] svg { fill: #97cac9; stroke: #3c8f8d; }
-.odo__tooth[aria-pressed='true'] { border-color: var(--c-teal); background: #e6f5f3; }
-.odo__tooth[aria-pressed='true'] svg { stroke: var(--c-teal); stroke-width: 2; }
 .odo__key { display: flex; gap: var(--sp-4); justify-content: center; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--c-muted); }
 .odo__key span { display: inline-flex; align-items: center; gap: 6px; }
 .odo__dot { width: 12px; height: 12px; border-radius: 4px; background: #eef7fa; border: 1px solid #8fb3c1; display: inline-block; }
-.odo__dot--finding { background: #97cac9; border-color: #3c8f8d; }
-.odo__dot--selected { background: #e6f5f3; border: 2px solid var(--c-teal); }
 
 /* ---------- Patient portal ---------- */
 .appt-feature { display: flex; gap: var(--sp-4); align-items: flex-start; }
@@ -496,3 +487,96 @@ h1.identity__name { font-size: var(--fs-2xl); letter-spacing: -0.02em; }
 .verify-confirm__form > .btn { margin-top: 26px; }
 @media (max-width: 640px) { .verify-confirm__form { grid-template-columns: 1fr; } .verify-confirm__form > .btn { margin-top: 0; } }
 .list__item--stale { border-color: #f0dcae; background: var(--c-warning-soft); }
+
+/* ---------- Unified dental chart (Phase 3) ---------- */
+:root {
+  --chart-pathology: #c8463d;
+  --chart-restoration: #3c6db0;
+  --chart-done: #0f8a7e;
+  --chart-note: #8a63c4;
+  --chart-planned: #d97a00;
+  --chart-enamel: #fbfaf6;
+  --chart-line: #8aa9b6;
+}
+.odo__tooth[aria-pressed='true'] { border-color: var(--c-teal); background: #e6f5f3; box-shadow: 0 0 0 1px var(--c-teal) inset; }
+.odo__tooth--changed { background: #fff4e2; box-shadow: inset 0 0 0 1.5px #e7b664; }
+.odo__tooth--changed[aria-pressed='true'] { background: #e6f5f3; box-shadow: inset 0 0 0 1.5px var(--c-teal); }
+.odo__tooth .tfig { width: 100%; max-width: 50px; height: auto; display: block; }
+.odo__row--inner .odo__tooth .tfig { max-width: 42px; }
+.tfig__root { fill: #f1e8d6; stroke: var(--chart-line); stroke-width: 1; }
+.tfig__crown { fill: var(--chart-enamel); stroke: var(--chart-line); stroke-width: 1.1; }
+.tfig__planned { stroke: var(--chart-planned); stroke-width: 1.2; stroke-dasharray: 2 1.5; }
+.tfig__canal { stroke: var(--chart-restoration); stroke-width: 2.6; stroke-linecap: round; fill: none; }
+.tfig__canal.p-done { stroke: var(--chart-done); }
+.tfig__canal.is-planned { stroke: var(--chart-planned); stroke-dasharray: 3 2; }
+.tfig__implant rect { fill: #d9dee3; stroke: var(--chart-restoration); stroke-width: 1.2; }
+.tfig__implant line { stroke: var(--chart-restoration); stroke-width: 1; }
+.tfig__implant.p-done rect, .tfig__implant.p-done line { stroke: var(--chart-done); }
+.tfig__implant.is-planned rect { fill: none; stroke: var(--chart-planned); stroke-dasharray: 2 1.5; }
+.tfig__implant.is-planned line { stroke: var(--chart-planned); }
+.tfig__lesion { fill: rgba(200, 70, 61, 0.25); stroke: var(--chart-pathology); stroke-width: 1.2; }
+.tfig__absent { opacity: 0.18; }
+.tfig__unerupted { opacity: 0.55; }
+.tfig__unerupted .tfig__crown, .tfig__unerupted .tfig__root { stroke-dasharray: 2 2; }
+.tfig__x { stroke: #5b6b75; stroke-width: 2.6; stroke-linecap: round; }
+.tfig__extract { stroke: var(--chart-planned); stroke-width: 2.4; stroke-linecap: round; }
+.surf__face { fill: var(--chart-enamel); stroke: var(--chart-line); stroke-width: 0.9; }
+.surf__planned { stroke: var(--chart-planned); stroke-width: 0.9; pointer-events: none; }
+.surf__cervical { fill: none; stroke: var(--chart-line); stroke-width: 2; }
+.surf__cervical.is-planned { stroke: var(--chart-planned); stroke-dasharray: 2 1.5; }
+.p-pathology { fill: var(--chart-pathology); }
+.p-restoration { fill: var(--chart-restoration); }
+.p-done { fill: var(--chart-done); }
+.p-note { fill: var(--chart-note); }
+.tfig__crown.p-restoration { fill: #9db5da; stroke: var(--chart-restoration); stroke-width: 1.6; }
+.tfig__crown.p-done { fill: #8fd0c6; stroke: var(--chart-done); stroke-width: 1.6; }
+.surf__cervical.p-pathology { stroke: var(--chart-pathology); }
+.surf__cervical.p-restoration { stroke: var(--chart-restoration); }
+.surf__cervical.p-done { stroke: var(--chart-done); }
+.surf__cervical.p-note { stroke: var(--chart-note); }
+.odo__dot.p-pathology { background: var(--chart-pathology); border-color: var(--chart-pathology); }
+.odo__dot.p-restoration { background: var(--chart-restoration); border-color: var(--chart-restoration); }
+.odo__dot.p-done { background: var(--chart-done); border-color: var(--chart-done); }
+.odo__dot.p-note { background: var(--chart-note); border-color: var(--chart-note); }
+.odo__dot--svg { padding: 0; overflow: hidden; }
+.odo__x { color: #5b6b75; font-size: 12px; }
+.chart-now { margin-top: var(--sp-3); }
+.chart-now h3 { font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
+.chart-now__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chart-now__list li { display: grid; grid-template-columns: 12px 1fr auto; gap: var(--sp-2); align-items: center; font-size: var(--fs-sm); }
+.chart-now__meta { font-size: var(--fs-xs); color: var(--c-muted); white-space: nowrap; }
+.chart-chip { width: 12px; height: 12px; border-radius: 3px; background: var(--chart-note); }
+.chart-chip--pathology { background: var(--chart-pathology); }
+.chart-chip--restoration { background: var(--chart-restoration); }
+.chart-chip--absent { background: #5b6b75; }
+.chart-chip--completed.chart-chip--restoration { background: var(--chart-done); }
+.chart-chip--planned { background: repeating-linear-gradient(45deg, var(--chart-planned) 0 2px, #fff3e0 2px 4px); border: 1px solid var(--chart-planned); }
+.chart-editor { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--c-border); }
+.chart-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.chart-editor legend { font-weight: 700; font-size: var(--fs-sm); color: var(--c-text); margin-bottom: var(--sp-2); padding: 0; }
+.chart-editor__group { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--sp-2); }
+.chart-editor__grouptitle { font-size: var(--fs-xs); color: var(--c-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
+.chart-editor__group .chip { padding: 4px 10px; font-size: var(--fs-xs); }
+.chart-editor__preview { background: #f4f9fa; border-radius: 10px; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+.surface-picker { display: grid; grid-template-columns: 112px 1fr; gap: var(--sp-3); align-items: center; }
+.surface-picker__svg { width: 112px; height: 112px; }
+.surface-picker__svg .surf__face { stroke-width: 1.4; }
+.surface-picker__svg .surf__face.is-picked { fill: #bfe6df; stroke: var(--c-teal); stroke-width: 2; }
+.surface-picker__cervical { fill: #f4f8f9; stroke: var(--chart-line); stroke-width: 1; cursor: pointer; }
+.surface-picker__cervical.is-picked { fill: #bfe6df; stroke: var(--c-teal); }
+.surface-picker__hit { fill: transparent; cursor: pointer; }
+.surface-picker__hit:hover { fill: rgba(15, 138, 126, 0.12); }
+.surface-picker__letter { font-size: 11px; font-weight: 800; fill: var(--c-muted); text-anchor: middle; pointer-events: none; }
+.surface-picker__letter.is-picked { fill: #0b6b65; }
+.surface-picker__buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.surface-picker__buttons .chip { padding: 4px 8px; font-size: var(--fs-xs); }
+.chart-today__tooth { padding: 0; min-height: 0; font-weight: 700; }
+@media (max-width: 480px) { .surface-picker { grid-template-columns: 1fr; justify-items: center; } }
+.chart-time { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--sp-3); align-items: end; }
+.chart-time__actions { padding-bottom: 2px; }
+.chart-compare { display: grid; grid-template-columns: 1fr; gap: var(--sp-4); }
+.chart-compare__item { margin: 0; }
+.chart-compare__item figcaption { font-weight: 700; font-size: var(--fs-sm); margin-bottom: var(--sp-2); color: var(--c-navy); }
+.chart-change--added { color: #0b6b65; }
+.chart-change--removed { color: #8a3b34; text-decoration: line-through; text-decoration-thickness: 1px; }
+@media (max-width: 640px) { .chart-time { grid-template-columns: 1fr; } }

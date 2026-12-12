@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Clinic.Api.Tests;
 
@@ -30,5 +31,31 @@ public sealed class MonitoringTests(ClinicApiFactory f)
         // Route templates only: no patient id, query string or names are kept.
         Assert.DoesNotContain(patient.ToString(), raw);
         Assert.All(routes, r => Assert.True(r.GetProperty("p95").GetDouble() >= r.GetProperty("p50").GetDouble()));
+    }
+}
+
+[Collection("db")]
+public sealed class QueryWarmupTests(ClinicApiFactory f)
+{
+    sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<Clinic.Api.Services.QueryWarmup>
+    {
+        public readonly List<(Microsoft.Extensions.Logging.LogLevel Level, string Text)> Lines = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? ex, Func<TState, Exception?, string> format) =>
+            Lines.Add((level, format(state, ex)));
+    }
+
+    [Fact]
+    public async Task Startup_warm_up_runs_every_hot_query_without_errors()
+    {
+        _ = f.Services; // the host (and its migrations) has started
+        var log = new ListLogger();
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var warmup = new Clinic.Api.Services.QueryWarmup(f.Services.GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(), log, config);
+        await warmup.StartAsync(CancellationToken.None);
+        var line = Assert.Single(log.Lines);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Information, line.Level);
+        Assert.StartsWith("Query warm-up finished", line.Text);
     }
 }

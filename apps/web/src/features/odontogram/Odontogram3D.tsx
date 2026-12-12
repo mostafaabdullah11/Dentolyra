@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { LAYOUT, type ToothPlacement } from './layout';
+import { summarizeTooth, type ChartState } from '../chart/chartModel';
 
 /**
  * Interactive 3D adult odontogram (procedurally generated, per-tooth meshes, FDI-mapped).
@@ -14,7 +15,10 @@ import { LAYOUT, type ToothPlacement } from './layout';
 
 const COLORS = {
   enamel: new THREE.Color('#f3efe6'),
-  finding: new THREE.Color('#7cc2c0'),
+  pathology: new THREE.Color('#e08a83'),
+  restoration: new THREE.Color('#9fb7de'),
+  done: new THREE.Color('#86cfc4'),
+  planned: new THREE.Color('#f2c48a'),
   root: new THREE.Color('#e7dac2'),
   selectedGlow: new THREE.Color('#087e83'),
   hoverGlow: new THREE.Color('#3a6f86'),
@@ -108,21 +112,22 @@ export function webglAvailable() {
 export default function Odontogram3D({
   selected,
   onSelect,
-  findings,
+  state,
   onError,
 }: {
   selected: number;
   onSelect: (tooth: number) => void;
-  findings: Record<number, string>;
+  /** Unified chart state (same as the 2D chart). */
+  state: ChartState;
   onError: (message: string) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const api = useRef<{ render: () => void; reset: () => void; focus: (t: number) => void; zoom: (f: number) => void; paint: (sel: number, f: Record<number, string>, hover?: number) => void } | null>(null);
+  const api = useRef<{ render: () => void; reset: () => void; focus: (t: number) => void; zoom: (f: number) => void; paint: (sel: number, s: ChartState, hover?: number) => void } | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const [hovered, setHovered] = useState<number | null>(null);
-  const state = useRef({ selected, findings, hovered: null as number | null });
-  state.current = { selected, findings, hovered };
+  const latest = useRef({ selected, state, hovered: null as number | null });
+  latest.current = { selected, state, hovered };
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -166,9 +171,22 @@ export default function Odontogram3D({
     const render = () => renderer.render(scene, camera);
     controls.addEventListener('change', render);
 
-    const paint = (sel: number, f: Record<number, string>, hover?: number) => {
-      teeth.forEach(({ crownMaterial }, tooth) => {
-        crownMaterial.color.copy(f[tooth] ? COLORS.finding : COLORS.enamel);
+    const paint = (sel: number, s: ChartState, hover?: number) => {
+      teeth.forEach(({ crownMaterial, group }, tooth) => {
+        const list = s.get(tooth) ?? [];
+        const t = summarizeTooth(list);
+        const planned = list.some((a) => a.status === 'planned');
+        const done = list.some((a) => a.status === 'completed');
+        const restored = list.some((a) => a.status === 'existing' && a.condition !== 'missing' && !t.pathology);
+        crownMaterial.color.copy(t.pathology ? COLORS.pathology : planned ? COLORS.planned : done ? COLORS.done : restored ? COLORS.restoration : COLORS.enamel);
+        // A missing or extracted tooth stays as a faint ghost so the arch keeps its shape and remains selectable.
+        group.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            const m = o.material as THREE.MeshStandardMaterial;
+            m.transparent = t.absent || m === rootMaterial;
+            m.opacity = t.absent ? 0.12 : m === rootMaterial ? 0.55 : 1;
+          }
+        });
         crownMaterial.emissive.copy(tooth === sel ? COLORS.selectedGlow : tooth === hover ? COLORS.hoverGlow : new THREE.Color(0));
         crownMaterial.emissiveIntensity = tooth === sel ? 0.55 : tooth === hover ? 0.25 : 0;
       });
@@ -241,7 +259,7 @@ export default function Odontogram3D({
     };
 
     api.current = { render, reset, focus, zoom, paint };
-    paint(state.current.selected, state.current.findings);
+    paint(latest.current.selected, latest.current.state);
 
     return () => {
       api.current = null;
@@ -263,8 +281,8 @@ export default function Odontogram3D({
   }, [onError]);
 
   useEffect(() => {
-    api.current?.paint(selected, findings, hovered ?? undefined);
-  }, [selected, findings, hovered]);
+    api.current?.paint(selected, state, hovered ?? undefined);
+  }, [selected, state, hovered]);
 
   return (
     <div className="odo3d">

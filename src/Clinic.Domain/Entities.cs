@@ -301,7 +301,17 @@ public sealed class ToothFinding
     public Guid VisitId { get; set; }
     public Guid PatientId { get; set; }
     public int Tooth { get; set; }
+    /// <summary>Readable description ("Filling (MO, Composite), done"), kept for every consumer that shows text.</summary>
     public string Finding { get; set; } = "";
+    /// <summary>Chart condition code (<see cref="DentalChart.Conditions"/>).</summary>
+    public string Condition { get; set; } = "other";
+    /// <summary>Surfaces in canonical order (subset of "MODBLC"); empty = whole tooth or unspecified.</summary>
+    public string Surfaces { get; set; } = "";
+    /// <summary>existing | planned | completed.</summary>
+    public string Status { get; set; } = DentalChart.Existing;
+    public string? Material { get; set; }
+    /// <summary>The doctor's own wording for an "other" finding.</summary>
+    public string? Detail { get; set; }
     public string? Note { get; set; }
     public Guid AuthorId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

@@ -50,7 +50,7 @@ export function visitDetail(over: Partial<VisitDetail> = {}): VisitDetail {
     appointment: appt({ status: 'WithDoctor', visitId: 'v1', visitStatus: 'Draft' }),
     patient: { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: null, email: null },
     history: { allergyStatus: 'Known', allergies: ['Penicillin'], conditions: [], notes: null, recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'Dr. Layla Ahmed' },
-    encounters: [], chartHistory: [], draft: emptyDraftPayload(), amendments: [],
+    encounters: [], chartEvents: [], draft: emptyDraftPayload(), amendments: [],
     ...over,
   };
 }

@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** `4817723` (independent-review fixes, after Phase 2f `086d92c`) · **Deployment:** none (local only).
+**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** Phase 3a (unified dental chart; hash in §12), after review fixes `4817723` · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -33,7 +33,7 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 1 | Foundation repair (audit findings F1–F12) | **Completed** | `489c64e` |
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
 | Review | Fixes for the independent review (§2a below) | **Completed** | `4817723` |
-| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | Planned (next); design note `PHASE3_DESIGN.md` written | — |
+| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **In progress:** 3a unified dental chart Completed; 3b 3D anatomy next (`PHASE3_DESIGN.md`, approved) | 3a (§12) |
 | 4 | Imaging centre | Planned | — |
 | 5 | Advanced AI | Planned | — |
 | 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
@@ -43,9 +43,9 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 10 | Production engineering (CI, MFA, monitoring, FHIR) | Planned | — |
 
 **Size (tracked files, 2026-12-12):**
-- 311 files.
-- About 41,600 lines of C#, TypeScript and CSS, including generated EF Core migration files.
-- 99 API routes and 34 database tables.
+- 357 files.
+- About 49,500 lines of C#, TypeScript and CSS, including generated EF Core migration files.
+- 100 API routes, 34 database tables and 10 migrations.
 
 ---
 
@@ -114,7 +114,22 @@ Each finding from the independent review, what was done, and the evidence. Scree
 | Patient-specific information in reusable templates, including free text | Server-side screen on every template text field (name, description, notes, complaints, findings, diagnosis, steps, prescriptions, referrals): phone/ID numbers, e-mail, chart codes, dates, "Mr./Mrs. Name" and any registered patient's full name are refused with a message naming the field; the offending text is never echoed or logged. Ordinary wording (doses, tooth numbers, durations) passes | Completed | `Services/TemplatePrivacy.cs`, `TemplateTests` (6-case theory + field coverage), `templates.test.tsx`, screenshot 06 |
 | Unsaved changes silently lost (navigation, signing, connection failure) | Visit drafts: unsaved changes are mirrored to this tab's session storage (scoped to the doctor, cleared on save, signing and sign-out); after a reload or conflict the doctor is offered **Restore / Discard** (with a warning if the server copy changed since); failed saves retry every 10 s and immediately when the browser reports it is back online; signing explains it was not signed because saving failed. Plan editor: leave-page guard with "Save and leave". Template editor: asks before discarding | Completed | `draftBackup.ts`, `draftSafety.test.tsx` (4), plan/template guard tests; real offline → online and aborted-save → reload → restore captured by Playwright (screenshots 02–03) |
 | Review prompts for incomplete examinations without forcing entries | The Review step lists what was not recorded (vital signs, extra-oral, soft-tissue sites "6 of 7 not examined", oral hygiene, BPE, dental chart), each a link to the step. It is not a blocker: blanks stay "not examined", never normal | Completed | `unrecordedChecks()` in `visitDraft.ts`, `examination.test.tsx`, screenshot 04 |
-| Intermittent "Opening visit…" delay | Now **instrumented**: every API response carries a `Server-Timing` header; per-endpoint latency (typical, 95th percentile, slowest, slow and error counts) by route template only, plus the latest requests over 1 s, logged as warnings and shown to the clinical lead (Audit log → Performance). In the screenshot run the first (cold) visit load took 539 ms server time, later ones 74 ms; no request exceeded 1 s. The original timeout has still not been reproduced | Partial (monitored, not proven fixed) | `Services/RequestTiming.cs`, `MonitoringTests.cs`, `monitoring.test.tsx`, screenshot 11 |
+| Intermittent "Opening visit…" delay | Instrumented in this session (`Server-Timing`, per-route latency, Performance view). **Root cause found in Phase 3a** (below): EF Core query compilation on the first request after a restart; fixed by a startup warm-up | Completed (in 3a) | `Services/RequestTiming.cs`, `Services/QueryWarmup.cs`, `MonitoringTests.cs`, `monitoring.test.tsx`, screenshot 11 |
+
+### Phase 3a: unified dental chart (session of 2026-12-12)
+
+The design note `PHASE3_DESIGN.md` (asset licence research, four approaches, decision) was approved by the owner. Slice 3a delivers the data model every later visualization uses, and the 2D chart on top of it. Screenshots: `docs/screenshots/phase-3/` (9 images, script `apps/web/presentation/phase3-chart.spec.ts`).
+
+| Capability | What it does | Status | Evidence |
+|---|---|---|---|
+| Unified chart model | Each entry is tooth + condition (17: caries, fracture, wear, periapical lesion, watch, other, filling, sealant, crown, veneer, root canal, implant, bridge abutment, pontic, extraction, missing, unerupted) + surfaces (M, O/I, D, B/F, L/P, cervical) + status (existing / planned / done today) + material. Several entries per tooth per visit. Validated in the browser, the API (`DentalChart.Validate`) and the database (check constraints). Earlier free-text findings were classified once by the migration; their text is unchanged | Completed | `Clinic.Domain/DentalChart.cs`, migration `ChartModel`, `ChartTests` |
+| Chart over time as a replay | The chart is computed from signed visits in signing order (a crown removes caries and fillings, a filling subtracts its surfaces from caries, an extraction clears the tooth, planned work is fulfilled when done, …). C# and TypeScript implementations share one golden fixture so they cannot drift | Completed | `tests/fixtures/chart-replay.json` (12 cases), `ChartModelTests`, `chartModel.test.ts` |
+| 2D anatomical chart | Crown and root profile per tooth type, five-surface diagram oriented to the arch, condition graphics (caries and fillings on their surfaces, crown, root filling, implant, pontic, periapical lesion, missing, planned extraction), planned work hatched, teeth changed in this visit tinted. Permanent, primary and **mixed** dentition (default from age and charted teeth). One tab stop and arrow keys; each tooth's accessible name lists its conditions | Completed | `ToothFigure.tsx`, `ToothChart.tsx`, `chart.test.tsx`, screenshots 01, 05–07 |
+| Chart editor in the visit | "On this tooth" (conditions with since-date, open work), condition chips, clickable surface picker, status, material, note, live "Will record: Tooth 36 · Filling (MO, Composite), planned" preview, inline validation, list of today's entries with remove and **"Add … to treatment"** | Completed | `ChartStep.tsx`, `chart.test.tsx`, E2E `01`, `08`, `15`, screenshots 02–03 |
+| Open planned work on the chart | Unfinished planned steps of earlier visits and accepted plan items with a tooth are drawn as planned, with their source | Completed | `GET /api/doctor/patients/{id}/chart` (`openWork`), `ChartTests` |
+| Compare visits, play the history | Record → "Dental chart": the chart after any signed visit, side by side with another visit and a list of changes per tooth; playback through all visits | Completed | `PatientChartView.tsx`, `chart.test.tsx`, E2E `15`, screenshots 08–09 |
+| 3D model uses the same state | Crown colours from the chart state; absent teeth as ghosts. Anatomy and surfaces in 3D are slice 3b | Partial | `Odontogram3D.tsx`, screenshot 04 |
+| "Opening visit…" root cause | A Playwright trace showed the first `GET /api/visits/{id}` taking 7.5 s of server time while its SQL took ~100 ms: EF Core was compiling about fifteen query shapes on first use. A startup warm-up (0.67 s, before requests are accepted) brought the first visit load from 3.6 s to 0.38 s; the visit page's queries were also lightened. Full E2E time fell from 7.1 to 3.2 min | Completed | `Services/QueryWarmup.cs`, `QueryWarmupTests`, `TEST_REPORT.md` |
 
 ---
 
@@ -184,6 +199,10 @@ These were not in the roadmap's wording. They were added because they make the s
 | Privacy screen for reusable templates | Patient identifiers cannot leak into text reused for other patients | Review fixes |
 | Unsaved visit changes survive reloads, conflicts and lost connections | No silent loss; nothing clinical outlives the browser tab | Review fixes |
 | Built-in latency monitor (route templates only) | Slow screens become measurable instead of anecdotal | Review fixes |
+| Chart as a replay of signed visits, with a visit-to-visit "time machine" | The chart can never disagree with the signed record; any two visits can be compared, or the history played | 3a |
+| Planned work drawn where it really lives (earlier visits, accepted plans) and "Add to treatment" from a chart entry | No double entry between chart, visit steps and plans | 3a |
+| Live "Will record: …" preview of the exact signed text | Ambiguous entries are caught before they are written | 3a |
+| Startup query warm-up | Removed the intermittent multi-second first visit load (root cause of the old E2E flake) | 3a |
 
 ---
 
@@ -192,14 +211,16 @@ These were not in the roadmap's wording. They were added because they make the s
 | Capability | Status | Detail and evidence |
 |---|---|---|
 | FDI permanent (11–48) and primary (51–85) numbering | Completed | Validated in the UI, the API (`Fdi.IsValid`) and the DB check constraint `ck_tooth_fdi` |
-| Interactive 3D odontogram | Partial | **Implementation:**<br>• three.js 0.187, lazy-loaded.<br>• Procedurally generated per-tooth meshes.<br>• Rotate, zoom, pan and click to select (`apps/web/src/features/odontogram/Odontogram3D.tsx`, 289 lines).<br><br>**Gaps:**<br>• Permanent teeth only.<br>• Simplified anatomy, labelled as educational, not diagnostic. |
-| 2D chart | Completed | Keyboard accessible (one tab stop, arrow keys) for permanent (32) and primary (20) teeth (`components/domain/ToothChart.tsx`) |
+| Interactive 3D odontogram | Partial | **Implementation:**<br>• three.js 0.187, lazy-loaded.<br>• Procedurally generated per-tooth meshes, coloured from the unified chart state (3a).<br>• Rotate, zoom, pan and click to select (`apps/web/src/features/odontogram/Odontogram3D.tsx`).<br><br>**Gaps (slice 3b):**<br>• Permanent teeth only.<br>• Simplified anatomy, labelled as educational, not diagnostic; no surfaces in 3D yet. |
+| 2D chart | Completed | Anatomical figure per tooth type with a five-surface diagram; keyboard accessible (one tab stop, arrow keys) for permanent (32), primary (20) and mixed (52) views (`components/domain/ToothChart.tsx`, `features/chart/ToothFigure.tsx`) |
 | WebGL fallback | Completed | Without WebGL the 2D chart is used *(E2E `06`)* |
-| Tooth findings | Partial | One finding per tooth per visit, from a configurable list plus a note. Earlier visits are shown as history |
-| Surface charting (M/O/D/B/L/I), multiple conditions per tooth, existing/planned/completed states, restoration graphics | Planned | Phase 3 |
-| Mixed dentition in one view | Planned | Phase 3. Today the chart is either permanent or primary |
+| Tooth charting | Completed (3a) | Several conditions per tooth per visit with surfaces, status and material; chart replayed from signed visits; open planned work shown (§2, Phase 3a) |
+| Surface charting (M/O/D/B/L/I), multiple conditions per tooth, existing/planned/completed states, restoration graphics | Completed in 2D (3a) | 3D surfaces: slice 3b |
+| Mixed dentition in one view | Completed in 2D (3a) | Default chosen from age and charted teeth; 3D: slice 3b |
+| Chart history and visit-to-visit comparison | Completed (3a) | Chart after any signed visit, compare two visits, history playback |
 | Six-site periodontal chart, comparison between exams | Planned | Phase 3. The BPE screening per sextant is Completed (2c) |
-| STL/PLY/OBJ scan viewer, before/after comparison | Planned | Phase 3 |
+| STL/PLY/OBJ scan viewer | Planned | Slice 3e |
+| Before/after comparison of scans or photos | Planned | Slice 3e and Phase 4 (chart comparison is Completed, 3a) |
 | Anatomically accurate licensed tooth models | External | No CC0/CC-BY model sourced yet |
 
 ---
@@ -247,7 +268,7 @@ The system is a modular monolith:
 | Treatment-plan lifecycle | `PlanIntegrityTriggers`: items are editable only in Draft, decided plans can only be superseded, Superseded and Withdrawn are final |
 | One visit per plan item; a step completed once | Unique (filtered) indexes |
 
-### Migrations (9)
+### Migrations (10)
 
 | Migration | Phase |
 |---|---|
@@ -260,6 +281,7 @@ The system is a modular monolith:
 | `TreatmentPlans` | 2e |
 | `IssuedDocuments` | 2f |
 | `ConsentWithdrawal` | Review fixes |
+| `ChartModel` | 3a |
 
 ### Tables (34)
 
@@ -283,6 +305,7 @@ All routes require authentication by default. Public routes are explicitly anony
 | Clinical access | `/api/doctor/patients/{id}/emergency-access`, `/api/patients/{id}/identity` (corrections) |
 | Terminology | `/api/catalog`, `/api/catalog/manage` |
 | Timeline | `/api/doctor/patients/{id}/timeline` |
+| Dental chart | `GET /api/doctor/patients/{id}/chart` (events, current teeth, open work; clinical access policy, audited); the visit GET returns `chartEvents`; the draft PUT accepts chart entries with condition, surfaces, status and material |
 | Templates | `/api/templates`, `/api/templates/manage`, `POST /api/visits/{id}/templates/{tid}/applied` |
 | Treatment plans | `/api/doctor/patients/{pid}/plans`, `/api/doctor/plans/{id}`, plus `/present`, `/return-to-draft`, `/decision`, `/revise`, `/withdraw` and `/withdraw-consent` |
 | Documents | `POST /api/documents/issue` (Doctor), `GET /api/public/verify/{code}` and `POST /api/public/verify/{code}/confirm` (anonymous, rate-limited, audited; confirm limited to 10 per code per hour) |
@@ -295,14 +318,14 @@ All routes require authentication by default. Public routes are explicitly anony
 
 Commands are run from the repository root unless noted. The backend tests use a real PostgreSQL database (`dental_clinic_test`). The E2E tests run against an isolated stack: API on 5180, web on 5373, database `dental_clinic_e2e`, real local AI model.
 
-| Suite | Command | Result (re-run 2026-12-12, review-fixes working tree, after `086d92c`) |
+| Suite | Command | Result (re-run 2026-12-12, Phase 3a working tree, after `4817723`) |
 |---|---|---|
-| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **135 passed, 0 failed** (39 s; API build 0 warnings, 0 errors) |
-| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **109 passed, 0 failed** (12 files) |
+| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **175 passed, 0 failed** (1 min 15 s; API build 0 errors) |
+| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **130 passed, 0 failed** (14 files; two consecutive runs, 17 s and 13 s) |
 | Web typecheck | `cd apps/web && npm run typecheck` | **clean** |
-| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **27 passed, 0 failed** (1.6 min, real local AI model included) |
+| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **28 passed, 0 failed** (3.2 min, real local AI model included) |
 
-**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 135):
+**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 175):
 
 | File | Attributes | File | Attributes |
 |---|---|---|---|
@@ -311,11 +334,12 @@ Commands are run from the repository root unless noted. The backend tests use a 
 | `AssistantTests` | 13 | `TimelineTests` | 5 |
 | `TerminologyAndSafetyTests` | 12 | `PlanTests` | 5 |
 | `ClinicalAndPortalTests` | 10 | `TemplateTests` | 5 |
-| `SchedulingTests` | 9 | `DocumentTests` | 3 · `MonitoringTests` 1 |
+| `SchedulingTests` | 9 | `ChartTests` | 9 |
+| `DocumentTests` | 3 | `MonitoringTests` | 2 |
 
 The tests cover normal paths, validation, permissions (403 for the wrong role or doctor), concurrency (parallel bookings, registrations and decisions), and database tamper attempts (direct SQL updates rejected with `immutable:`).
 
-**E2E scenarios (27):**
+**E2E scenarios (28):**
 - **Specs 01–07** (original scope):
   - golden path across all roles
   - privacy and role boundaries
@@ -331,6 +355,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 - **Spec 12:** templates.
 - **Spec 13:** treatment plans with a real mouse-drawn signature, then consent withdrawn by phone (record, integrity badge, timeline).
 - **Spec 14:** printing and verification, including print-media emulation and an anonymous browser context; asserts no patient or medicine name on the public page and confirms printed details.
+- **Spec 15:** dental chart: several conditions with surfaces on one tooth, signed, replayed in a second visit the same day, and compared between the two visits in the record.
 
 **Trend:**
 
@@ -341,28 +366,29 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 | Phase 2e | 123 | 88 | 26 |
 | Phase 2f | 126 | 98 | 27 |
 | Review fixes | 135 | 109 | 27 |
+| Phase 3a | 175 | 130 | 28 |
 
 The full history is in `TEST_REPORT.md`.
 
-**Flakiness record:** during Phase 2a the golden-path E2E timed out three times at "Opening visit…" under heavy machine load. It was not reproduced afterwards, including 4/4 repeats with all 16 CPU cores saturated. It is mitigated by client request time limits and, since the review fixes, **measured on every request** (Server-Timing and the lead's Performance view). It is **not proven fixed** (`TEST_REPORT.md`, Phase 2d and review rows).
+**Flakiness record:** from Phase 2a the golden-path E2E occasionally timed out at "Opening visit…". **Root cause found and fixed in Phase 3a:** EF Core compiled the visit page's query shapes on the first request after the API started (7.5 s of server time in one trace, with ~100 ms of SQL). A startup warm-up removed it (first visit load 3.6 s → 0.38 s). In the same session two web tests timed out only in full parallel runs while an unrelated CPU-heavy process was running; the web runner now uses half the CPUs, with no assertion or timeout changed (`TEST_REPORT.md`, Phase 3a row).
 
 ---
 
 ## 9. Known bugs, incomplete features and external blockers
 
 ### Known issues and limits (honest)
-- **No confirmed open bug.** Issues found while reviewing this session's screenshots were fixed before the commit:
-  - The current step label wrapped mid-word on phones ("Exami/nation").
-  - The plan header's time wrapped onto its own line, and page-level alerts touched the content below.
-  - Two confirmation toasts could stack over page content.
-- **Intermittent risk:** the "Opening visit…" timeout described in §8 is now measured on every request (§2a) but has not recurred, so its cause is still unknown.
+- **No confirmed open bug.** Found and fixed before the Phase 3a commit:
+  - Entries of one visit could lose the doctor's order (timestamps ordered by ticks finer than PostgreSQL's microsecond precision; pre-existing).
+  - Two signed visits on the same day merged into one point of the chart comparison.
+  - From the screenshot review: demo seed history in the wrong order, noisy dashed highlights (now a tint), teeth too small, a duplicated legend, and the midline padding squeezing tooth 21.
 - **Unsaved-change backup is per browser tab** (session storage, by design for shared workstations). Closing the tab still shows the browser's leave-page warning, but a crash of the whole browser loses changes that never reached the server.
 - **Template privacy screen is a heuristic.** It catches the common identifiers and registered patient names; it cannot recognise every way a person might be described in free text.
 - **Latency figures live in memory** and reset when the API restarts (no long-term metrics store yet; Phase 10).
 - **Charting:**
-  - One finding per tooth per visit.
-  - No surfaces or per-tooth state over time (Phase 3).
-  - The 3D chart is permanent teeth only, with simplified anatomy.
+  - The 3D chart is still the earlier procedural model: permanent teeth only, no surfaces (slice 3b replaces it).
+  - Bridges are charted per tooth; the connector between abutments and pontics is not drawn yet.
+  - Open planned work is mapped to a chart condition by procedure keywords; procedures that match none (for example scaling) are not drawn on the chart.
+  - The 2D tooth figures are schematic per tooth type, not patient-specific shapes.
 - **Safety rules and catalogues:**
   - Rules match catalogue terms only.
   - No licensed drug-interaction or dosing data.
@@ -459,8 +485,8 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | `4817723`: independent-review fixes (consent withdrawal, private QR checks, template privacy, unsaved-work safety, latency monitor) |
-| Previous commits | `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
+| Latest commit | Phase 3a: unified dental chart (hash filled in by the following documentation commit) |
+| Previous commits | `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |
 | Deployment | **Not deployed.** Local demo only (web `localhost:5273`, API `localhost:5080`). No server, container image, domain or HTTPS in use |
@@ -500,8 +526,9 @@ npx playwright test                                  # browser E2E on an isolate
 ```powershell
 npx playwright test -c playwright.presentation.config.ts presentation/phase1.spec.ts
 npx playwright test -c playwright.presentation.config.ts presentation/phase2.spec.ts
+npx playwright test -c playwright.presentation.config.ts presentation/phase3-chart.spec.ts
 ```
-Output goes to `docs/screenshots/phase-1/` and `docs/screenshots/phase-2/`.
+Output goes to `docs/screenshots/phase-1/`, `docs/screenshots/phase-2/` and `docs/screenshots/phase-3/`.
 
 ### Backup and restore
 `clinic-ops backup`, `restore` and `verify` are documented in `DEPLOYMENT.md`.

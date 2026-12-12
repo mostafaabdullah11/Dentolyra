@@ -95,7 +95,7 @@ describe('Review fixes — unexamined areas are prompted, never forced', () => {
     renderApp('/doctor/visits/v1/review', fakeSession('Doctor'));
     const box = await screen.findByRole('region', { name: 'Not recorded in this visit' });
     const items = within(box).getAllByRole('link').map((a) => a.textContent);
-    expect(items).toEqual(['Extra-oral examination (face, TMJ, lymph nodes, mouth opening)', 'Soft tissues: 6 of 7 sites not examined', 'Periodontal screening (BPE)', 'Dental chart (no tooth findings)']);
+    expect(items).toEqual(['Extra-oral examination (face, TMJ, lymph nodes, mouth opening)', 'Soft tissues: 6 of 7 sites not examined', 'Periodontal screening (BPE)', 'Dental chart (nothing charted)']);
     expect(within(box).getByRole('link', { name: 'Periodontal screening (BPE)' })).toHaveAttribute('href', '/doctor/visits/v1/exam');
     expect(within(box).getByText(/Nothing here is required/)).toBeInTheDocument();
     // Not a blocker: once the identity is confirmed the visit can be signed.

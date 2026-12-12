@@ -984,18 +984,47 @@ namespace Clinic.Infrastructure.Migrations
                     b.Property<Guid>("AuthorId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("other");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
                     b.Property<string>("Finding")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Material")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
 
                     b.Property<string>("Note")
                         .HasColumnType("text");
 
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("existing");
+
+                    b.Property<string>("Surfaces")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasDefaultValue("");
 
                     b.Property<int>("Tooth")
                         .HasColumnType("integer");
@@ -1011,6 +1040,10 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.ToTable("ToothFindings", "clinic", t =>
                         {
+                            t.HasCheckConstraint("ck_chart_status", "\"Status\" IN ('existing', 'planned', 'completed')");
+
+                            t.HasCheckConstraint("ck_chart_surfaces", "\"Surfaces\" ~ '^M?O?D?B?L?C?$'");
+
                             t.HasCheckConstraint("ck_tooth_fdi", "(\"Tooth\" / 10 BETWEEN 1 AND 4 AND \"Tooth\" % 10 BETWEEN 1 AND 8) OR (\"Tooth\" / 10 BETWEEN 5 AND 8 AND \"Tooth\" % 10 BETWEEN 1 AND 5)");
                         });
                 });
