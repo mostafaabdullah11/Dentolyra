@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b done (`184e681`), 3c done ((Phase 3c commit, see git log)), 3d next (cross-section and education mode).** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
-| Last verified commit | (Phase 3c commit, see git log) (Phase 3c) — 188 API / 165 web / 31 E2E passing, plus the Phase 3c evidence run |
+| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b done (`184e681`), 3c done (`20a4d2d`), 3d next (cross-section and education mode).** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | `20a4d2d` (Phase 3c) — 188 API / 165 web / 31 E2E passing, plus the Phase 3c evidence run |
 
 ## Phase checklist
 
@@ -17,7 +17,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
-| 3 Charting and visualization | In progress: 3a, 3b, 3c done (2026-12-12) | 3a `c863a23`, 3b `184e681`, 3c (Phase 3c commit, see git log) | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. Next 3d cross-section and education mode |
+| 3 Charting and visualization | In progress: 3a, 3b, 3c done (2026-12-12) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. Next 3d cross-section and education mode |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
 | 6 Patients and reception | Not started | — | |
