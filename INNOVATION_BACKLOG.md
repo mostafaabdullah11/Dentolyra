@@ -40,6 +40,9 @@ Legend: ●●● high · ●● medium · ● low.
 | BPE-guided six-point charting | Phase 3c | Codes 3/4 show the BSP 2019 guidance and promote "Start six-point chart"; code 4 without a chart is a gentle review prompt — guidance, never a rule |
 | Measured perio entry speed | Phase 3c | Evidence run types a full-mouth chart (186 sites, depths, bleeding and recession: 565 keys) and records keystroke-to-paint latency |
 | Tooth numbers that never overlap | Phase 3b | Screen-space decluttering keeps the selected tooth's number, then the nearest, and hides numbers of teeth facing away |
+| Cross-section computed from the 3D anatomy, gum from the perio readings | Phase 3d | One analytic geometry drives the SVG diagram and the 3D cut faces; the drawn pocket on each side is the nearest probing site's reading, so the picture and the number cannot disagree |
+| The section finds what was charted | Phase 3d | The default plane follows the charted surfaces; a surface or root-tip lesion outside the plane is named with a one-click "Show it" |
+| Patient-education mode from the patient's own chart | Phase 3d | Planned items become step-by-step sections of their own tooth (decay → cavity → filling; preparation → temporary → crown; …). Used chairside by the dentist with the chart of this visit; a patient-shared copy (portal or printout) waits for Phase 6 and will show signed items only |
 
 ## Candidates
 
@@ -49,7 +52,6 @@ Legend: ●●● high · ●● medium · ● low.
 | Remote consent from the patient portal (read, ask questions, sign) | ●● | ●● | Needs stronger identity assurance than an email code, and a cooling-off option | Portal plan view exists (2e) | 6 |
 | "Convert open planned steps into a plan" in one click | ●● | ● | Clinician confirms each item | Avoid double tracking of steps and items | 3 |
 | Voice charting ("tooth 36, mesial caries, composite planned") with local speech-to-text (whisper.cpp) and confirmation before anything is written | ●●● | ●●● | Doctor confirms every parsed entry | Local CPU model; Arabic + English | 5 |
-| Patient-education mode of the 3D chart: big, plain-language view of the patient's own teeth and planned treatment, for the chair-side screen | ●●● | ●● | Shows only signed/shared items | Three.js already in use | 3 |
 | Smart recall: next check-up date suggested from the risk profile (caries, perio, BPE ≥3) and booked by reception in one click | ●●● | ●● | Suggestion only, editable | Rules + scheduling | 6 |
 | Voice perio entry ("three two four, bleeding") into the 3c chart, local speech-to-text, every number shown before it is kept | ●●● | ●●● | Clinician sees and confirms the values; nothing is inferred | Chart, walk and key handling exist (3c); needs the Phase 5 local speech model | 5 |
 | Pocket-depth heat map on the 3D gums (sites coloured by depth, change since the last chart) for the chair-side explanation | ●●● | ●● | Shows recorded values only | 3D gums (3b) and perio data (3c) exist | 3d |
@@ -61,5 +63,8 @@ Legend: ●●● high · ●● medium · ● low.
 | Print-and-hand-over aftercare instructions per procedure (extraction, RCT, whitening), linked from the visit | ●●● | ● | Wording reviewed by a dentist; editable by the clinical lead | Template mechanism from 2d | 6 |
 | Pharmacy-side "dispensed" mark on the verification page (pharmacist confirms once; later scans show it was already dispensed) | ●● | ●● | Needs pharmacist identity, otherwise anyone could mark it | Verification page exists (2f) | 6 |
 | Chair-side tablet layout with large touch targets | ●● | ●● | — | CSS | 9 |
-| Pre-compile the 3D shaders while the chart loads (`renderer.compileAsync`) | ● | ● | — | Removes the ~170 ms first-frame stall measured in 3b | 3 |
+| Pre-compile the 3D shaders while the chart loads (`renderer.compileAsync`) | ● | ● | — | Removes the ~170–190 ms first-frame stall measured in 3b and in the 3d cut-away | 3 |
+| Record caries depth (enamel / outer dentin / deep dentin, ICDAS-style) so the section draws the real extent instead of an illustrative depth | ●● | ●● | Recorded by the clinician; drawing follows the record | Chart detail field exists (3a); section geometry takes a depth (3d) | 7 |
+| Education story as a patient handout or portal page (the same steps, printed with the 2f QR check) | ●●● | ●● | Signed and shared items only; wording reviewed by a dentist | Story builder and print pages exist (3d, 2f) | 6 |
+| Free (oblique) section planes by dragging a handle in the 3D view | ● | ●● | — | Analytic section supports any vertical plane with a rotation | 3 |
 | Accessible list of the phone "Today" table (keep row semantics when rows become cards) | ●● | ● | — | Add explicit ARIA roles to the collapsed table | 9 |

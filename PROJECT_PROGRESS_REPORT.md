@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** `20a4d2d` (Phase 3c, six-site periodontal chart), after `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
+**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** (Phase 3d commit, see git log) (Phase 3d, cross-sections and patient-education mode), after `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -33,7 +33,7 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 1 | Foundation repair (audit findings F1–F12) | **Completed** | `489c64e` |
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
 | Review | Fixes for the independent review (§2a below) | **Completed** | `4817723` |
-| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **In progress:** 3a unified dental chart Completed; 3b 3D anatomy Completed; 3c six-site perio chart Completed; 3d cross-section and education mode next (`PHASE3_DESIGN.md`, approved) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d` |
+| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **In progress:** 3a unified dental chart Completed; 3b 3D anatomy Completed; 3c six-site perio chart Completed; 3d cross-section and education mode Completed; 3e scan viewer next (`PHASE3_DESIGN.md`, approved) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d (Phase 3d commit, see git log) |
 | 4 | Imaging centre | Planned | — |
 | 5 | Advanced AI | Planned | — |
 | 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
@@ -43,8 +43,8 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 10 | Production engineering (CI, MFA, monitoring, FHIR) | Planned | — |
 
 **Size (tracked files, 2026-12-12):**
-- 357 files.
-- About 49,500 lines of C#, TypeScript and CSS, including generated EF Core migration files.
+- 431 files (including screenshots and performance records).
+- About 59,800 lines of C#, TypeScript and CSS, including generated EF Core migration files.
 - 100 API routes, 34 database tables and 10 migrations.
 
 ---
@@ -166,11 +166,26 @@ A full periodontal chart inside the Examination step, built for speed at the cha
 
 Found and fixed during the slice: a scripted edit had removed three existing lines from the visit endpoints (chart events in the visit response, examination validation and saving). The first full E2E run caught it; restored, and every suite re-run green. From the screenshot review: the earlier exam's line was invisible when attachment was unchanged (now the earlier margin is drawn too), "0 % plaque" read as a finding when plaque had simply not been marked (now "none marked"), the chart was wider than the visit step (narrower columns plus full-screen mode), and a five-option switch overflowed on phones.
 
+### Phase 3d: cross-sections and patient-education mode (session of 2026-12-12)
+
+"Inside the tooth": a cross-section of the selected tooth that follows what is charted and what was probed, as a labelled diagram and a 3D cut-away, and an education mode that walks the patient through the planned treatment on their own tooth. Screenshots: `docs/screenshots/phase-3d/` (16). Measurements: `docs/perf/phase3d-section.json`.
+
+| Capability | What it does | Status | Evidence |
+|---|---|---|---|
+| Analytic cross-section | Computed from the same parameters as the 3D teeth (crown outline cut in closed form, roots ring by ring): enamel, dentin, pulp chamber with horns, canals, ligament, gum, pocket and schematic bone, for all 52 permanent and primary teeth, cheek-to-tongue or front-to-back at any position (slider) | Completed | `sectionGeometry.ts`; `section.test.tsx` (every tooth × orientation × five positions; layers nested) |
+| The patient's chart in the section | Decay under the charted surfaces, fillings and sealants by material, crowns on a prepared stump (metal coping for metal-ceramic), root canal treatment (access, core, root filling), implants with bone on the fixture, pontics, sockets, unerupted teeth, root-tip lesions; planned work in the planned orange with a hatch. The default plane shows what is charted; a surface or lesion outside the plane is named with "Show it" | Completed | screenshots 01, 05, 06; `section.test.tsx`; E2E `17` |
+| Gum from the periodontal chart | Margin and pocket on each side from the nearest probing site of this visit's chart (or the last signed one); the drawn pocket equals the labelled reading, bleeding marked; bone level labelled schematic; healthy default with a note when nothing was probed | Completed | screenshots 01, 05; E2E `17` (5 mm bleeding pocket entered in the Examination step, shown in the section) |
+| 3D cut-away | Tooth, gum and bone clipped by the plane with the cut faces filled by the same polygons as the diagram; optional ghost of the removed half; drag, wheel and keyboard; diagram fallback without WebGL. Measured: cut faces rebuilt in 0.8 ms (p95 1.7 ms) per plane move, slider to frame p95 26.9 ms, turning at the display's full 120 Hz | Completed | screenshots 02–04, 07; `docs/perf/phase3d-section.json`; E2E `17` (caps, slider, keyboard) |
+| Patient-education mode | "Explain to patient" opens a full-screen view titled with the tooth's plain name. Each planned item becomes steps on the patient's own tooth (filling 3, crown 4, root canal treatment 4, extraction 3, implant 4, veneer 3, sealant 2, pontic 2) with plain text, Play, arrow keys and a 3D toggle; findings explained in general terms; a gum page with the deepest reading and bleeding sites against the usual 1–3 mm and a healthy comparison. No diagnosis, stage or grade; every page says "not a diagnostic image" and that the wording is demonstration text for dentist review | Completed (chair-side; English; sharing with the patient is Phase 6) | screenshots 08–14, 16; `section.test.tsx`; E2E `17` |
+| Accessibility | Diagram with a title and a description listing every label and pocket reading; keyboard-operable 3D; modal dialog with focus trap, Escape and focus return; phone layouts without page overflow | Completed | `section.test.tsx`; E2E `17` (phone) |
+
+Found and fixed during the slice (by the new tests and the screenshot review): the diagram's accessible name contained its whole description; a periapical lesion disappeared from off-centre planes (now an ellipsoid at each root tip cut by the plane, with "Show it" where a plane still misses it, e.g. the widely flared roots of primary molars); the 3D legend showed a planned filling in the existing material's colour; the first-frame timing measured an empty scene; on phones the disclaimer took a fixed slice of the screen; one evidence screenshot duplicated another.
+
 ---
 
 ## 3. End-to-end workflows by role
 
-Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 29 tests).
+Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 32 tests).
 
 ### Public visitor (no account)
 1. Browse services and dentists, then book online: choose a doctor, date and slot, enter contact details and confirm with an emailed one-time code. *(E2E `01`, `03`)*
@@ -243,6 +258,9 @@ These were not in the roadmap's wording. They were added because they make the s
 | Perio entry that skips teeth the dental chart shows as absent, with BPE-driven guidance | Fewer keystrokes and no forgotten full chart after a BPE 4 | 3c |
 | Exam comparison that only flags changes of 2 mm or more, with the earlier exam drawn in the graph | Real change stands out; probing noise does not | 3c |
 | Key-to-paint latency of perio entry measured in a real browser | Evidence that entry keeps up with fast typing (p95 under 30 ms) | 3c |
+| One analytic section geometry for the diagram and the 3D cut faces, with the gum drawn from the probing readings | The picture and the recorded numbers cannot disagree; sections are exact at any plane position and unit-testable without a GPU | 3d |
+| Education mode built from the patient's own chart, step by step | The patient sees their tooth go from decay to cavity to filling (or preparation to crown), not a generic animation | 3d |
+| "Show it" for charted findings outside the current plane | Nothing charted is silently invisible in the section | 3d |
 
 ---
 
@@ -251,7 +269,7 @@ These were not in the roadmap's wording. They were added because they make the s
 | Capability | Status | Detail and evidence |
 |---|---|---|
 | FDI permanent (11–48) and primary (51–85) numbering | Completed | Validated in the UI, the API (`Fdi.IsValid`) and the DB check constraint `ck_tooth_fdi` |
-| Interactive 3D odontogram | Completed (3b) | **Implementation:**<br>• three.js 0.187, lazy-loaded; procedural anatomy (`features/odontogram/anatomy.ts`, `layout.ts`, `gingiva.ts`, `scene3d.ts`).<br>• Conditions painted on surfaces from the same chart state as the 2D chart; click a surface to chart it; roots (X-ray) mode; permanent, primary and mixed; touch and keyboard.<br>• Measured: 144 fps on integrated and discrete GPU, 0.6 s to open (`docs/perf/phase3b-3d.json`).<br><br>**Limits:** simplified anatomy labelled "for documentation, not a diagnostic image"; no jaw-bone mesh (3d). |
+| Interactive 3D odontogram | Completed (3b) | **Implementation:**<br>• three.js 0.187, lazy-loaded; procedural anatomy (`features/odontogram/anatomy.ts`, `layout.ts`, `gingiva.ts`, `scene3d.ts`).<br>• Conditions painted on surfaces from the same chart state as the 2D chart; click a surface to chart it; roots (X-ray) mode; permanent, primary and mixed; touch and keyboard.<br>• Measured: 144 fps on integrated and discrete GPU, 0.6 s to open (`docs/perf/phase3b-3d.json`).<br><br>**Limits:** simplified anatomy labelled "for documentation, not a diagnostic image"; no jaw-bone mesh in the full-arch model (bone appears in the 3d cross-section). |
 | 2D chart | Completed | Anatomical figure per tooth type with a five-surface diagram; keyboard accessible (one tab stop, arrow keys) for permanent (32), primary (20) and mixed (52) views (`components/domain/ToothChart.tsx`, `features/chart/ToothFigure.tsx`) |
 | WebGL fallback | Completed | Without WebGL the 2D chart is used *(E2E `06`)* |
 | Tooth charting | Completed (3a) | Several conditions per tooth per visit with surfaces, status and material; chart replayed from signed visits; open planned work shown (§2, Phase 3a) |
@@ -259,7 +277,9 @@ These were not in the roadmap's wording. They were added because they make the s
 | Mixed dentition in one view | Completed in 2D (3a) and 3D (3b) | Default chosen from age and charted teeth; successors inside the jaw in 3D |
 | Chart history and visit-to-visit comparison | Completed (3a) | Chart after any signed visit, compare two visits, history playback |
 | Six-site periodontal chart, comparison between exams | Completed (3c) | Keyboard and keypad entry, graph, comparison with any earlier exam, record history (§2, Phase 3c). Adult layout only |
-| STL/PLY/OBJ scan viewer | Planned | Slice 3e |
+| Tooth cross-section (diagram and 3D cut-away) | Completed (3d) | From the chart and the perio readings; two orientations at any position (§2, Phase 3d). Procedural anatomy, schematic bone |
+| Patient-education mode | Completed (3d), chair-side | Step-by-step planned treatment on the patient's own tooth; English only (Arabic in Phase 9); sharing with the patient in Phase 6 |
+| STL/PLY/OBJ scan viewer | Planned | Slice 3e (next) |
 | Before/after comparison of scans or photos | Planned | Slice 3e and Phase 4 (chart comparison is Completed, 3a) |
 | Anatomically accurate licensed tooth models | External | No CC0/CC-BY model sourced yet; the 3b procedural model is licence-clean but not a scanned anatomy |
 
@@ -360,14 +380,14 @@ All routes require authentication by default. Public routes are explicitly anony
 
 Commands are run from the repository root unless noted. The backend tests use a real PostgreSQL database (`dental_clinic_test`). The E2E tests run against an isolated stack: API on 5180, web on 5373, database `dental_clinic_e2e`, real local AI model.
 
-| Suite | Command | Result (re-run 2026-12-12, Phase 3c working tree, after `9cc8d5a`) |
+| Suite | Command | Result (re-run 2026-12-12, Phase 3d working tree, after `1de325d`) |
 |---|---|---|
 | Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **188 passed, 0 failed** (API build 0 errors) |
-| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **165 passed, 0 failed** (16 files) |
+| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **179 passed, 0 failed** (17 files) |
 | Web typecheck | `cd apps/web && npm run typecheck` | **clean** |
-| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **31 passed, 0 failed** (1.5 min, real local AI model included); Phase 3c evidence run `presentation/phase3c-perio.spec.ts` **1 passed** (23 s) |
+| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **32 passed, 0 failed** (2.1 min, real local AI model included); Phase 3d evidence run `presentation/phase3d-section.spec.ts` **1 passed** (30 s) |
 
-**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 175):
+**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 188):
 
 | File | Attributes | File | Attributes |
 |---|---|---|---|
@@ -378,10 +398,11 @@ Commands are run from the repository root unless noted. The backend tests use a 
 | `ClinicalAndPortalTests` | 10 | `TemplateTests` | 5 |
 | `SchedulingTests` | 9 | `ChartTests` | 9 |
 | `DocumentTests` | 3 | `MonitoringTests` | 2 |
+| `PerioTests` | 8 | | |
 
 The tests cover normal paths, validation, permissions (403 for the wrong role or doctor), concurrency (parallel bookings, registrations and decisions), and database tamper attempts (direct SQL updates rejected with `immutable:`).
 
-**E2E scenarios (31):**
+**E2E scenarios (32):**
 - **Specs 01–07** (original scope):
   - golden path across all roles
   - privacy and role boundaries
@@ -399,6 +420,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 - **Spec 14:** printing and verification, including print-media emulation and an anonymous browser context; asserts no patient or medicine name on the public page and confirms printed details.
 - **Spec 15:** dental chart: several conditions with surfaces on one tooth, signed, replayed in a second visit the same day, and compared between the two visits in the record.
 - **Spec 16:** periodontal chart: keyboard entry skipping a missing tooth, recession via the keypad, signed and frozen, compared in a second visit, record and timeline; the seeded record comparison with graph hover and a phone layout.
+- **Spec 17:** inside the tooth: decay and a planned filling charted, this visit's perio readings entered, the section's labels and 5 mm bleeding pocket, "Show it", the WebGL cut-away with its cut faces, slider and keyboard, education steps, Escape and focus return, phone layout.
 
 **Trend:**
 
@@ -411,6 +433,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 | Review fixes | 135 | 109 | 27 |
 | Phase 3b | 175 | 146 | 29 |
 | Phase 3c | 188 | 165 | 31 |
+| Phase 3d | 188 | 179 | 32 |
 
 The full history is in `TEST_REPORT.md`.
 
@@ -421,7 +444,7 @@ The full history is in `TEST_REPORT.md`.
 ## 9. Known bugs, incomplete features and external blockers
 
 ### Known issues and limits (honest)
-- **No confirmed open bug.** Phase 3c and 3b fixes are listed in §2. Found and fixed before the Phase 3a commit:
+- **No confirmed open bug.** Phase 3d, 3c and 3b fixes are listed in §2. Found and fixed before the Phase 3a commit:
   - Entries of one visit could lose the doctor's order (timestamps ordered by ticks finer than PostgreSQL's microsecond precision; pre-existing).
   - Two signed visits on the same day merged into one point of the chart comparison.
   - From the screenshot review: demo seed history in the wrong order, noisy dashed highlights (now a tint), teeth too small, a duplicated legend, and the midline padding squeezing tooth 21.
@@ -483,6 +506,7 @@ The products named here are benchmarked from public documentation; the sources a
 | Surface charting, restoration graphics | All | **Completed** (3a 2D, 3b 3D) |
 | Six-site perio chart and comparison | Open Dental, Dentrix, CareStack, Dentally | **Completed** (3c); voice entry Planned (5) |
 | Interactive 3D odontogram | Few PMS products | **Partial** (procedural) |
+| Cross-sections and patient education from the patient's own chart | CAESY Cloud†, Consult-PRO† (generic animations) | **Completed** chair-side (3d); patient sharing Planned (6) |
 | Imaging, DICOM, CBCT | Curve, OHIF/Orthanc | Planned (4); CBCT is External (Orthanc) |
 | Voice perio and AI scribe | CareStack, Overjet, Curve, Pearl | Planned (5) |
 | Local, private AI documentation draft | Uncommon (most products use cloud AI) | **Completed** (CPU, 1.5B model) |
@@ -519,7 +543,7 @@ These are ordered by value relative to risk. They are the author's own assessmen
 
    Splitting them by feature module will keep Phases 3–8 manageable.
 7. **Patient-facing value next to Phase 3:**
-   - Patient-education mode on the chair-side screen.
+   - Patient-education mode on the chair-side screen. *Adopted:* Phase 3d.
    - Aftercare sheets per procedure, printed with the existing print and verification pipeline.
    - A "what changed since last visit" card.
 8. **Add MFA (TOTP) for staff early,** before any real-data pilot. It is small and protects every other feature.
@@ -532,8 +556,8 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | `20a4d2d`: Phase 3c, six-site periodontal chart with keyboard entry, graph, exam comparison and record history |
-| Previous commits | `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
+| Latest commit | (Phase 3d commit, see git log): Phase 3d, cross-sections (diagram and 3D cut-away) from the chart and the perio readings, patient-education mode |
+| Previous commits | `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |
 | Deployment | **Not deployed.** Local demo only (web `localhost:5273`, API `localhost:5080`). No server, container image, domain or HTTPS in use |

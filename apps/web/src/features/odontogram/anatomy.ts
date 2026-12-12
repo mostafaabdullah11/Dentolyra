@@ -225,14 +225,14 @@ const SEG = 40; // around the crown; a multiple of 8 so surface borders fall on 
 const SIDE = 12; // rings from the CEJ to the occlusal rim
 const CAP = 6; // rings across the occlusal table
 
-function superellipse(theta: number, n: number): [number, number] {
+export function superellipse(theta: number, n: number): [number, number] {
   const c = Math.cos(theta);
   const s = Math.sin(theta);
   return [Math.sign(c) * Math.abs(c) ** (2 / n), Math.sign(s) * Math.abs(s) ** (2 / n)];
 }
 
 /** Convex rise to 1 at `peak`, then a convex fall to `end`. */
-function profile(u: number, start: number, peak: number, end: number) {
+export function profile(u: number, start: number, peak: number, end: number) {
   if (u <= peak) return start + (1 - start) * Math.sin(((u / peak) * Math.PI) / 2);
   const t = (u - peak) / (1 - peak);
   return 1 - (1 - end) * (1 - Math.cos((t * Math.PI) / 2));
@@ -257,7 +257,7 @@ export function relief(spec: ToothSpec, x: number, z: number): number {
   return Math.max(0, t);
 }
 
-function maxRelief(spec: ToothSpec) {
+export function maxRelief(spec: ToothSpec) {
   let m = 0;
   for (let i = -10; i <= 10; i++) for (let k = -10; k <= 10; k++) m = Math.max(m, relief(spec, i / 10, k / 10));
   return m;

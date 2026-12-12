@@ -1,0 +1,33 @@
+{
+  "measuredAt": "2026-12-12T21:09:51.341Z",
+  "browser": "Microsoft Edge (Playwright), 1440×900 @1.5x, production build",
+  "gpu": "default (integrated) GPU",
+  "cutaway": {
+    "buildMs": 2.9,
+    "firstFrameMs": 192.7
+  },
+  "planeMoves": {
+    "count": 24,
+    "capRebuildMs": {
+      "median": 0.8,
+      "p95": 1.7,
+      "max": 2
+    },
+    "inputToFrameMs": {
+      "median": 18.1,
+      "p95": 26.9
+    }
+  },
+  "displayIdleFrameIntervalMs": {
+    "median": 8.3,
+    "p95": 9.5
+  },
+  "mouseTurn": {
+    "frames": 100,
+    "frameIntervalMs": {
+      "median": 8.3,
+      "p95": 9.3
+    }
+  },
+  "note": "capRebuildMs = cut-face caps rebuilt (triangulated) for one plane position, inside the 3D scene. inputToFrameMs = slider input → section recomputed, React render, caps rebuilt and the next animation frame. Frame interval while dragging with a real mouse, compared with the idle animation-frame interval of the same display (refresh baseline)."
+}

@@ -34,6 +34,7 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Pearl (Second Opinion) | Radiograph AI | FDA 510(k)-cleared detection on 2D intraoral and panoramic images and CBCT |
 | Overjet | Radiograph AI | FDA-cleared bone-level measurement and caries outlining; CBCT Assist; natural-voice perio |
 | OHIF Viewer | Open-source DICOM viewer (MIT) | Zero-footprint web viewer on Cornerstone3D; DICOMweb; Orthanc plugin (GPL) |
+| CAESY Cloud† / Consult-PRO† | Chair-side patient-education libraries | Narrated procedure animations and cross-section illustrations (generic anatomy, not the patient's chart) |
 
 ---
 
@@ -93,6 +94,8 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Anatomically accurate licensed tooth models | — | **External** (needs CC-BY/CC0 assets or a commissioned model). The procedural model (3b) is licence-clean and dimensionally plausible, but not a scanned anatomy | 3 |
 | Six-site periodontal chart (PD, recession, CAL, BOP, mobility, furcation, plaque) | Open Dental, Dentrix, CareStack, Dentally | Implemented: six sites per tooth incl. suppuration, furcation per entrance by tooth anatomy; keyboard entry along the probing walk with an on-screen keypad and full-screen mode; absent teeth skipped from the dental chart; SVG margin/pocket graph; frozen at signing; factual summary (no staging) in the SOAP note and timeline | 3c |
 | Perio exam comparison and trends | Open Dental (6 exams), CareStack | Implemented: previous chart shown while charting (sites ≥2 mm deeper/shallower marked, earlier margin and depth on the graph); record view compares any chart with any other, figures with change, and a table of every exam over time | 3c |
+| Tooth cross-section ("inside the tooth") from the patient's chart | CAESY Cloud†, Consult-PRO† (generic illustrations) | Implemented (3d): the selected tooth's section computed from the same anatomy as the 3D model, cheek-to-tongue or front-to-back at any position; enamel, dentin, pulp, canals, ligament, gum and schematic bone; the charted decay, fillings, crowns, root fillings, implants, sockets and root-tip lesions in place; gum margin and pocket from the six-site readings (drawn pocket = reading). Labelled SVG diagram and a clipped 3D cut-away with filled cut faces; plane chosen from what is charted, with a hint when the charted surface is not in view | 3d |
+| Patient education of planned treatment | CAESY Cloud†, Consult-PRO† | Implemented (3d), chair-side: "Explain to patient" turns each planned item into step-by-step sections of the patient's own tooth (filling, crown, root canal treatment, extraction, implant, veneer, sealant, bridge pontic) with plain text, autoplay and a 3D toggle; findings and gum readings explained without any diagnosis or staging. Wording is demonstration text for dentist review; English only until Phase 9; sharing with the patient is Phase 6 | 3d |
 | Voice perio charting | CareStack, Overjet, Curve | Missing; needs local speech-to-text | 5 |
 | STL/PLY/OBJ scan import and 3D viewing | 3Shape (export) | Missing | 3 |
 | Before/after comparison | 3Shape Smile Design (photo-based) | Chart: implemented (any two signed visits side by side with a list of changes, and a history playback). Photo/scan comparison: 3e and Phase 4 | 3a |

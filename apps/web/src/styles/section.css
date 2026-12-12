@@ -1,0 +1,124 @@
+/* Tooth cross-section and patient education (Phase 3d). Fills come from features/section/sectionColors.ts
+   (shared with the 3D cut-away); this file holds outlines, labels and layout. */
+.tsec { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.tsec__caption { font-size: var(--fs-sm); font-weight: 650; color: var(--c-text); }
+.tsec__svg { width: 100%; height: auto; display: block; overflow: visible; font-family: var(--font-sans); }
+.tsec__layer { stroke-linejoin: round; stroke-width: 0.06; stroke: rgba(80, 60, 40, 0.35); transition: opacity 0.25s var(--ease); }
+.tsec--enamel { stroke: #c8bc9f; stroke-width: 0.08; }
+.tsec--dentin { stroke: none; }
+.tsec--pulp, .tsec--inflamedPulp { stroke: #b5555e; stroke-width: 0.05; }
+.tsec--cleanedCanal { stroke: #b99c86; stroke-width: 0.06; stroke-dasharray: 0.25 0.18; }
+.tsec--gum { stroke: #c96f7c; stroke-width: 0.07; }
+.tsec--pocket { stroke: none; opacity: 0.9; }
+.tsec--pdl { stroke: none; }
+.tsec--bone { stroke: #c2b08c; stroke-width: 0.09; }
+.tsec__bone-fill { fill: #eadfc8; }
+.tsec__bone-dot { fill: #d7c7a6; }
+.tsec--caries { stroke: none; }
+.tsec--decalcified { stroke: none; opacity: 0.8; }
+.tsec--cavity, .tsec--worn { stroke: #7b8c96; stroke-width: 0.07; stroke-dasharray: 0.3 0.2; }
+.tsec--filling, .tsec--crown, .tsec--veneer, .tsec--sealant { stroke: #3f73c0; stroke-width: 0.1; }
+.tsec--coping { stroke: none; }
+.tsec--implant { stroke: #6f7880; stroke-width: 0.07; }
+.tsec--lesion { stroke: none; opacity: 0.82; }
+.tsec--socket { stroke: none; opacity: 0.85; }
+.tsec--rootFilling, .tsec--core { stroke: #8a8f98; stroke-width: 0.05; }
+.tsec--temporary { stroke-dasharray: 0.35 0.2; }
+.tsec__layer.is-planned { stroke: #e8891a; stroke-width: 0.12; stroke-dasharray: 0.4 0.25; }
+.tsec__plan-fill { fill: rgba(232, 137, 26, 0.12); }
+.tsec__plan-line { fill: rgba(232, 137, 26, 0.45); }
+.tsec__layer.is-dim { opacity: 0.35; }
+.tsec__layer.is-focus { filter: drop-shadow(0 0 0.35px rgba(8, 126, 131, 0.9)); }
+
+.tsec__label polyline { fill: none; stroke: #5a7280; stroke-width: 0.07; }
+.tsec__label circle { fill: #173449; }
+.tsec__label text { font-size: 1.15px; fill: var(--c-text); font-weight: 500; }
+.tsec__label.is-focus text { font-weight: 750; fill: var(--c-teal); }
+.tsec__label.is-focus polyline { stroke: var(--c-teal); stroke-width: 0.1; }
+.tsec__side { font-size: 1.05px; font-weight: 700; letter-spacing: 0.06px; fill: var(--c-muted); text-transform: uppercase; }
+.tsec__scale line { stroke: #5a7280; stroke-width: 0.1; }
+.tsec__scale text { font-size: 0.95px; fill: var(--c-muted); }
+.tsec__probe line { stroke: #1f3a4a; stroke-width: 0.16; stroke-linecap: round; }
+.tsec__probe circle { fill: #1f3a4a; }
+.tsec__probe.is-deep line, .tsec__probe.is-deep circle { stroke: #c23a48; fill: #c23a48; }
+.tsec__probe .tsec__bleed { fill: #d63a4a; stroke: none; }
+.tsec__probe-text { font-size: 1.15px; font-weight: 700; fill: #1f3a4a; }
+.tsec__probe-text.is-deep { fill: #b02e3c; }
+
+/* Section panel in the chart step */
+.section-panel { display: flex; flex-direction: column; gap: var(--sp-3); }
+.section-panel__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.section-panel__head h3 { margin: 0; font-size: var(--fs-md); }
+.section-panel__controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-3); }
+.section-panel__slider { display: flex; flex-direction: column; gap: 2px; min-width: 160px; flex: 1 1 160px; font-size: var(--fs-xs); color: var(--c-muted); }
+.section-panel__slider input { width: 100%; accent-color: var(--c-teal); }
+.section-panel__ends { display: flex; justify-content: space-between; }
+.section-panel__note { margin: 0; font-size: var(--fs-xs); color: var(--c-muted); }
+.section-panel__hidden { margin: 0; font-size: var(--fs-xs); color: var(--c-warning); }
+
+/* 3D cut-away */
+.cutaway { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 520px; border-radius: 14px; overflow: hidden; background: radial-gradient(120% 90% at 50% 20%, #ffffff, #eaf2f5); touch-action: none; }
+.cutaway canvas { display: block; width: 100%; height: 100%; outline: none; }
+.cutaway canvas:focus-visible { box-shadow: inset 0 0 0 3px var(--c-focus); }
+.cutaway__hint { position: absolute; left: 10px; bottom: 8px; margin: 0; font-size: var(--fs-xs); color: var(--c-muted); pointer-events: none; }
+.cutaway__legend { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 6px 8px; list-style: none; border-radius: 10px; background: rgba(255, 255, 255, 0.86); font-size: 11px; color: var(--c-text); pointer-events: none; }
+.cutaway__legend li { display: flex; align-items: center; gap: 6px; }
+.cutaway__swatch { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.15); }
+
+/* Education mode (patient facing) */
+.explain { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: #fbfdfd; color: var(--c-text); }
+.explain__bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--c-border); background: #fff; }
+.explain__bar h2 { margin: 0; font-size: var(--fs-xl); }
+.explain__bar p { margin: 0; color: var(--c-muted); font-size: var(--fs-sm); }
+.explain__bar .explain__close { margin-left: auto; }
+.explain__body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: var(--sp-5); padding: var(--sp-5); overflow: auto; }
+.explain__visual { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.explain__visual .tsec__svg { max-height: calc(100vh - 230px); }
+.explain__visual .tsec__label text { font-size: 1.25px; }
+.explain__side { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.explain__card { padding: var(--sp-4); border: 1px solid var(--c-border); border-radius: var(--r-card); background: #fff; }
+.explain__card h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); }
+.explain__card p { margin: 0; font-size: var(--fs-md); line-height: 1.55; }
+.explain__list { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.explain__item { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: 12px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.explain__item:hover { border-color: #b9d3dc; }
+.explain__item[aria-pressed='true'] { border-color: var(--c-teal); box-shadow: inset 3px 0 0 var(--c-teal); background: var(--c-mint); }
+.explain__item strong { font-size: var(--fs-md); }
+.explain__item span { font-size: var(--fs-sm); color: var(--c-muted); line-height: 1.45; }
+.explain__steps { display: flex; flex-direction: column; gap: var(--sp-3); }
+.explain__dots { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.explain__dot { width: 30px; height: 6px; border-radius: 999px; border: 0; padding: 0; background: #d5e2e7; cursor: pointer; }
+.explain__dot[aria-current='step'] { background: var(--c-teal); }
+.explain__step-title { margin: 0; font-size: var(--fs-xl); }
+.explain__step-text { margin: 0; font-size: var(--fs-lg); line-height: 1.55; min-height: 4.6em; }
+.explain__nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.explain__count { margin-left: auto; color: var(--c-muted); font-size: var(--fs-sm); }
+.explain__foot { margin: 0; padding: var(--sp-2) var(--sp-5) var(--sp-3); color: var(--c-muted); font-size: var(--fs-xs); border-top: 1px solid var(--c-border); background: #fff; }
+.explain__fade { animation: explain-fade 0.35s var(--ease); }
+@keyframes explain-fade { from { opacity: 0.25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .explain__fade { animation: none; }
+  .tsec__layer { transition: none; }
+}
+@media (max-width: 900px) {
+  .explain__body { grid-template-columns: 1fr; padding: var(--sp-3); gap: var(--sp-3); }
+  .explain__bar { padding: var(--sp-2) var(--sp-3); }
+  .explain__bar h2 { font-size: var(--fs-lg); }
+  .explain__visual .tsec__svg { max-height: 62vh; }
+}
+/* Phones: the whole dialog scrolls and the note follows the content, so it does not take a fixed slice of the screen. */
+@media (max-width: 600px) {
+  .explain { overflow-y: auto; }
+  .explain__bar { position: sticky; top: 0; z-index: 1; }
+  .explain__body { flex: none; overflow: visible; }
+  .explain__foot { padding: var(--sp-3); }
+}
+.tsec__label--pocket text { font-weight: 700; fill: #1f3a4a; }
+.tsec__label--pocket.is-deep text { fill: #b02e3c; }
+.explain__heading { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c-muted); }
+.section-panel__body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(220px, 1fr); gap: var(--sp-4); align-items: start; }
+.section-panel__visual { min-width: 0; }
+.section-panel__visual .tsec__svg { max-height: 520px; }
+.section-panel__side { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.section-panel__side .check { padding: var(--sp-2) var(--sp-3); }
+@media (max-width: 760px) { .section-panel__body { grid-template-columns: 1fr; } }

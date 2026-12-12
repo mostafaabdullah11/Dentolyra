@@ -11,6 +11,7 @@ import './styles/components.css';
 import './styles/layout.css';
 import './styles/pages.css';
 import './styles/perio.css';
+import './styles/section.css';
 
 const router = createBrowserRouter(routes);
 

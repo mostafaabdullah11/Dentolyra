@@ -8,6 +8,7 @@ import { Alert, Badge } from '../../components/ui/Display';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { LoadingState } from '../../components/ui/States';
+import { SectionPanel, type PerioSource } from '../section/SectionPanel';
 import { webglAvailable } from '../odontogram/webgl';
 import type { SurfaceLetter } from '../odontogram/scene3d';
 import type { StepProps } from '../visit/VisitSteps';
@@ -65,6 +66,8 @@ export function openWorkEvents(work: { tooth: number | null; procedure: string; 
   });
 }
 
+const NO_CONDITIONS: ActiveCondition[] = [];
+
 export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepProps) {
   const age = ageFrom(visit.patient.dateOfBirth ?? undefined);
   const date = visit.appointment.date;
@@ -100,6 +103,15 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
   const state = useMemo(() => replay([...visit.chartEvents, ...openWork, ...today]), [visit.chartEvents, openWork, today]);
   const changedToday = useMemo(() => new Set(draft.toothFindings.map((f) => f.tooth)), [draft.toothFindings]);
   const show3d = view === '3d';
+  // Gum readings for the cross-section: this visit's perio chart if the tooth was probed, else the last signed one.
+  const perio = useMemo((): PerioSource => {
+    const probed = (t: { pd: (number | null)[] } | undefined) => !!t && t.pd.some((v) => v != null);
+    const today = draft.perio?.teeth.find((t) => t.tooth === selected);
+    if (probed(today)) return { tooth: today, label: 'this visit' };
+    const earlier = visit.previousPerio?.chart.teeth.find((t) => t.tooth === selected);
+    if (probed(earlier) && visit.previousPerio) return { tooth: earlier, label: formatDate(visit.previousPerio.date) };
+    return { tooth: undefined, label: '' };
+  }, [draft.perio, visit.previousPerio, selected]);
 
   return (
     <div className="stack">
@@ -179,6 +191,7 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
           <TodayList draft={draft} dispatch={dispatch} readOnly={readOnly} procedures={labels(catalog.procedure)} onPick={setSelected} />
         </div>
       </div>
+      <SectionPanel tooth={selected} list={state.get(selected) ?? NO_CONDITIONS} perio={perio} />
     </div>
   );
 }
