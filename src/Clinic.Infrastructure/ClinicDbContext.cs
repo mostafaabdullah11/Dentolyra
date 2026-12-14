@@ -57,6 +57,8 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<TreatmentConsent> TreatmentConsents => Set<TreatmentConsent>();
     public DbSet<TreatmentConsentWithdrawal> TreatmentConsentWithdrawals => Set<TreatmentConsentWithdrawal>();
     public DbSet<IssuedDocument> IssuedDocuments => Set<IssuedDocument>();
+    public DbSet<PatientScan> Scans => Set<PatientScan>();
+    public DbSet<ScanChunk> ScanChunks => Set<ScanChunk>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -186,6 +188,25 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Priority).HasMaxLength(10);
             e.Property(x => x.Procedure).HasMaxLength(200);
             e.Property(x => x.Note).HasMaxLength(300);
+        });
+        b.Entity<PatientScan>(e =>
+        {
+            e.HasIndex(x => new { x.PatientId, x.CapturedOn });
+            e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Visit>().WithMany().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Kind).HasMaxLength(10);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.FileName).HasMaxLength(130);
+            e.Property(x => x.Format).HasMaxLength(4);
+            e.Property(x => x.Encoding).HasMaxLength(6);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+            e.Property(x => x.RemovedReason).HasMaxLength(300);
+            e.ToTable(t => t.HasCheckConstraint("ck_scan_kind", "\"Kind\" IN ('upper','lower','bite','both','other')"));
+        });
+        b.Entity<ScanChunk>(e =>
+        {
+            e.HasKey(x => new { x.ScanId, x.Index });
+            e.HasOne<PatientScan>().WithMany().HasForeignKey(x => x.ScanId).OnDelete(DeleteBehavior.Restrict);
         });
         b.Entity<IssuedDocument>(e =>
         {

@@ -208,6 +208,12 @@ public static class Seeder
                 SoftTissuesNormal = true, Plan = [new("Cleaning / scaling", false, "Planned")], Referrals = ["Periodontics"],
             }));
 
+        // ---- 3D scans (Phase 3e): synthetic arches; the November lower scan shows the swollen gum margin of that exam ----
+        var baselineDay = time.LocalDate(pastMaya2.EndsAt);
+        SeedScans.Add(db, maya.Id, v2.Id, "upper.ply", "upper", baselineDay, omar.Id, pastMaya2.EndsAt);
+        SeedScans.Add(db, maya.Id, v2.Id, "lower.ply", "lower", baselineDay, omar.Id, pastMaya2.EndsAt);
+        SeedScans.Add(db, maya.Id, v1.Id, "lower-swollen.ply", "lower", time.LocalDate(pastMaya1.EndsAt), nada.Id, pastMaya1.EndsAt, "Gums looked swollen at this visit.");
+
         db.Audit.Add(new AuditEntry { ActorType = "System", Action = "DemoSeeded", Entity = "Database", Detail = "Synthetic demo data" });
         await db.SaveChangesAsync(ct);
         // Seeded chart numbers are explicit, so new registrations continue after them.

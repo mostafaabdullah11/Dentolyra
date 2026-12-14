@@ -82,6 +82,32 @@ Client-only; it reads the replayed chart (3a) and the perio chart of this visit 
 - **`ToothSection.tsx`**: the SVG diagram (shared colours in `sectionColors.ts`; labels placed per side, pocket readings, scale bar; `<title>` as name and `<desc>` listing labels and readings). **`cutawayScene.ts` / `Cutaway3D.tsx`** (lazy chunk with three.js): the tooth, gum and bone lofts clipped by a local clipping plane, the cut faces filled with the same polygons (`ShapeUtils.triangulateShape`, drawn just in front of the plane), an optional ghost of the removed half with the opposite plane; the model rebuilds only when the tooth or state changes, the caps on every plane move; render on demand; timings on data attributes.
 - **`SectionPanel.tsx`** ("Inside tooth N" in the Dental chart step) and **`ExplainMode.tsx`** (full-screen modal dialog; focus trap, Escape, focus return, scroll lock; diagram or 3D per step).
 
+## 3D scans (Phase 3e)
+The clinic's own intra-oral or model scans (STL, PLY, OBJ) belong to the patient record.
+- **Storage** (`Clinic.Domain/Scans.cs`, migration `PatientScans`):
+  - `Scans` holds the metadata: kind, date taken, optional visit, note, file facts, size in mm, SHA-256, uploader, and the removal with its reason.
+  - `ScanChunks` holds the content as `(ScanId, Index, Data bytea)` rows of 1 MiB.
+  - `ScanChunks` is append-only (`fn_append_only`). `fn_protect_scan` refuses every update or delete of a scan except setting the removal fields once, with a reason. An undo or any other change raises `immutable:`.
+  - Because the content is ordinary rows, `clinic-ops` backup, restore and row-count verification include scans unchanged.
+- **Upload** (`POST /api/doctor/patients/{id}/scans`; DoctorOnly, clinical access, CSRF header):
+  1. ASP.NET's form reader spools the multipart file to a temporary file, so it is never held whole in memory.
+  2. `Scans.Inspect` parses it: binary and ASCII STL, ASCII and binary PLY in both byte orders, and OBJ. It checks exact sizes, index ranges, finite coordinates, at least 1 and at most 5 M triangles, and at most 100 MiB.
+  3. Only then is the file copied into chunks in one transaction, with the hash and size.
+  4. Validation errors are field-keyed problem details.
+- **Download** (`GET /api/doctor/scans/{id}/file`): streams the chunks in order. It sends the exact `Content-Length` and `Cache-Control: no-store` (shared clinic computers), inline by default or as an attachment with `?download=1`. Removed scans answer 404. Both the list and the file are audited.
+- **Viewer** (web, lazy chunk with three.js):
+  - `scanWorker.ts` runs the three.js loaders. It welds STL/OBJ triangle soups into indexed meshes, computes normals and the orientation, and keeps the meshes. It answers `section`, `align`, `deviation` and `drop` requests by id, with results as transferables.
+  - `scanGeometry.ts` is pure and unit-tested. It holds the parsing helpers, welding, plane–mesh section outlines, a uniform-grid nearest-point index sized from the surface area, the rigid fit (Horn) and trimmed ICP, signed point-to-surface deviation, and the orientation heuristic with its proper display rotation.
+  - `scanScene.ts` (`ScanScene`) renders on demand:
+    - Model groups carry orientation × centring, and the newer scan also carries the ICP matrix.
+    - Clipping uses a world-space plane, and cut outlines are line segments drawn on top.
+    - Side by side is one camera rendered twice into scissored halves.
+    - Measurement markers and labels are DOM tags.
+    - A turntable loop measures frame intervals.
+    - Stats go to data attributes.
+  - `ScanViewer.tsx` holds the page state (look, tool, cut, comparison, measurements). The cut's profile docks in a grid column beside the canvas, so the canvas resizes instead of being covered.
+- **Record and timeline:** `ScanLibrary.tsx` is the record's "3D scans" view. It handles the upload with `XMLHttpRequest`, the only browser API with upload progress, with the same CSRF header and error mapping as the API client. `PatientTimeline` derives Imaging events from `Scans`: added (`scan-` id while openable, `scanx-` after removal) and removed (`scanr-`, with the reason).
+
 ## Query warm-up (startup)
 EF Core compiles each LINQ query shape the first time it runs. The visit page issues about fifteen distinct queries, and compiling them on the first request after a restart took several seconds (measured 3.6 s server time for the first `GET /api/visits/{id}`; the SQL itself was ~100 ms). `Services/QueryWarmup.cs` is a hosted service that runs those query shapes once with an empty id after migrations and before Kestrel accepts requests (~0.7 s at startup), so the first doctor no longer pays for it (first request 0.38 s). Disable with `Performance:WarmUpQueries=false`. This was the root cause of the intermittent "Opening visit…" E2E timeouts recorded since Phase 2a.
 
@@ -98,7 +124,7 @@ Visit drafts autosave 1.5 s after a change; after a failure the retry interval b
 Reusable templates are screened on create and edit (`Services/TemplatePrivacy.cs`): regexes for e-mail, chart codes, calendar dates, 8+ digit numbers and honorific + capitalised name, then one SQL query for any registered patient's full name contained in the text. Errors name the field and never include the matched text.
 
 ## Patient timeline (Phase 2)
-`Services/PatientTimeline.cs` builds the timeline on request from the source tables (visits and their children, completions, medical-history versions, appointment events, follow-up contacts, identity changes, emergency-access grants, approved AI notes). There is no separate event table to keep in sync. Visibility mirrors the record: signed content from every doctor and only the viewer's own drafts. Events sharing a timestamp are ordered so a signed visit precedes what it contains. Capped at 1,000 events per response.
+`Services/PatientTimeline.cs` builds the timeline on request from the source tables (visits and their children, completions, medical-history versions, appointment events, follow-up contacts, identity changes, emergency-access grants, approved AI notes, 3D scans added and removed). There is no separate event table to keep in sync. Visibility mirrors the record: signed content from every doctor and only the viewer's own drafts. Events sharing a timestamp are ordered so a signed visit precedes what it contains. Capped at 1,000 events per response.
 
 ## Security model
 - **Sessions:** HttpOnly SameSite=Strict cookie containing a session ID. Each request is validated against `Sessions` (revocable, expiring). The CSRF header is required on unsafe methods. No CORS.
@@ -118,4 +144,4 @@ Reusable templates are screened on create and edit (`Services/TemplatePrivacy.cs
 ## Frontend
 - **Folders:** `pages/` (role areas), `features/` (booking, visit, odontogram, reception), `components/` (ui, domain, layout), `data/` (typed API client).
 - **Server is the source of truth:** UI permissions only mirror the server.
-- **Lazy-loaded heavy modules:** the 3D chart and the 3D cut-away now (three.js stays out of the visit chunk; WebGL detection lives in the tiny `webgl.ts`), imaging later.
+- **Lazy-loaded heavy modules:** the 3D chart, the 3D cut-away and the scan viewer (three.js stays out of the visit and record chunks; WebGL detection lives in the tiny `webgl.ts`; scan parsing runs in a Web Worker), imaging later.

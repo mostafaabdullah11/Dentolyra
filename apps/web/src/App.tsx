@@ -1,4 +1,6 @@
+import { lazy, Suspense } from 'react';
 import { Outlet, type RouteObject } from 'react-router';
+import { LoadingState } from './components/ui/States';
 import { RequireRole } from './auth/RequireRole';
 import type { Role } from './auth/roles';
 import { PublicLayout } from './components/layout/PublicLayout';
@@ -34,6 +36,14 @@ import { SignInPage } from './pages/SignInPage';
 import { ForbiddenPage, NotFoundPage, RouteErrorPage } from './pages/StatusPages';
 
 const crumb = (text: string): RouteHandle => ({ crumb: text });
+
+// The scan viewer brings three.js and its loaders: loaded only when a scan is opened.
+const ScanViewerPage = lazy(() => import('./features/scans/ScanViewer'));
+const scanViewer = (
+  <Suspense fallback={<LoadingState label="Loading the 3D viewer" rows={3} />}>
+    <ScanViewerPage />
+  </Suspense>
+);
 
 function workspace(role: Role, path: string, children: RouteObject[]): RouteObject {
   return {
@@ -83,6 +93,7 @@ export const routes: RouteObject[] = [
         { path: 'visits/:visitId/:step?', element: <VisitWorkspacePage />, handle: crumb('Patient visit') },
         { path: 'patients', element: <DoctorPatientsPage /> },
         { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
+        { path: 'patients/:patientId/scans/:scanId', element: scanViewer, handle: crumb('3D scan') },
         { path: 'plans/:planId', element: <PlanPage />, handle: crumb('Treatment plan') },
         { path: 'schedule', element: <DoctorSchedulePage /> },
         { path: 'follow-ups', element: <DoctorFollowUpsPage /> },

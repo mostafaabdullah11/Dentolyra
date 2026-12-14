@@ -421,7 +421,7 @@ const toServerDraft = (d: DraftPayload) => ({
   perio: d.perio ?? { teeth: [], note: null },
 });
 
-export type TimelineType = 'visit' | 'appointment' | 'treatment' | 'prescription' | 'referral' | 'history' | 'amendment' | 'safety' | 'ai' | 'admin';
+export type TimelineType = 'visit' | 'appointment' | 'treatment' | 'prescription' | 'referral' | 'history' | 'amendment' | 'safety' | 'ai' | 'imaging' | 'admin';
 export interface TimelineEvent {
   id: string;
   at: string;

@@ -17,6 +17,7 @@ export const TIMELINE_TYPES: Record<TimelineType, { label: string; icon: IconNam
   safety: { label: 'Safety', icon: 'alert' },
   amendment: { label: 'Amendments', icon: 'edit' },
   ai: { label: 'AI notes', icon: 'activity' },
+  imaging: { label: '3D scans', icon: 'cube' },
   appointment: { label: 'Appointments', icon: 'calendar' },
   admin: { label: 'Access & identity', icon: 'shield' },
 };
@@ -140,6 +141,12 @@ function TimelineItem({ e }: { e: TimelineEvent }) {
             <>
               {' · '}
               <Link to={`/doctor/visits/${e.visitId}`}>{e.title.includes('draft') ? 'Continue draft' : 'Open visit'}</Link>
+            </>
+          )}
+          {e.type === 'imaging' && e.id.startsWith('scan-') && (
+            <>
+              {' · '}
+              <Link to={`scans/${e.id.slice(5)}`}>Open 3D scan</Link>
             </>
           )}
         </p>

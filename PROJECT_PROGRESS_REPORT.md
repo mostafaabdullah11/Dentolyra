@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-12 · **Branch:** `platform-upgrade` · **Latest commit:** `4ff8204` (Phase 3d, cross-sections and patient-education mode), after `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
+**Report date:** 2026-12-14 · **Branch:** `platform-upgrade` · **Latest commit:** (Phase 3e commit, see git log) (Phase 3e, 3D scans in the patient record), after `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -33,8 +33,8 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 1 | Foundation repair (audit findings F1–F12) | **Completed** | `489c64e` |
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
 | Review | Fixes for the independent review (§2a below) | **Completed** | `4817723` |
-| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **In progress:** 3a unified dental chart Completed; 3b 3D anatomy Completed; 3c six-site perio chart Completed; 3d cross-section and education mode Completed; 3e scan viewer next (`PHASE3_DESIGN.md`, approved) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204` |
-| 4 | Imaging centre | Planned | — |
+| 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **Completed:** 3a unified dental chart, 3b 3D anatomy, 3c six-site perio chart, 3d cross-section and education mode, 3e 3D scans with viewer and comparison (`PHASE3_DESIGN.md`, approved) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e (Phase 3e commit, see git log) |
+| 4 | Imaging centre | **Next** | — |
 | 5 | Advanced AI | Planned | — |
 | 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
 | 7 | Specialties | Planned | — |
@@ -42,10 +42,10 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 9 | UI/UX, Arabic/RTL | Planned | — |
 | 10 | Production engineering (CI, MFA, monitoring, FHIR) | Planned | — |
 
-**Size (tracked files, 2026-12-12):**
-- 431 files (including screenshots and performance records).
-- About 59,800 lines of C#, TypeScript and CSS, including generated EF Core migration files.
-- 100 API routes, 34 database tables and 10 migrations.
+**Size (tracked files, 2026-12-14):**
+- 468 files (including screenshots, performance records and three synthetic demo scans).
+- About 67,600 lines of C#, TypeScript and CSS, including generated EF Core migration files.
+- 105 mapped API routes, 36 database tables and 12 migrations.
 
 ---
 
@@ -181,11 +181,37 @@ Found and fixed during the slice: a scripted edit had removed three existing lin
 
 Found and fixed during the slice (by the new tests and the screenshot review): the diagram's accessible name contained its whole description; a periapical lesion disappeared from off-centre planes (now an ellipsoid at each root tip cut by the plane, with "Show it" where a plane still misses it, e.g. the widely flared roots of primary molars); the 3D legend showed a planned filling in the existing material's colour; the first-frame timing measured an empty scene; on phones the disclaimer took a fixed slice of the screen; one evidence screenshot duplicated another.
 
+### Phase 3e: 3D scans in the patient record (session of 2026-12-13 to 2026-12-14)
+
+The clinic's own intra-oral or model scans (STL, PLY, OBJ from any scanner) become part of the record. They are checked and stored on the clinic's server and opened in a 3D viewer with measurement and cuts. Two visits can be compared on the same surface. Screenshots: `docs/screenshots/phase-3e/` (14). Measurements: `docs/perf/phase3e-scans.json`.
+
+| Capability | What it does | Status | Evidence |
+|---|---|---|---|
+| Checked, unchangeable storage | The server parses binary and ASCII STL, both PLY encodings in both byte orders, and OBJ before storing anything. It checks exact sizes, index ranges, finite coordinates, at least 1 and at most 5 M triangles, and at most 100 MiB; each failure has a specific message. Content is stored in 1 MiB chunks in PostgreSQL, so the verified backup covers it. Database triggers make content and metadata unchangeable; a scan can only be removed from view, once, with a reason. Downloads are `no-store`; uploads, lists, views and removals are audited | Completed | `Scans.cs`, `ScanEndpoints.cs`, migration `PatientScans`; `ScanTests.cs` (11 tests incl. tamper attempts) |
+| Scans in the record | The record has a "3D scans" view. Cards show what each scan shows, the date, format, triangles, size in mm and note. Actions are "Open in 3D", "Compare with" (the earlier scan of the same jaw), "Download" and "Remove" (with a reason). "Add scan" accepts a dropped or chosen file, checks it in the browser first, guesses the jaw from the file name, takes the date from a linked visit and shows upload progress | Completed | screenshots 01, 02, 12; `scans.test.tsx`; E2E `18` |
+| Viewer | Opens in a lazy-loaded page; parsing runs in a Web Worker, which welds STL/OBJ into smooth indexed meshes. Each scan is oriented automatically (biting plane, side the teeth face, front of the arch), with "Turn over" for a wrong guess. Five views; Scan colour, Stone and Detail looks; distance measurement in mm; turntable; save image; full screen; touch; keyboard (arrows, + / −, Home) | Completed | screenshots 03–05, 09; `scanGeometry.test.ts`; E2E `18` |
+| Cut with a profile | Cuts side to side, front to back or level, at any position, optionally showing the other side. The outline is drawn on the model, with a profile in millimetres and a scale bar docked beside the 3D view (below it on phones); both visits are overlaid when comparing | Completed | screenshots 06, 08, 14; E2E `18` |
+| Comparison of two visits | The newer scan is lined up on the older one automatically (trimmed ICP, average gap before and after, overlap). Show either scan, both side by side with one camera, or a change map (blue in / grey / orange out at ±0.25, ±0.5 or ±1 mm). Click a point to read the change there; the summary gives the share of the surface beyond ±0.2 mm. Labelled "A visual comparison of two scans, not a diagnosis" | Completed (visual comparison; not a validated measurement) | screenshots 07, 08, 11, 13; E2E `18` |
+| Timeline | A new Imaging type: "3D scan added" (date taken, note, uploader, visit, "Open 3D scan" link) and "3D scan removed" with the reason | Completed | screenshot 10; `ScanTests.cs`; E2E `18` |
+| Demo data | Maya Hassan has three synthetic scans generated from the 3b procedural anatomy: upper and lower jaw in September, and the lower jaw in November with the gum margin swollen by up to 0.45 mm. This matches her seeded November perio exam. No real anatomy | Completed | `SeedScans.cs`, `apps/web/scripts/demo-scans.ts` |
+| Performance on a large scan | A 42.6 MB, 892,416-triangle STL: uploaded and checked in 2.3 s, opened in 1.42 s, turned at the display's full 144 Hz (median 6.9 ms per frame with a real mouse). A click takes 55.5 ms, a cut outline 47 ms, alignment 122 ms and the change map 753 ms | Completed (measured) | `docs/perf/phase3e-scans.json`; screenshot 11 |
+
+Found and fixed during the slice (by the tests and the screenshot review):
+- STL files looked faceted and used three times the memory. They are now welded.
+- The change map of the large scan took 3.2 s. The search grid is now sized from the surface area, which brought it to 0.75 s.
+- Showing both scans at once flickered (z-fighting). That mode was replaced by side by side.
+- The cut profile covered the model. It now docks beside it.
+- The scale label crossed its bar.
+- The timeline was stale after a scan was removed.
+- "up" matched inside other words when guessing the jaw.
+- PLY colours came back as 0–255.
+- A test fixture for orientation was a mirror image.
+
 ---
 
 ## 3. End-to-end workflows by role
 
-Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 32 tests).
+Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 35 tests).
 
 ### Public visitor (no account)
 1. Browse services and dentists, then book online: choose a doctor, date and slot, enter contact details and confirm with an emailed one-time code. *(E2E `01`, `03`)*
@@ -209,7 +235,8 @@ Every workflow below is **Completed** and is exercised by at least one browser E
 7. Build a treatment plan with alternatives and present it. The patient signs a decision on screen, and accepted items are carried out in later visits. *(E2E `13`)*
 8. Print a prescription, visit summary or plan with a QR verification code. *(E2E `14`)*
 9. Open the patient record: unified timeline, plans and history. Use reasoned emergency access when there is no care relationship. *(E2E `09`, `10`)*
-10. **Clinical lead only:**
+10. Add a patient's 3D scan (STL, PLY or OBJ), open it in 3D, measure, cut through it, and compare it with an earlier scan of the same jaw side by side or as a change map; remove a wrong upload with a reason. *(E2E `18`)*
+11. **Clinical lead only:**
     - staff accounts and resets *(E2E `09`)*
     - the audit log and emergency-access review
     - clinical terminology *(E2E `10`)*
@@ -261,6 +288,10 @@ These were not in the roadmap's wording. They were added because they make the s
 | One analytic section geometry for the diagram and the 3D cut faces, with the gum drawn from the probing readings | The picture and the recorded numbers cannot disagree; sections are exact at any plane position and unit-testable without a GPU | 3d |
 | Education mode built from the patient's own chart, step by step | The patient sees their tooth go from decay to cavity to filling (or preparation to crown), not a generic animation | 3d |
 | "Show it" for charted findings outside the current plane | Nothing charted is silently invisible in the section | 3d |
+| Scans that orient themselves (biting plane, teeth side, front of the arch) | Named views work on any scanner's export without setup | 3e |
+| Cut through the patient's real scan with a profile in millimetres, both visits overlaid | The 3d section idea applied to real anatomy; change is visible in a single line | 3e |
+| Two scans lined up automatically and shown side by side or as a change map, labelled as a visual comparison | Before/after on the same surface without a separate scanner tool; no diagnostic claim | 3e |
+| Large scans in a Web Worker, measured | A 0.9 M-triangle scan opens in 1.4 s and turns at 144 Hz; numbers recorded, not asserted | 3e |
 
 ---
 
@@ -279,8 +310,8 @@ These were not in the roadmap's wording. They were added because they make the s
 | Six-site periodontal chart, comparison between exams | Completed (3c) | Keyboard and keypad entry, graph, comparison with any earlier exam, record history (§2, Phase 3c). Adult layout only |
 | Tooth cross-section (diagram and 3D cut-away) | Completed (3d) | From the chart and the perio readings; two orientations at any position (§2, Phase 3d). Procedural anatomy, schematic bone |
 | Patient-education mode | Completed (3d), chair-side | Step-by-step planned treatment on the patient's own tooth; English only (Arabic in Phase 9); sharing with the patient in Phase 6 |
-| STL/PLY/OBJ scan viewer | Planned | Slice 3e (next) |
-| Before/after comparison of scans or photos | Planned | Slice 3e and Phase 4 (chart comparison is Completed, 3a) |
+| STL/PLY/OBJ scan viewer | Completed (3e) | Scans stored in the record (checked, unchangeable, audited); automatic orientation, views, looks, measurement, cuts with a profile, turntable, image export, full screen, touch and keyboard; measured on a 42.6 MB scan (§2, Phase 3e) |
+| Before/after comparison of scans or photos | Completed for scans (3e); photos Planned (4) | Scans lined up automatically and shown side by side or as a change map, labelled a visual comparison, not a diagnosis; chart comparison Completed (3a) |
 | Anatomically accurate licensed tooth models | External | No CC0/CC-BY model sourced yet; the 3b procedural model is licence-clean but not a scanned anatomy |
 
 ---
@@ -327,8 +358,9 @@ The system is a modular monolith:
 | Append-only records | Triggers on history, amendments, audit, appointment events, identity changes, treatment consents and issued documents |
 | Treatment-plan lifecycle | `PlanIntegrityTriggers`: items are editable only in Draft, decided plans can only be superseded, Superseded and Withdrawn are final |
 | One visit per plan item; a step completed once | Unique (filtered) indexes |
+| Scan content unchangeable; a scan removed only once, with a reason, never restored | `ScanChunks` append-only; `fn_protect_scan` on `Scans` |
 
-### Migrations (11)
+### Migrations (12)
 
 | Migration | Phase |
 |---|---|
@@ -343,8 +375,9 @@ The system is a modular monolith:
 | `ConsentWithdrawal` | Review fixes |
 | `ChartModel` | 3a |
 | `PerioChart` | 3c |
+| `PatientScans` | 3e |
 
-### Tables (34)
+### Tables (36)
 
 | Area | Tables |
 |---|---|
@@ -354,6 +387,7 @@ The system is a modular monolith:
 | Visits | `Visits`, `ToothFindings`, `TreatmentSteps`, `TreatmentCompletions`, `Prescriptions`, `Referrals`, `Amendments`, `AssistantNotes` |
 | Configuration | `Catalog`, `VisitTemplates` |
 | Treatment plans | `TreatmentPlans`, `TreatmentPlanOptions`, `TreatmentPlanItems`, `TreatmentConsents`, `TreatmentConsentWithdrawals` |
+| Imaging | `Scans`, `ScanChunks` |
 | Documents and audit | `IssuedDocuments`, `Audit`, `DataProtectionKeys` |
 
 ### API changes since the baseline
@@ -368,6 +402,7 @@ All routes require authentication by default. Public routes are explicitly anony
 | Timeline | `/api/doctor/patients/{id}/timeline` |
 | Dental chart | `GET /api/doctor/patients/{id}/chart` (events, current teeth, open work; clinical access policy, audited); the visit GET returns `chartEvents`; the draft PUT accepts chart entries with condition, surfaces, status and material |
 | Periodontal chart | `GET /api/doctor/patients/{id}/perio` (every signed chart with its figures; clinical access policy, audited); the visit GET returns `previousPerio`; the draft PUT accepts `perio` |
+| 3D scans | `GET` and `POST /api/doctor/patients/{id}/scans` (list with the patient header; checked upload), `GET /api/doctor/scans/{id}/file` (streamed, `no-store`, `?download=1`), `POST /api/doctor/scans/{id}/remove` (reason required); clinical access policy, audited |
 | Templates | `/api/templates`, `/api/templates/manage`, `POST /api/visits/{id}/templates/{tid}/applied` |
 | Treatment plans | `/api/doctor/patients/{pid}/plans`, `/api/doctor/plans/{id}`, plus `/present`, `/return-to-draft`, `/decision`, `/revise`, `/withdraw` and `/withdraw-consent` |
 | Documents | `POST /api/documents/issue` (Doctor), `GET /api/public/verify/{code}` and `POST /api/public/verify/{code}/confirm` (anonymous, rate-limited, audited; confirm limited to 10 per code per hour) |
@@ -380,14 +415,14 @@ All routes require authentication by default. Public routes are explicitly anony
 
 Commands are run from the repository root unless noted. The backend tests use a real PostgreSQL database (`dental_clinic_test`). The E2E tests run against an isolated stack: API on 5180, web on 5373, database `dental_clinic_e2e`, real local AI model.
 
-| Suite | Command | Result (re-run 2026-12-12, Phase 3d working tree, after `1de325d`) |
+| Suite | Command | Result (run 2026-12-14, Phase 3e working tree, before the Phase 3e commit) |
 |---|---|---|
-| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **188 passed, 0 failed** (API build 0 errors) |
-| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **179 passed, 0 failed** (17 files) |
+| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **199 passed, 0 failed** (API build 0 errors) |
+| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **207 passed, 0 failed** (19 files) |
 | Web typecheck | `cd apps/web && npm run typecheck` | **clean** |
-| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **32 passed, 0 failed** (2.1 min, real local AI model included); Phase 3d evidence run `presentation/phase3d-section.spec.ts` **1 passed** (30 s) |
+| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **35 passed, 0 failed** (2.6 min, real local AI model included); Phase 3e evidence run `presentation/phase3e-scans.spec.ts` **1 passed** (48 s) |
 
-**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 188):
+**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 199):
 
 | File | Attributes | File | Attributes |
 |---|---|---|---|
@@ -398,11 +433,11 @@ Commands are run from the repository root unless noted. The backend tests use a 
 | `ClinicalAndPortalTests` | 10 | `TemplateTests` | 5 |
 | `SchedulingTests` | 9 | `ChartTests` | 9 |
 | `DocumentTests` | 3 | `MonitoringTests` | 2 |
-| `PerioTests` | 8 | | |
+| `PerioTests` | 8 | `ScanTests` | 11 |
 
 The tests cover normal paths, validation, permissions (403 for the wrong role or doctor), concurrency (parallel bookings, registrations and decisions), and database tamper attempts (direct SQL updates rejected with `immutable:`).
 
-**E2E scenarios (32):**
+**E2E scenarios (35):**
 - **Specs 01–07** (original scope):
   - golden path across all roles
   - privacy and role boundaries
@@ -421,6 +456,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 - **Spec 15:** dental chart: several conditions with surfaces on one tooth, signed, replayed in a second visit the same day, and compared between the two visits in the record.
 - **Spec 16:** periodontal chart: keyboard entry skipping a missing tooth, recession via the keypad, signed and frozen, compared in a second visit, record and timeline; the seeded record comparison with graph hover and a phone layout.
 - **Spec 17:** inside the tooth: decay and a planned filling charted, this visit's perio readings entered, the section's labels and 5 mm bleeding pocket, "Show it", the WebGL cut-away with its cut faces, slider and keyboard, education steps, Escape and focus return, phone layout.
+- **Spec 18:** 3D scans: from the timeline into the record's scan library and the viewer (measurement, cut with profile, comparison with alignment, change readout, back link); a bad .txt and a broken .stl refused, a valid STL uploaded, opened and removed with a reason, the timeline updated; phone layout and the no-WebGL fallback with a download link.
 
 **Trend:**
 
@@ -434,6 +470,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 | Phase 3b | 175 | 146 | 29 |
 | Phase 3c | 188 | 165 | 31 |
 | Phase 3d | 188 | 179 | 32 |
+| Phase 3e | 199 | 207 | 35 |
 
 The full history is in `TEST_REPORT.md`.
 
@@ -444,7 +481,7 @@ The full history is in `TEST_REPORT.md`.
 ## 9. Known bugs, incomplete features and external blockers
 
 ### Known issues and limits (honest)
-- **No confirmed open bug.** Phase 3d, 3c and 3b fixes are listed in §2. Found and fixed before the Phase 3a commit:
+- **No confirmed open bug.** Phase 3e, 3d, 3c and 3b fixes are listed in §2. Found and fixed before the Phase 3a commit:
   - Entries of one visit could lose the doctor's order (timestamps ordered by ticks finer than PostgreSQL's microsecond precision; pre-existing).
   - Two signed visits on the same day merged into one point of the chart comparison.
   - From the screenshot review: demo seed history in the wrong order, noisy dashed highlights (now a tint), teeth too small, a duplicated legend, and the midline padding squeezing tooth 21.
@@ -459,6 +496,14 @@ The full history is in `TEST_REPORT.md`.
   - Open planned work is mapped to a chart condition by procedure keywords; procedures that match none (for example scaling) are not drawn on the chart.
   - The 2D tooth figures are schematic per tooth type, not patient-specific shapes.
   - Perio: adult layout only (no primary-dentition grid); the graph shows −4 to 12 mm (cells show deeper values); no printed perio chart yet; voice entry waits for Phase 5; full-screen mode has no focus trap.
+- **3D scans (3e):**
+  - The comparison is visual. Whole-scan alignment assumes most of the surface is unchanged, so large changes (extractions, orthodontic movement) can bias it. There is no tooth-by-tooth registration, and the change map is not a validated measurement.
+  - Automatic orientation is a heuristic for arch scans; unusual scans may need "Turn over" or a view button.
+  - A click on a 0.9 M-triangle scan takes about 56 ms (plain raycast; a BVH is in the backlog).
+  - Measurements are not saved to the record, and there are no thumbnails.
+  - Limits are 100 MiB and 5 M triangles per file. There is no DICOM or CBCT yet (Phase 4).
+  - The demo scans are synthetic.
+  - The staging proxy limit for scan uploads was raised to 110 MB on that path only. It has not been run, because there is no Docker or Caddy on this machine.
 - **Safety rules and catalogues:**
   - Rules match catalogue terms only.
   - No licensed drug-interaction or dosing data.
@@ -507,6 +552,7 @@ The products named here are benchmarked from public documentation; the sources a
 | Six-site perio chart and comparison | Open Dental, Dentrix, CareStack, Dentally | **Completed** (3c); voice entry Planned (5) |
 | Interactive 3D odontogram | Few PMS products | **Partial** (procedural) |
 | Cross-sections and patient education from the patient's own chart | CAESY Cloud†, Consult-PRO† (generic animations) | **Completed** chair-side (3d); patient sharing Planned (6) |
+| Intra-oral scans in the record, with measurement, cuts and visit-to-visit comparison | Scanner vendor software (3Shape, Medit); rarely inside the practice system | **Completed** (3e); visual comparison, not a diagnosis |
 | Imaging, DICOM, CBCT | Curve, OHIF/Orthanc | Planned (4); CBCT is External (Orthanc) |
 | Voice perio and AI scribe | CareStack, Overjet, Curve, Pearl | Planned (5) |
 | Local, private AI documentation draft | Uncommon (most products use cloud AI) | **Completed** (CPU, 1.5B model) |
@@ -556,8 +602,8 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | `4ff8204`: Phase 3d, cross-sections (diagram and 3D cut-away) from the chart and the perio readings, patient-education mode |
-| Previous commits | `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
+| Latest commit | (Phase 3e commit, see git log): Phase 3e, 3D scans in the patient record (checked upload, viewer, cuts with a profile, two visits compared) |
+| Previous commits | `d09af09` docs · `4ff8204` 3d · `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |
 | Deployment | **Not deployed.** Local demo only (web `localhost:5273`, API `localhost:5080`). No server, container image, domain or HTTPS in use |
@@ -598,8 +644,9 @@ npx playwright test                                  # browser E2E on an isolate
 npx playwright test -c playwright.presentation.config.ts presentation/phase1.spec.ts
 npx playwright test -c playwright.presentation.config.ts presentation/phase2.spec.ts
 npx playwright test -c playwright.presentation.config.ts presentation/phase3-chart.spec.ts
+npx playwright test -c playwright.presentation.config.ts presentation/phase3e-scans.spec.ts   # also writes docs/perf/phase3e-scans.json
 ```
-Output goes to `docs/screenshots/phase-1/`, `docs/screenshots/phase-2/` and `docs/screenshots/phase-3/`.
+Output goes to `docs/screenshots/phase-1/`, `docs/screenshots/phase-2/`, `docs/screenshots/phase-3/` and `docs/screenshots/phase-3e/` (the other Phase 3 slices have their own specs, listed in `TEST_REPORT.md`).
 
 ### Backup and restore
 `clinic-ops backup`, `restore` and `verify` are documented in `DEPLOYMENT.md`.

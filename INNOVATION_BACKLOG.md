@@ -43,6 +43,11 @@ Legend: ●●● high · ●● medium · ● low.
 | Cross-section computed from the 3D anatomy, gum from the perio readings | Phase 3d | One analytic geometry drives the SVG diagram and the 3D cut faces; the drawn pocket on each side is the nearest probing site's reading, so the picture and the number cannot disagree |
 | The section finds what was charted | Phase 3d | The default plane follows the charted surfaces; a surface or root-tip lesion outside the plane is named with a one-click "Show it" |
 | Patient-education mode from the patient's own chart | Phase 3d | Planned items become step-by-step sections of their own tooth (decay → cavity → filling; preparation → temporary → crown; …). Used chairside by the dentist with the chart of this visit; a patient-shared copy (portal or printout) waits for Phase 6 and will show signed items only |
+| Scans that orient themselves | Phase 3e | Scanner exports arrive in arbitrary frames; the viewer finds the biting plane, the side the teeth face and the front of the arch (narrow end of the U), so "Front", "Biting surfaces" and the side views work on any file without manual setup |
+| A cut through a real scan with a profile in millimetres | Phase 3e | The 3d section idea applied to the patient's own scan: side to side, front to back or level at any position, outline on the model and a measured profile docked beside it, both visits overlaid when comparing |
+| Two visits compared on the same surface | Phase 3e | The newer scan is lined up on the older one automatically (trimmed ICP in a worker), then shown side by side with one camera or as a change map (blue in / orange out), with a clicked-point readout and the share of surface beyond ±0.2 mm; labelled a visual comparison, not a diagnosis |
+| Large scans without freezing the page | Phase 3e | Parsing, welding, cuts, alignment and the change map run in a Web Worker on kept meshes; a 42.6 MB, 892 k-triangle file opens in 1.4 s and turns at 144 Hz; an area-based search grid cut its change map from 3.2 s to 0.75 s |
+| Scans in the record, not in a separate tool | Phase 3e | Upload checked on the server before storage, content unchangeable in the database, removal only with a reason; cards with "Compare with" the earlier scan of the same jaw; scan events in the patient timeline with an "Open 3D scan" link |
 
 ## Candidates
 
@@ -68,3 +73,8 @@ Legend: ●●● high · ●● medium · ● low.
 | Education story as a patient handout or portal page (the same steps, printed with the 2f QR check) | ●●● | ●● | Signed and shared items only; wording reviewed by a dentist | Story builder and print pages exist (3d, 2f) | 6 |
 | Free (oblique) section planes by dragging a handle in the 3D view | ● | ●● | — | Analytic section supports any vertical plane with a rotation | 3 |
 | Accessible list of the phone "Today" table (keep row semantics when rows become cards) | ●● | ● | — | Add explicit ARIA roles to the collapsed table | 9 |
+| BVH-accelerated picking for large scans (three-mesh-bvh, MIT) so hover tools (live distance, hover readout of change) work on million-triangle files | ●● | ● | — | Plain raycast measured at ~56 ms on 0.9 M triangles (3e); a BVH should bring it to about a millisecond (to be measured) | 4 |
+| Save measurements and cut positions with the scan (who, when, value), shown in the record and printable | ●●● | ●● | Measured values only; signed with the visit when linked | Measurement model exists in the viewer (3e) | 4 |
+| Server-side scan thumbnails for the library cards (rendered once at upload, headless) | ● | ●● | — | Needs an off-screen renderer on the server or a client-side render saved back | 4 |
+| Tooth-by-tooth comparison (segment teeth, align each separately) to measure movement and wear per tooth | ●●● | ●●● | **Research**: segmentation quality must be validated; results shown as measurements, never a diagnosis | Global alignment and change map exist (3e) | 7 |
+| Show a scan to the patient on the chair-side screen in education mode (their own teeth, the change map explained in plain words) | ●●● | ● | No diagnosis; the dentist explains | Viewer and education patterns exist (3d, 3e) | 6 |

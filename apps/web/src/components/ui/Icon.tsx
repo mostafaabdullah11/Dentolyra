@@ -38,6 +38,14 @@ const paths = {
   expand: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7',
   shrink: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
   rotate: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
+  cube: 'M12 2l9 5v10l-9 5-9-5V7zM12 22V12M21 7l-9 5-9-5',
+  ruler: 'M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',
+  slice: 'M3 12h18M6 8c0-3 3-5 6-5s6 2 6 5M6 16c0 3 3 5 6 5s6-2 6-5',
+  download: 'M12 3v12M7 10l5 5 5-5M4 21h16',
+  upload: 'M12 21V9M7 14l5-5 5 5M4 3h16',
+  trash: 'M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6',
+  image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+  compare: 'M8 3H4v18h4M16 3h4v18h-4M12 2v20',
 } as const;
 
 export type IconName = keyof typeof paths;

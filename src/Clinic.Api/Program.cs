@@ -140,6 +140,7 @@ app.MapCatalogEndpoints();
 app.MapTemplateEndpoints();
 app.MapPlanEndpoints();
 app.MapDocumentEndpoints();
+app.MapScanEndpoints();
 if (devMailbox) app.MapDevMailbox();
 if (serveSpa)
 {

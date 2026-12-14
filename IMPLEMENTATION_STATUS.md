@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b done (`184e681`), 3c done (`20a4d2d`), 3d done (`4ff8204`), 3e next (STL / PLY / OBJ scan viewer).** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
-| Last verified commit | `4ff8204` (Phase 3d) — 188 API / 179 web / 32 E2E passing, plus the Phase 3d evidence run |
+| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b done (`184e681`), 3c done (`20a4d2d`), 3d done (`4ff8204`), 3e done ((Phase 3e commit, see git log)): Phase 3 complete; Phase 4 (imaging centre) next.** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | (Phase 3e commit, see git log) (Phase 3e) — 199 API / 207 web / 35 E2E passing, plus the Phase 3e evidence run |
 
 ## Phase checklist
 
@@ -17,7 +17,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 1 Foundation | Done (2026-12-11) | `platform-upgrade` | See below; screenshots in `docs/screenshots/phase-1/` |
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
-| 3 Charting and visualization | In progress: 3a, 3b, 3c, 3d done (2026-12-12) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. 3d cross-sections (diagram and 3D cut-away) driven by the chart and the perio readings, patient-education mode; screenshots 01–16 in `docs/screenshots/phase-3d/`, perf `docs/perf/phase3d-section.json`. Next 3e scan viewer |
+| 3 Charting and visualization | Done: 3a–3d (2026-12-12), 3e (2026-12-14) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e (Phase 3e commit, see git log) | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. 3d cross-sections (diagram and 3D cut-away) driven by the chart and the perio readings, patient-education mode; screenshots 01–16 in `docs/screenshots/phase-3d/`, perf `docs/perf/phase3d-section.json`. 3e STL / PLY / OBJ scans in the record: checked uploads stored in chunks, viewer with measurement, cuts and profiles, two scans lined up and compared side by side or as a change map; screenshots 01–14 in `docs/screenshots/phase-3e/`, perf `docs/perf/phase3e-scans.json` |
 | 4 Imaging centre | Not started | — | |
 | 5 Advanced AI | Not started | — | |
 | 6 Patients and reception | Not started | — | |
@@ -100,6 +100,65 @@ Update this file at the end of every work session and phase. Future sessions res
 - [x] 3d Tests — web 14 (`src/test/section.test.tsx`: every tooth × both orientations × five positions finite and layered; nesting of enamel, dentin and pulp; side names and upper flip; drawn pocket = reading, nearest vs smooth levels; polygon helpers; conditions only where the plane shows them; restorations and tooth states; root-tip lesion in the default planes; chart → state; plane choice; stories and their states; gum text without diagnosis; patient names; diagram accessibility; the panel in a visit with orientation, hint, education mode and keyboard; the lesion hint on a primary molar). E2E 17 (chart decay and a planned filling, enter this visit's perio readings, section labels and pocket, hint, 3D cut-away caps, slider and keyboard, education steps, Escape and focus, phone without overflow)
 - [x] 3d Evidence (`presentation/phase3d-section.spec.ts`): 16 screenshots in `docs/screenshots/phase-3d/` (Maya Hassan's 46 with decay and a planned filling, the 3D cut-away moved and turned, the bucco-lingual pockets, the root-filled crowned 16 in both views, education mode for the filling, the gums and a planned crown in 3D, phone layouts) and `docs/perf/phase3d-section.json`
 - [x] 3d Fixes found while testing: the diagram's accessible name included its whole description (now title as name, description separately); the periapical lesion disappeared from off-centre planes (now an ellipsoid cut by the plane, plus the "Show it" hint where a plane still misses it); the 3D legend showed a planned filling in the existing material's colour; the first-frame timing measured an empty scene; on phones the disclaimer took a fixed slice of the screen (now scrolls with the content under a sticky title bar)
+
+- [x] 3e Storage (`Clinic.Domain/Scans.cs`, migration `PatientScans`): table `Scans` holds the metadata. It records kind (upper, lower, bite, both, other), date taken, optional visit, note, file name, format, encoding, triangles, vertices, colour, size in mm, SHA-256, uploader, and the removal with its reason. Table `ScanChunks` holds the content in 1 MiB `bytea` chunks. `ScanChunks` is append-only (`fn_append_only`). `fn_protect_scan` allows exactly one change to a scan, a removal with a reason, and refuses an undo. Backup and restore cover both tables like the rest of the record
+- [x] 3e Server checks (`Scans.Inspect`): binary and ASCII STL, ASCII and binary PLY (little and big endian), and OBJ are parsed before anything is stored. Checked: exact binary sizes, indices in range, finite coordinates, at least one triangle, at most 5 M triangles and 100 MiB. Each failure has its own message. File names are cleaned (path, reserved characters, 120 characters)
+- [x] 3e API (`Endpoints/ScanEndpoints.cs`, Doctor role and clinical-access policy, CSRF header, audited): `POST /api/doctor/patients/{id}/scans` streams the upload into chunks. `GET /api/doctor/patients/{id}/scans` returns the patient header without contact details, the scans newest first and the removed count. `GET /api/doctor/scans/{id}/file` streams the file back with exact length, `no-store`, and inline or `?download=1` as an attachment. `POST /api/doctor/scans/{id}/remove` takes a reason of at least 5 characters; a second removal returns 409
+- [x] 3e Demo data (`SeedScans.cs`, `SeedData/scans/*.ply`, generated by `npm run demo-scans` from the 3b procedural anatomy): Maya Hassan has three synthetic binary PLY scans with colour: upper and lower jaw in September, and a November lower jaw with the marginal gum swollen by up to 0.45 mm. This matches her seeded November perio exam. Each scan is linked to its visit. No real anatomy is used
+- [x] 3e Worker pipeline (`scanWorker.ts`, `scanWorkerClient.ts`, `scanGeometry.ts`): three.js loaders in a Web Worker; STL and OBJ welded into an indexed mesh (hash on the float bits, −0 = +0) with smooth normals; PLY colours kept as normalized bytes. Cut outlines, alignment, change map and orientation run on the kept meshes; results come back as transferables
+- [x] 3e Orientation (`orientationOf`, `displayRotation`): height is the smallest extent; the side the teeth face comes from the area-weighted net normal; the front is the narrow end of the U. The result is a proper rotation with upper jaws shown teeth-down, and "Turn over" corrects a wrong guess. Five views follow from it: Overview, Front, Biting surfaces, Right side, Left side
+- [x] 3e Viewer (`ScanViewer.tsx`, `scanScene.ts`, route `/doctor/patients/{id}/scans/{scanId}`, lazy-loaded):
+  - Rendering and viewing: render on demand; looks are Scan colour / Natural, Stone and Detail; turntable; save image (rendered on white); full screen; drag, right-drag, wheel and touch; arrow keys, + / − and Home.
+  - Measure distance: click to click in mm, several measurements, each removable.
+  - Cut: side to side, front to back or level, position slider, "Show the other side". The outline is drawn on the model, and a profile in mm with a 12 px scale label docks beside the 3D view (below it on narrow stages).
+  - Details: file facts, fingerprint and download. Timings are exposed as data attributes.
+- [x] 3e Comparison:
+  - "Compare with" lists the same kind first. The newer scan is lined up on the older one by trimmed ICP, and the panel reports the average gap before and after and the overlap.
+  - Show options: either scan alone, side by side (one camera, two halves, dated labels), or a change map (blue in / grey / orange out at ±0.25, ±0.5 or ±1 mm). "Read change" gives the value at a clicked point, and the summary gives the share beyond ±0.2 mm.
+  - Labelled "A visual comparison of two scans, not a diagnosis".
+- [x] 3e In the record (`ScanLibrary.tsx`, `DoctorPages.tsx`):
+  - The record has a "3D scans" view (`?view=scans`). Each scan card has an arch glyph and links to "Open in 3D", "Compare with {earlier scan of the same jaw}", "Download" and "Remove".
+  - "Add scan" takes a dropped or chosen file, checks it in the browser first, and guesses the jaw from the file name (whole words for short codes such as OK/UK). A linked visit supplies its date. Upload progress is shown and the upload can be cancelled.
+  - "Remove" asks for a reason. Removed scans are counted and kept in the audit trail.
+- [x] 3e Timeline: new Imaging type. A scan added appears as "3D scan added: lower jaw" with the date taken, note, uploader and visit, and an "Open 3D scan" link while the scan is in the record. A removal appears with its reason, in the warning tone. Switching back to the timeline view reloads it
+- [x] 3e Without WebGL: "3D is not available on this device", with a link to download the file
+- [x] 3e Tests:
+  - API 6 (`ScanTests.cs`): upload, chunking, byte-identical download, headers and audit; validation messages for every field; access by role and care relationship and CSRF; removal, immutability triggers and no undo; timeline events and the patient header; seeded scans pass the upload checks. Plus 5 format tests (STL/PLY/OBJ parsing, errors, names).
+  - Web 28 (`scanGeometry.test.ts` 22: parsing and welding of each format, PLY colours, section outlines, nearest-point grid, rigid fit and ICP from offset starts, signed change, orientation of an arch in any frame; `scans.test.tsx` 6: library actions, add with checks, kind guess, visit date, progress and reload, server refusal shown, removal with a reason, file helpers).
+  - E2E 18 (3 tests): seeded flow through timeline, library, viewer, measure, cut, compare and probe; upload of a bad and a valid file, open, remove and timeline; phone layout and the no-WebGL fallback.
+- [x] 3e Evidence (`presentation/phase3e-scans.spec.ts`): 14 screenshots in `docs/screenshots/phase-3e/` and `docs/perf/phase3e-scans.json`. The run builds two 42.6 MB binary STL files (892,416 triangles each, the seeded scans subdivided twice). It uploads them through the API for a separate synthetic patient, then measures loading, turning, picking, cutting and comparing
+- [x] 3e Fixes found while testing:
+  - Faceted, memory-heavy STL. Fixed by welding.
+  - A change map of 3.2 s on the large scan. Fixed with a grid sized from the surface area, now 0.75 s.
+  - An overlay mode with z-fighting. Replaced by side by side.
+  - A profile that covered the model. Now docked beside it.
+  - A scale label crossing its bar. Now in its own strip.
+  - A stale timeline after removing a scan.
+  - Kind detection that matched "up" inside other words.
+  - A PLY colour range that came back as 0–255.
+  - An orientation test fixture that was a mirror.
+
+### Phase 3e measured performance (Edge, 1440×900 at 1.5×, integrated GPU, production build, local API and PostgreSQL, `docs/perf/phase3e-scans.json`)
+| Measure | Seeded scan (27,860 triangles, 0.58 MB PLY) | Large scan (892,416 triangles, 42.6 MB STL) |
+|---|---|---|
+| Upload through the API (checked, stored in chunks) | — | 2.3 s each |
+| Download / parse and weld in the worker | 29 ms / 30 ms | 208 ms / 336 ms |
+| First frame with the scan (incl. shader compilation) | 74.5 ms | 25.8 ms |
+| Open the viewer → scan shown | — | 1.42 s |
+| JS heap after loading and 12 cuts | — | 38–85 MB across runs (V8 heap; depends on when garbage collection ran) |
+| Turntable / turning with a real mouse (frame interval) | — | 6.9 ms (144 fps) / median 6.9 ms, p95 7.7 ms: the display's own rate (144 Hz) |
+| Click → surface point (raycast, main thread) | 2.1 ms | median 55.5 ms |
+| Cut moved → outline from the worker | — | median 47 ms, p95 51 ms (12 moves) |
+| Line up two scans (trimmed ICP) / change map | 45 ms / 15 ms (gap 0.04 mm, overlap 100 %) | 122 ms / 753 ms (gap 0.006 mm) |
+One earlier run on the same machine while it was busy took 3.1 s to open the large scan and 1.0 s for its change map. The table is the clean re-run.
+
+### Phase 3e known limits (honest)
+- Comparison is visual. ICP alignment of whole scans assumes most of the surface is unchanged. Large changes, such as extractions or orthodontic movement, can bias the fit, and there is no tooth-by-tooth or landmark registration. The change map is not a validated measurement.
+- Orientation is a heuristic for arch scans; unusual scans (single tooth, edentulous, model bases) may need "Turn over" or a view button.
+- Picking is a plain raycast. On a 0.9 M-triangle scan a click takes about 56 ms, which is acceptable for clicks but not for hover tools. A BVH is in the backlog.
+- Measurements are not saved to the record. No thumbnails in the library (an arch glyph instead). Files are limited to 100 MiB and 5 M triangles. No DICOM or CBCT here (Phase 4).
+- The demo scans are synthetic (procedural crowns and gums), not intra-oral captures.
+- The staging proxy (Caddy) now allows 110 MB on the scan-upload path only (it was 25 MB for every route, which would have refused large scans). This was written without Docker or Caddy on this machine and has not been run (`DEPLOYMENT.md`).
 
 ### Phase 3d measured performance (Edge, 1440×900 at 1.5×, integrated GPU, production build, `docs/perf/phase3d-section.json`)
 | Measure | Result |

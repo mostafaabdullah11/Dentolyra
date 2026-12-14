@@ -20,8 +20,8 @@ public sealed record TimelineEvent(
 public static class TimelineTypes
 {
     public const string Visit = "visit", Appointment = "appointment", Treatment = "treatment", Prescription = "prescription",
-        Referral = "referral", History = "history", Amendment = "amendment", Safety = "safety", Ai = "ai", Admin = "admin";
-    public static readonly string[] All = [Visit, Appointment, Treatment, Prescription, Referral, History, Amendment, Safety, Ai, Admin];
+        Referral = "referral", History = "history", Amendment = "amendment", Safety = "safety", Ai = "ai", Admin = "admin", Imaging = "imaging";
+    public static readonly string[] All = [Visit, Appointment, Treatment, Prescription, Referral, History, Amendment, Safety, Ai, Imaging, Admin];
 }
 
 /// <summary>
@@ -195,6 +195,20 @@ public static class PatientTimeline
             if (withdrawals.TryGetValue(p.Id, out var w))
                 events.Add(E($"consentw-{w.Id}", w.RecordedAt, TimelineTypes.Treatment, $"Consent withdrawn: {p.Title}",
                     $"{w.Method} by {w.SignerName} ({w.SignerRelationship.ToLowerInvariant()}); {w.ItemsDone} done, {w.ItemsNotDone} not carried out", Name(w.RecordedBy), null, "warning", rank: 2));
+        }
+
+        // ---- 3D scans: added and removed (with the reason). The scan itself opens from the record's Scans view. ----
+        var scans = await db.Scans.AsNoTracking().Where(x => x.PatientId == patientId).ToListAsync();
+        foreach (var x in scans)
+        {
+            var what = Scans.KindLabel(x.Kind).ToLowerInvariant();
+            var captured = $"Captured {x.CapturedOn.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
+            // "scan-" ids can be opened; a scan removed later keeps its entry under "scanx-" (the file is no longer served).
+            events.Add(E($"{(x.RemovedAt is null ? "scan" : "scanx")}-{x.Id}", x.UploadedAt, TimelineTypes.Imaging, $"3D scan added: {what}",
+                string.IsNullOrWhiteSpace(x.Note) ? captured : $"{captured} · {x.Note}", Name(x.UploadedBy), x.VisitId, rank: 5));
+            if (x.RemovedAt is { } removed)
+                events.Add(E($"scanr-{x.Id}", removed, TimelineTypes.Imaging, $"3D scan removed: {what}",
+                    $"Reason: {x.RemovedReason}", Name(x.RemovedBy), null, "warning", rank: 5));
         }
 
         var ordered = events.OrderByDescending(e => e.At).ThenBy(e => e.Rank).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();

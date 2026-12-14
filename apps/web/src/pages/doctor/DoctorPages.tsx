@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ageFrom, formatDate, formatTime, todayIso } from '../../data/dates';
 import { clinicalApi, doctorApi, type VisitSummary } from '../../data/endpoints';
 import type { Appointment, Availability } from '../../data/model';
@@ -20,6 +20,7 @@ import { PatientTimeline } from '../../features/timeline/PatientTimeline';
 import { PatientChartView } from '../../features/chart/PatientChartView';
 import { PerioHistory } from '../../features/perio/PerioHistory';
 import { PatientPlans } from '../../features/plans/PatientPlans';
+import { ScanLibrary } from '../../features/scans/ScanLibrary';
 import { DoctorAppointmentAction } from './doctorShared';
 
 /* ---------------- Patients directory ---------------- */
@@ -175,12 +176,27 @@ function EmergencyAccessForm({ patient, onGranted }: { patient: { id: string; co
 }
 
 /* ---------------- Patient record ---------------- */
+const RECORD_VIEWS = ['timeline', 'chart', 'perio', 'visits', 'plans', 'scans'] as const;
+type RecordView = (typeof RECORD_VIEWS)[number];
+
 export function DoctorPatientRecordPage() {
   const { patientId = '' } = useParams();
   const [attempt, setAttempt] = useState(0);
   const state = useAsync(() => clinicalApi.record(patientId), [patientId, attempt]);
-  const timeline = useAsync(() => clinicalApi.timeline(patientId), [patientId, attempt]);
-  const [view, setView] = useState<'timeline' | 'chart' | 'perio' | 'visits' | 'plans'>('timeline');
+  // Reloaded each time the timeline is shown again, so work done in another view (a scan added or removed, a plan
+  // presented) is on it; the previous list stays on screen while the new one loads.
+  const [timelineTick, setTimelineTick] = useState(0);
+  const timeline = useAsync(() => clinicalApi.timeline(patientId), [patientId, attempt, timelineTick], { keepPrevious: true });
+  // The view is in the address (?view=scans), so links back from a scan or a plan land on the same tab.
+  const [params, setParams] = useSearchParams();
+  const view = (RECORD_VIEWS.find((v) => v === params.get('view')) ?? 'timeline') as RecordView;
+  const setView = (v: RecordView) => {
+    if (v === 'timeline' && view !== 'timeline') setTimelineTick((t) => t + 1);
+    const next = new URLSearchParams(params);
+    if (v === 'timeline') next.delete('view');
+    else next.set('view', v);
+    setParams(next, { replace: true });
+  };
 
   if (state.status === 'error' && state.error instanceof ApiError && state.error.isForbidden)
     return (
@@ -213,7 +229,7 @@ export function DoctorPatientRecordPage() {
                 <AllergyBanner history={history} />
                 <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
                 <Card
-                  title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'plans' ? 'Treatment plans' : 'Visit details'}
+                  title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'plans' ? 'Treatment plans' : view === 'scans' ? '3D scans' : 'Visit details'}
                   subtitle={
                     view === 'timeline'
                       ? 'Visits, treatment, prescriptions, history changes, appointments and record access, newest first. Built from the record itself.'
@@ -223,6 +239,8 @@ export function DoctorPatientRecordPage() {
                         ? 'Six-point charts from signed visits. Pick a chart and compare it with any other.'
                       : view === 'plans'
                         ? 'Multi-visit plans with alternatives, the patient’s signed decision and progress from signed visits.'
+                      : view === 'scans'
+                        ? 'Intraoral and model scans. Turn them in 3D, measure, cut through them and compare visits.'
                       : 'Signed visits from every doctor, newest first. Your unsigned drafts are marked.'
                   }
                   actions={
@@ -236,6 +254,7 @@ export function DoctorPatientRecordPage() {
                         { value: 'perio', label: 'Periodontal' },
                         { value: 'visits', label: 'Visit details' },
                         { value: 'plans', label: 'Treatment plans' },
+                        { value: 'scans', label: '3D scans' },
                       ]}
                     />
                   }
@@ -250,6 +269,8 @@ export function DoctorPatientRecordPage() {
                     <PerioHistory patientId={patientId} />
                   ) : view === 'plans' ? (
                     <PatientPlans patientId={patientId} />
+                  ) : view === 'scans' ? (
+                    <ScanLibrary patientId={patientId} visits={visits} dateOfBirth={patient.dateOfBirth} />
                   ) : visits.length ? (
                     <ol className="record-timeline">
                       {visits.map((v) => (

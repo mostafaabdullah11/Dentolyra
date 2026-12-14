@@ -1,6 +1,6 @@
 # Phase 3 — Visualization: approaches and decision
 
-Status: design note written before implementation (2026-12-12); approved by the owner. Updated as work lands.
+Status: design note written before implementation (2026-12-12); approved by the owner. Updated as work lands. All five slices are done (2026-12-14).
 
 ## Progress
 | Slice | Scope | Status |
@@ -9,7 +9,7 @@ Status: design note written before implementation (2026-12-12); approved by the 
 | 3b | Procedural anatomy v2 in 3D (lofted crowns, roots, gingiva, jaws), conditions on 3D surfaces, primary and mixed dentition in 3D, fullscreen and touch, measured frame rate and load time | **Done** (see `IMPLEMENTATION_STATUS.md`, evidence `docs/perf/phase3b-3d.json`) |
 | 3c | Six-site periodontal chart and exam comparison | **Done** (see `IMPLEMENTATION_STATUS.md`, evidence `docs/perf/phase3c-perio.json`) |
 | 3d | Cross-section and patient-education mode | **Done** (see `IMPLEMENTATION_STATUS.md`, evidence `docs/perf/phase3d-section.json`) |
-| 3e | STL / PLY / OBJ viewer for the clinic's own scans | Next |
+| 3e | STL / PLY / OBJ viewer for the clinic's own scans, with measurement, cuts and comparison of two scans | **Done** (see `IMPLEMENTATION_STATUS.md`, evidence `docs/perf/phase3e-scans.json`) |
 
 ### 3a decisions taken while building
 - **Replay, not a stored "current chart".** A tooth's state on any date is computed from the entries of signed visits in signing order, so the chart can never disagree with the signed record, and "the chart after visit N" is the same function applied to fewer events. The rules (a crown removes caries and fillings, a filling subtracts its surfaces from caries, an extraction or "missing" clears the tooth, planned work is fulfilled by the same condition done later, …) are written twice, in C# and TypeScript, and both are tested against one golden fixture (`tests/fixtures/chart-replay.json`) so they cannot drift.
@@ -46,6 +46,44 @@ Approaches considered for the section:
 - **Planned work is visible as planned.** The chart's planned orange and hatch, in the diagram and the 3D caps; the legend lists "Planned filling" separately from existing work.
 - **Education mode explains, it does not diagnose.** Each planned item becomes a short story of section states (filling 3 steps, crown 4, root canal treatment 4, extraction 3, implant 4, veneer 3, sealant 2, bridge pontic 2) built from the same geometry, with plain-language text, autoplay, keyboard steps and a diagram / 3D toggle. Findings are explained in general terms; the gum page states the deepest reading and bleeding sites against the usual 1–3 mm, never a stage or diagnosis. Every page says it is a simplified drawing, not a diagnostic image, with demonstration wording to be reviewed by the dentist.
 - **Accessible by construction.** The SVG has a title and a description that lists every label and pocket reading; the 3D view is keyboard-operable (arrows, + / −, Home) and points to the diagram as its text equivalent; education mode is a modal dialog with focus trap, Escape and focus return.
+
+### 3e plan (written before building)
+Where the scan files live:
+1. **Files on disk, metadata in the database.** Simple streaming, but the encrypted backup and the verified restore (`clinic-ops`, built on `pg_dump`) would no longer cover the record; a second backup path and orphan handling would be needed. Rejected for now.
+2. **PostgreSQL large objects.** Covered by `pg_dump`, but outside EF Core, with manual orphan clean-up and coarse permissions. Rejected.
+3. **Chunked `bytea` rows (1 MiB) next to a metadata row.** Upload and download stream chunk by chunk (no whole-file buffering), the existing backup, restore and row-count verification cover scans automatically, and an append-only trigger keeps stored content unchangeable. **Chosen.** A scan that was uploaded by mistake is removed from view with a reason (audited) but kept, like the rest of the record.
+
+What the server checks: the file is parsed before anything is stored (binary and ASCII STL, ASCII and binary PLY, OBJ): exact sizes for binary formats, indices in range, finite coordinates, at least one triangle, at most 5 million triangles and 100 MiB. Triangle and vertex counts, colour, size in millimetres and a SHA-256 are stored with the metadata (upper jaw, lower jaw, bite, both jaws, other; date taken; optional visit; note). Downloads are `no-store` (shared clinic computers) and audited.
+
+How the viewer works (approaches): loading on the main thread freezes the page for large scans, so the three.js loaders (MIT) run in a Web Worker and hand back typed arrays. Tools: standard views, shaded / colour / stone material, a click-to-click distance in millimetres, a section plane with the cut outline of the surface (the 3d idea applied to the real scan), and two scans of the same patient overlaid for comparison. Registration (ICP) and a distance colour map are possible in the worker, but are a research-grade measurement and stay labelled as a visual comparison.
+
+Demo data: synthetic scans generated from the procedural anatomy (crowns and gums of the 3b model, exported as binary PLY with colour), so no real person's anatomy is shipped.
+
+### 3e decisions taken while building
+- **Storage as planned.** Chunked `bytea` rows (1 MiB) next to a metadata row. Uploads stream through the parser into chunks; downloads stream the chunks back with an exact `Content-Length` and `no-store`. `ScanChunks` is append-only. A trigger on `Scans` allows exactly one change: a removal with a reason, which cannot be undone. The encrypted backup and verified restore cover scans with no extra code.
+- **The server checks the file before it stores anything.** Binary and ASCII STL, ASCII and binary PLY (both byte orders), and OBJ are parsed. The checks are exact sizes, indices in range, finite coordinates, at least one triangle, at most 5 M triangles and 100 MiB. A broken file gets a specific message, such as "not a valid STL", and nothing is written.
+- **Parsing, cuts, alignment and the change map run in a Web Worker.** The three.js loaders (MIT) parse the file in a worker. STL and OBJ triangle soups are welded there into an indexed mesh, which gives smooth normals, a third of the memory and a shared vertex grid for the later steps. The main thread only receives typed arrays (transferables). One worker keeps every loaded mesh, so a cut or a comparison does not send 40 MB back and forth.
+- **Automatic orientation.** Scanners export in arbitrary frames, so the viewer orients each scan itself:
+  - The height is the smallest extent of the scan.
+  - The side the teeth face is the area-weighted net normal along that axis.
+  - The front is the narrow end of the U-shaped arch.
+  - The result is a proper rotation, never a mirror. Upper jaws are shown teeth-down, and "Turn over" flips a scan whose guess is wrong.
+  - Five named views follow from this: overview, front, biting surfaces, right and left.
+- **Cut with a profile, not just a clipping plane.** The cut runs side to side, front to back or level, at any position. The worker computes the outline of the surface along the plane. The viewer draws it on the model and as a 2D profile in millimetres with a scale bar, both scans overlaid when comparing. The profile docks beside the 3D view (below it on narrow screens), so it never covers the model.
+- **Comparison is visual and says so.**
+  - Two scans of the same patient are lined up automatically. The newer one is moved onto the older one with a trimmed ICP (about 4,000 sample points, Horn's closed-form fit, pairs farther apart than 2.5 × the median ignored, starting from the files' own frame or from the centres, whichever fits better). The panel reports the average gap before and after, and the overlap.
+  - Ways to show them: either scan alone, the two side by side with one shared camera, or a change map. The change map colours each point of the newer scan by its signed distance to the older surface: blue in, grey unchanged, orange out, at ±0.25, ±0.5 or ±1 mm.
+  - The summary counts the share of the surface more than 0.2 mm further out or in. It is labelled "A visual comparison of two scans, not a diagnosis".
+  - An overlaid "both at once" mode was tried and dropped, because coincident surfaces z-fight. Side by side replaced it.
+- **Fast on big files.**
+  - The scene renders only on demand. The nearest-point search uses a uniform grid whose cell size comes from the surface area, not the bounding box; this cut the change map of 0.9 M triangles from 3.2 s to 0.75 s.
+  - A 42.6 MB scan (892 k triangles) opens in about 1.4 s and turns at the display's full rate. The figures are in `docs/perf/phase3e-scans.json`.
+  - Picking still uses a plain raycast, about 56 ms on the large scan. A BVH is in the backlog.
+- **In the record, not beside it.**
+  - The patient record has a "3D scans" view. Each scan is a card with "Open in 3D", "Compare with {earlier scan of the same jaw}", "Download" and "Remove" with a reason.
+  - When a scan is added, the jaw is guessed from the file name and taking the date from a linked visit.
+  - The unified timeline lists scans added and removed, under a new Imaging type with an "Open 3D scan" link.
+- **Without WebGL.** The viewer says so and offers the file for download. The library and the timeline work as usual.
 
 ## Goal
 Charting that a dentist trusts and a patient understands: anatomically credible permanent, primary and mixed dentition with gums and jaws; interactive surfaces with several conditions per tooth; existing / planned / completed states with history over time; 2D and 3D always in sync; six-site periodontal chart with comparison; cross-sections and explanations for patients; viewing of the clinic's own STL / PLY / OBJ scans; fullscreen and touch.

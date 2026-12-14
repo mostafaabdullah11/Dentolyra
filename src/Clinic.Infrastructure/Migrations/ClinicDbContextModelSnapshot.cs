@@ -730,6 +730,102 @@ namespace Clinic.Infrastructure.Migrations
                     b.ToTable("PatientIdentityChanges", "clinic");
                 });
 
+            modelBuilder.Entity("Clinic.Domain.PatientScan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("CapturedOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ChunkCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Encoding")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(130)
+                        .HasColumnType("character varying(130)");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<bool>("HasColor")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RemovedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RemovedReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("SizeX")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("SizeY")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("SizeZ")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Triangles")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Vertices")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("VisitId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VisitId");
+
+                    b.HasIndex("PatientId", "CapturedOn");
+
+                    b.ToTable("Scans", "clinic", t =>
+                        {
+                            t.HasCheckConstraint("ck_scan_kind", "\"Kind\" IN ('upper','lower','bite','both','other')");
+                        });
+                });
+
             modelBuilder.Entity("Clinic.Domain.PortalAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -887,6 +983,23 @@ namespace Clinic.Infrastructure.Migrations
                     b.HasIndex("VisitId");
 
                     b.ToTable("Referrals", "clinic");
+                });
+
+            modelBuilder.Entity("Clinic.Domain.ScanChunk", b =>
+                {
+                    b.Property<Guid>("ScanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("ScanId", "Index");
+
+                    b.ToTable("ScanChunks", "clinic");
                 });
 
             modelBuilder.Entity("Clinic.Domain.Service", b =>
@@ -1676,6 +1789,22 @@ namespace Clinic.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Clinic.Domain.PatientScan", b =>
+                {
+                    b.HasOne("Clinic.Domain.Patient", "Patient")
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Clinic.Domain.Visit", null)
+                        .WithMany()
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Patient");
+                });
+
             modelBuilder.Entity("Clinic.Domain.PortalIdentityLink", b =>
                 {
                     b.HasOne("Clinic.Domain.Patient", "Patient")
@@ -1714,6 +1843,15 @@ namespace Clinic.Infrastructure.Migrations
                         .WithMany("Referrals")
                         .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clinic.Domain.ScanChunk", b =>
+                {
+                    b.HasOne("Clinic.Domain.PatientScan", null)
+                        .WithMany()
+                        .HasForeignKey("ScanId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

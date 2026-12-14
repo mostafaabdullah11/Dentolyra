@@ -1,0 +1,70 @@
+{
+  "measuredAt": "2026-12-14T06:12:16.676Z",
+  "browser": "Microsoft Edge (Playwright), 1440×900 @1.5x, production build, local API + PostgreSQL",
+  "gpu": "default (integrated) GPU",
+  "seededScan": {
+    "triangles": 27860,
+    "downloadMs": 29,
+    "parseMs": 30,
+    "firstFrameMs": 74.5,
+    "raycastMs": 2.1,
+    "compare": {
+      "alignMs": 45,
+      "changeMs": 15,
+      "rmsMm": 0.04,
+      "overlap": 1
+    }
+  },
+  "largeScan": {
+    "file": {
+      "triangles": 892416,
+      "megabytes": 42.6,
+      "uploadMs": [
+        2303,
+        2301
+      ]
+    },
+    "load": {
+      "triangles": 892416,
+      "downloadMs": 208,
+      "parseMs": 336,
+      "firstFrameMs": 25.8,
+      "openToReadyMs": 1420
+    },
+    "jsHeapMbAfterLoad": 85,
+    "displayIdleFrameIntervalMs": {
+      "median": 6.9,
+      "p95": 11.1
+    },
+    "turntable": {
+      "frameMs": 6.9,
+      "fps": 144
+    },
+    "mouseTurn": {
+      "frames": 96,
+      "frameIntervalMs": {
+        "median": 6.9,
+        "p95": 7.7
+      }
+    },
+    "raycastMs": {
+      "median": 55.5,
+      "max": 56.1
+    },
+    "cutMoves": {
+      "count": 12,
+      "outlineMs": {
+        "median": 47,
+        "p95": 51,
+        "max": 51
+      }
+    },
+    "compare": {
+      "alignMs": 122,
+      "changeMs": 753,
+      "rmsMm": 0.006,
+      "overlap": 1
+    }
+  },
+  "note": "downloadMs = file download (no cache); parseMs = parsing and welding in the worker; firstFrameMs = first frame with the scan (includes shader compilation); openToReadyMs = navigation to the viewer until the scan is shown. turntable = rAF frame interval while the scan turns on its own; mouseTurn = rAF intervals during a real mouse drag, compared with the idle rAF interval of the same display. raycastMs = surface hit test of one click (main thread). outlineMs = slider move → cut outline of the scan computed in the worker and returned. compare = alignment (trimmed ICP, 4000 samples) and change map (every vertex of the newer scan) in the worker. The large files are the synthetic scans subdivided twice (no new detail), upper and lower jaw in one file."
+}

@@ -68,6 +68,8 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 
 **Printed QR codes (Phase 2f).** The QR code on a printout points to `/verify/{code}` at the address the doctor's browser used to open the app. Doctors must therefore use the clinic's real address (not `localhost` or an internal IP) when printing, or patients and pharmacists can't open the check. The `/verify` page and `GET /api/public/verify/{code}` are anonymous and use the `public` rate limit. No extra setting is needed.
 
+**3D scan uploads (Phase 3e).** A scan file may be up to 100 MiB (5 M triangles), and the scan-upload route `POST /api/doctor/patients/{id}/scans` accepts a body of up to 101 MiB; every other route keeps Kestrel's default limit. The staging Caddyfile therefore allows 110 MB on that path only and keeps 25 MB elsewhere. Any other proxy in front of the API needs the same exception (for nginx, `client_max_body_size 110m` in a `location` for that path). The Caddyfile change was written without a Caddy binary on this machine, so it has **not been run**; check it with `caddy validate` on the staging host. Scans are stored in the database (`ScanChunks`, 1 MiB rows), so database size and backup size grow with them: plan disk space accordingly. The encrypted backup and the verified restore include them with no extra step.
+
 **Single instance.** Rate limits and the AI model queue are held in memory per process. Data-protection keys (cookie encryption) are stored in PostgreSQL, so restarts and restored backups keep sessions valid. Run one API instance until Phase 10 adds distributed rate limiting.
 
 ## Backups (`clinic-ops`)

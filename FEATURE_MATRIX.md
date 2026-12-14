@@ -97,14 +97,14 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 | Tooth cross-section ("inside the tooth") from the patient's chart | CAESY Cloud†, Consult-PRO† (generic illustrations) | Implemented (3d): the selected tooth's section computed from the same anatomy as the 3D model, cheek-to-tongue or front-to-back at any position; enamel, dentin, pulp, canals, ligament, gum and schematic bone; the charted decay, fillings, crowns, root fillings, implants, sockets and root-tip lesions in place; gum margin and pocket from the six-site readings (drawn pocket = reading). Labelled SVG diagram and a clipped 3D cut-away with filled cut faces; plane chosen from what is charted, with a hint when the charted surface is not in view | 3d |
 | Patient education of planned treatment | CAESY Cloud†, Consult-PRO† | Implemented (3d), chair-side: "Explain to patient" turns each planned item into step-by-step sections of the patient's own tooth (filling, crown, root canal treatment, extraction, implant, veneer, sealant, bridge pontic) with plain text, autoplay and a 3D toggle; findings and gum readings explained without any diagnosis or staging. Wording is demonstration text for dentist review; English only until Phase 9; sharing with the patient is Phase 6 | 3d |
 | Voice perio charting | CareStack, Overjet, Curve | Missing; needs local speech-to-text | 5 |
-| STL/PLY/OBJ scan import and 3D viewing | 3Shape (export) | Missing | 3 |
-| Before/after comparison | 3Shape Smile Design (photo-based) | Chart: implemented (any two signed visits side by side with a list of changes, and a history playback). Photo/scan comparison: 3e and Phase 4 | 3a |
+| STL/PLY/OBJ scan import and 3D viewing | Scanner vendor software (3Shape, Medit); rarely inside the practice system | Implemented (3e): scans stored in the patient record (checked on upload, content unchangeable, removal only with a reason, audited); viewer with automatic orientation, five views, colour / stone / detail looks, distance measurement, cut side to side, front to back or level with a profile in mm, turntable, image export, full screen, touch and keyboard; scans listed in the timeline. Measured: a 42.6 MB, 892 k-triangle scan opens in 1.4 s and turns at the display's full 144 Hz (`docs/perf/phase3e-scans.json`) | 3e |
+| Before/after comparison | 3Shape Smile Design (photo-based); scanner software (scan monitoring) | Chart: implemented (any two signed visits side by side with a list of changes, and a history playback). Scans: implemented (3e): two scans of the same patient lined up automatically (trimmed ICP) and shown side by side or as a colour change map (±0.25 / 0.5 / 1 mm) with both profiles overlaid in the cut; labelled a visual comparison, not a diagnosis. Photos: Phase 4 | 3a, 3e |
 
 ## 4. Imaging
 
 | Feature | Seen in | Status | Phase |
 |---|---|---|---|
-| Secure image and document storage | Curve (native cloud imaging), all | Missing | 4 |
+| Secure image and document storage | Curve (native cloud imaging), all | Partial: 3D scans are stored in the record since 3e (chunked in PostgreSQL, append-only, covered by the verified backup); X-rays, photos and documents in Phase 4 | 3e, 4 |
 | X-rays (PA, BW, pano) and photos linked to tooth and visit | Curve, Dentrix | Missing | 4 |
 | Viewer: zoom, pan, rotate, brightness/contrast, annotation | Curve, OHIF | Missing | 4 |
 | DICOM viewing | OHIF / Cornerstone3D (MIT) | Missing | 4 |
