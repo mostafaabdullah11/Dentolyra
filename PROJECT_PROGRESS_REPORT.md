@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-16 · **Branch:** `platform-upgrade` · **Latest commit:** (Phase 4c commit, see git log) Phase 4c (comparison with landmark alignment and a difference image, full-mouth mount, images of a tooth), after `791a2df` Phase 4b, `2472560` tooling, `d74df63` Phase 4a, `87789e3` Phase 3e, `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
+**Report date:** 2026-12-16 · **Branch:** `platform-upgrade` · **Latest commit:** `673a7c1` Phase 4c (comparison with landmark alignment and a difference image, full-mouth mount, images of a tooth), after `791a2df` Phase 4b, `2472560` tooling, `d74df63` Phase 4a, `87789e3` Phase 3e, `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -693,7 +693,7 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | (Phase 4c commit, see git log) Phase 4c: comparison with landmark alignment and a difference image, full-mouth mount, images of a tooth from the chart |
+| Latest commit | `673a7c1` Phase 4c: comparison with landmark alignment and a difference image, full-mouth mount, images of a tooth from the chart |
 | Previous commits | `2472560` tooling · `95cb433` docs · `d74df63` 4a · `b3a5762` docs · `87789e3` 3e · `d09af09` docs · `4ff8204` 3d · `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |
