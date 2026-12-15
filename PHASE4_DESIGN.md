@@ -5,7 +5,7 @@ Status: design note written before implementation (2026-12-14), under the owner'
 ## Progress
 | Slice | Scope | Status |
 |---|---|---|
-| 4a | Encrypted file vault; images and documents in the record (X-rays, photos, PDFs, DICOM) linked to visit and teeth; server checks per format; DICOM header reading with a wrong-patient check; photo location data removed; thumbnails; timeline; synthetic demo radiographs; a first viewer (contrast, zoom, pan, rotate, mirror, negative, scale bar, filmstrip) | Done (Phase 4a commit, see git log) |
+| 4a | Encrypted file vault; images and documents in the record (X-rays, photos, PDFs, DICOM) linked to visit and teeth; server checks per format; DICOM header reading with a wrong-patient check; photo location data removed; thumbnails; timeline; synthetic demo radiographs; a first viewer (contrast, zoom, pan, rotate, mirror, negative, scale bar, filmstrip) | Done `d74df63` |
 | 4b | Viewer upgrade: WebGL2 rendering, gamma and sharpen; calibrated measurement; annotations saved in versions | Next |
 | 4c | Comparison (side by side with linked zoom, overlay with opacity and swipe); full-mouth series mount; images of a tooth from the dental chart | Planned |
 | 4d | Sharing chosen images with the patient portal, with a plain-language note; audited | Planned |

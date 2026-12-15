@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-15 · **Branch:** `platform-upgrade` · **Latest commit:** (Phase 4a commit, see git log) (Phase 4a, imaging centre: encrypted vault, images in the record, viewer), after `87789e3` Phase 3e, `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
+**Report date:** 2026-12-15 · **Branch:** `platform-upgrade` · **Latest commit:** `d74df63` (Phase 4a, imaging centre: encrypted vault, images in the record, viewer), after `87789e3` Phase 3e, `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -34,7 +34,7 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
 | Review | Fixes for the independent review (§2a below) | **Completed** | `4817723` |
 | 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **Completed:** 3a unified dental chart, 3b 3D anatomy, 3c six-site perio chart, 3d cross-section and education mode, 3e 3D scans with viewer and comparison (`PHASE3_DESIGN.md`, approved) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3` |
-| 4 | Imaging centre | **In progress:** 4a encrypted file vault, X-rays / photos / documents in the record with upload safety checks, browser DICOM decoding and a first viewer (`PHASE4_DESIGN.md`); 4b viewer upgrade (WebGL2, sharpen, measurement, annotations) next | (Phase 4a commit, see git log) |
+| 4 | Imaging centre | **In progress:** 4a encrypted file vault, X-rays / photos / documents in the record with upload safety checks, browser DICOM decoding and a first viewer (`PHASE4_DESIGN.md`); 4b viewer upgrade (WebGL2, sharpen, measurement, annotations) next | `d74df63` |
 | 5 | Advanced AI | Planned | — |
 | 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
 | 7 | Specialties | Planned | — |
@@ -639,7 +639,7 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | (Phase 4a commit, see git log): Phase 4a, imaging centre (encrypted vault, checked uploads with a wrong-patient check, browser DICOM decoding, first viewer) |
+| Latest commit | `d74df63`: Phase 4a, imaging centre (encrypted vault, checked uploads with a wrong-patient check, browser DICOM decoding, first viewer) |
 | Previous commits | `b3a5762` docs · `87789e3` 3e · `d09af09` docs · `4ff8204` 3d · `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |

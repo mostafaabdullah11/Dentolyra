@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 4: Imaging centre — 4a done (Phase 4a commit, see git log); 4b (viewer upgrade: WebGL2, sharpen, measurement, annotations) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
-| Last verified commit | (Phase 4a commit, see git log) (Phase 4a) — 239 API / 234 web / 38 E2E passing, plus the Phase 4a evidence run |
+| Current phase | **Phase 4: Imaging centre — 4a done `d74df63`; 4b (viewer upgrade: WebGL2, sharpen, measurement, annotations) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | `d74df63` (Phase 4a) — 239 API / 234 web / 38 E2E passing, plus the Phase 4a evidence run |
 
 ## Phase checklist
 
@@ -18,7 +18,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
 | 3 Charting and visualization | Done: 3a–3d (2026-12-12), 3e (2026-12-14) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. 3d cross-sections (diagram and 3D cut-away) driven by the chart and the perio readings, patient-education mode; screenshots 01–16 in `docs/screenshots/phase-3d/`, perf `docs/perf/phase3d-section.json`. 3e STL / PLY / OBJ scans in the record: checked uploads stored in chunks, viewer with measurement, cuts and profiles, two scans lined up and compared side by side or as a change map; screenshots 01–14 in `docs/screenshots/phase-3e/`, perf `docs/perf/phase3e-scans.json` |
-| 4 Imaging centre | In progress: 4a done (2026-12-15) | 4a (Phase 4a commit, see git log) | `PHASE4_DESIGN.md`; 4a encrypted vault, images in the record, checked uploads with a DICOM wrong-patient check, browser DICOM decoding, first viewer; screenshots 01–11 in `docs/screenshots/phase-4a/` |
+| 4 Imaging centre | In progress: 4a done (2026-12-15) | 4a `d74df63` | `PHASE4_DESIGN.md`; 4a encrypted vault, images in the record, checked uploads with a DICOM wrong-patient check, browser DICOM decoding, first viewer; screenshots 01–11 in `docs/screenshots/phase-4a/` |
 | 5 Advanced AI | Not started | — | |
 | 6 Patients and reception | Not started | — | |
 | 7 Specialties | Not started | — | |
