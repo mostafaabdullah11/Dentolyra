@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 4: Imaging centre — 4a done `d74df63`, 4b done (Phase 4b commit, see git log); 4c (comparison, full-mouth mount, tooth → images) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
-| Last verified commit | Phase 4b (see git log) — 244 API / 248 web / E2E 40/41 in each of two full runs under heavy machine load (a different, unrelated test each time, spec 13 then spec 18; both pass on their own, spec 18 three times in a row), plus the Phase 4b evidence run |
+| Current phase | **Phase 4: Imaging centre — 4a done `d74df63`, 4b done (`791a2df`); 4c (comparison, full-mouth mount, tooth → images) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | `791a2df` Phase 4b — 244 API / 248 web / E2E 40/41 in each of two full runs under heavy machine load (a different, unrelated test each time, spec 13 then spec 18; both pass on their own, spec 18 three times in a row), plus the Phase 4b evidence run |
 
 ## Phase checklist
 
