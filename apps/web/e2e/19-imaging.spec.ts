@@ -75,7 +75,13 @@ async function openMayaImages(page: Page) {
 /** The mean grey level of the canvas centre (16 × 16 pixels), read back from what was drawn. */
 const centreLevel = (page: Page) =>
   page.getByTestId('image-stage').locator('canvas').evaluate((c: HTMLCanvasElement) => {
-    const d = c.getContext('2d')!.getImageData(Math.floor(c.width / 2) - 8, Math.floor(c.height / 2) - 8, 16, 16).data;
+    // Copied through a 2D canvas so it works for either renderer (a WebGL2 canvas has no 2D context).
+    const copy = document.createElement('canvas');
+    copy.width = 16;
+    copy.height = 16;
+    const ctx = copy.getContext('2d')!;
+    ctx.drawImage(c, Math.floor(c.width / 2) - 8, Math.floor(c.height / 2) - 8, 16, 16, 0, 0, 16, 16);
+    const d = ctx.getImageData(0, 0, 16, 16).data;
     let s = 0;
     for (let i = 0; i < d.length; i += 4) s += d[i]!;
     return s / (d.length / 4);

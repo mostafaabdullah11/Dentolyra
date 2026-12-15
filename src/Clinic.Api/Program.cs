@@ -150,6 +150,7 @@ app.MapPlanEndpoints();
 app.MapDocumentEndpoints();
 app.MapScanEndpoints();
 app.MapImageEndpoints();
+app.MapImageAnnotationEndpoints();
 if (devMailbox) app.MapDevMailbox();
 if (serveSpa)
 {

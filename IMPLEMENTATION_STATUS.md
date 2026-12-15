@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 4: Imaging centre — 4a done `d74df63`; 4b (viewer upgrade: WebGL2, sharpen, measurement, annotations) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
-| Last verified commit | `d74df63` (Phase 4a) — 239 API / 234 web / 38 E2E passing, plus the Phase 4a evidence run |
+| Current phase | **Phase 4: Imaging centre — 4a done `d74df63`, 4b done (Phase 4b commit, see git log); 4c (comparison, full-mouth mount, tooth → images) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | Phase 4b (see git log) — 244 API / 248 web / E2E 40/41 in each of two full runs under heavy machine load (a different, unrelated test each time, spec 13 then spec 18; both pass on their own, spec 18 three times in a row), plus the Phase 4b evidence run |
 
 ## Phase checklist
 
@@ -18,7 +18,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
 | 3 Charting and visualization | Done: 3a–3d (2026-12-12), 3e (2026-12-14) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. 3d cross-sections (diagram and 3D cut-away) driven by the chart and the perio readings, patient-education mode; screenshots 01–16 in `docs/screenshots/phase-3d/`, perf `docs/perf/phase3d-section.json`. 3e STL / PLY / OBJ scans in the record: checked uploads stored in chunks, viewer with measurement, cuts and profiles, two scans lined up and compared side by side or as a change map; screenshots 01–14 in `docs/screenshots/phase-3e/`, perf `docs/perf/phase3e-scans.json` |
-| 4 Imaging centre | In progress: 4a done (2026-12-15) | 4a `d74df63` | `PHASE4_DESIGN.md`; 4a encrypted vault, images in the record, checked uploads with a DICOM wrong-patient check, browser DICOM decoding, first viewer; screenshots 01–11 in `docs/screenshots/phase-4a/` |
+| 4 Imaging centre | In progress: 4a and 4b done (2026-12-15) | 4a `d74df63`, 4b (see git log) | `PHASE4_DESIGN.md`; 4a encrypted vault, images in the record, checked uploads with a DICOM wrong-patient check, browser DICOM decoding, first viewer; screenshots 01–11 in `docs/screenshots/phase-4a/` |
 | 5 Advanced AI | Not started | — | |
 | 6 Patients and reception | Not started | — | |
 | 7 Specialties | Not started | — | |
@@ -147,6 +147,39 @@ Update this file at the end of every work session and phase. Future sessions res
 - [x] 4a Staging: vault keys in `compose.yaml` / `.env.example`, 66 MB proxy limit on the image-upload path (not run: no Docker or Caddy here); `DEPLOYMENT.md` documents key generation, rotation and that a restore needs the key.
 - [x] 4a Tests: API 40 new cases (`ImagingTests.cs`: formats, vault tamper and rotation, uploads, DICOM check, validation, duplicates, access, corrections, removal, integrity, legacy scans, seed). Web 27 (`dicom.test.ts` 15 incl. the seeded files from disk, `imaging.test.tsx` 12). E2E 19 (3 tests, pixels read back from the canvas).
 - [x] 4a Evidence (`presentation/phase4a-imaging.spec.ts`): 11 screenshots, `docs/perf/phase4a-imaging.json`.
+
+- [x] 4b Rendering (`renderer.ts`): WebGL2, with greyscale as an `R32F` texture and colour as `RGBA8`. One shader applies the 3 × 3 unsharp mask, window, gamma and negative with `texelFetch` at the image's resolution. Canvas 2D fallback (`renderAdjusted`) with the same arithmetic, used when WebGL2 is missing, the image is too large or the context is lost (canvas remounted), or with `?renderer=canvas2d`. Adjust tab: sharpen 0–100 %, gamma 0.4–2.5, the renderer named with its last draw time; key S cycles sharpening.
+- [x] 4b Measurement (`annotations.ts`, `AnnotationLayer.tsx`, `viewTransform.ts`, `ImagePanels.tsx`):
+  - Tools: calibration from a drawn line of known length, length, angle, bone level (CEJ, crest, apex → % of root length and the third it reaches; tooth chosen from the image's teeth), arrow note and note.
+  - Interaction: click point by point, or press-drag-release for two points. Points can be dragged; Escape cancels; Delete removes the selection.
+  - Display: an SVG layer in screen pixels, mapped through the same transform as the canvas (tested against all rotations and the mirror).
+  - Scale: millimetres only when calibrated, with the source shown; otherwise pixels, labelled.
+- [x] 4b Versions (migration `ImageAnnotations`, `Clinic.Domain/ImageAnnotations.cs`, `Endpoints/ImageAnnotationEndpoints.cs`):
+  - Storage: `ImageAnnotations` holds numbered sets, append-only. A trigger enforces the next number and refuses removed images; a unique (ImageId, Number) index settles races.
+  - Routes: `GET /api/doctor/images/{id}/annotations` (newest and list), `GET …/annotations/{n}`, `POST …/annotations` (`baseVersion` + content).
+  - Validation: typed model, unknown fields dropped, points on the image, at most 100 items, text up to 120 characters, FDI tooth, calibration 0.1–300 mm over at least 10 px. The server computes mm per pixel.
+  - Saving: an identical save is a no-op; a stale or racing save returns 409 with `latestVersion`. The client merges (newest version + the user's new items) and asks to check and save.
+  - History: earlier versions open read-only and can be restored. Saves are audited (`ImageAnnotationsSaved`) and shown in the timeline ("Measurements saved", link back to the image). The library tile shows a count and unsaved changes are guarded on leaving.
+- [x] 4b Tests:
+  - API: 5 new (`ImageAnnotationTests.cs`: versions and stale save, validation of every rule, three racing saves → one wins, triggers and access, description).
+  - Web: 14 new (`measure.test.ts` 9: transform, CPU renderer equals the 4a window, gamma, sharpen, measurement geometry, merge; `imaging.test.tsx` +5: saved version shown and saved, crossing save merged, earlier version read-only, leaving with unsaved measurements asks first, tools and Adjust).
+  - E2E 20 (3 tests): WebGL2 vs Canvas 2D pixels within one level, the full measure → save → reload → crossing save → read-only → timeline flow, and the phone layout. E2E 19 now reads pixels through a 2D copy, so it works with either renderer.
+- [x] 4b Evidence (`presentation/phase4b-viewer.spec.ts`): 13 screenshots in `docs/screenshots/phase-4b/`, `docs/perf/phase4b-viewer.json` (two runs, GPU named).
+- [x] Tooling (`2472560`): C# Dev Kit 11.12 needs .NET SDK 10.0.400 or later. SDK 10.0.405 was installed side by side (the C# Doctor install had failed because its administrator prompt was not accepted); `README.md` explains. The new SDK's EF1002 warning was fixed in `DocumentTests` (the value is now a parameter).
+
+### Phase 4b measured performance (Edge, 1440×900 at 1.5×, integrated Intel UHD GPU through ANGLE/D3D11, `docs/perf/phase4b-viewer.json`; two runs, the second under heavy load)
+| Redraw while dragging contrast (median, p95) | Seeded bitewing 1025 × 775 | Synthetic 3000 × 1500 |
+|---|---|---|
+| WebGL2 | 2.8–4.0 ms, p95 4.4–14.2 ms | 3.7–5.2 ms, p95 7.1 ms |
+| WebGL2 with sharpen 50 % and gamma 1.4 | 3.0–3.3 ms | 7.1–8.3 ms |
+| Canvas 2D fallback | 31.2–31.7 ms | 66.6–188.9 ms |
+| Canvas 2D with sharpen and gamma | 177–182 ms | 339–960 ms (fallback only: not smooth) |
+
+### Phase 4b known limits (honest)
+- Measurement points are placed with a pointer; keyboard placement is in the backlog (the list allows review, removal and saving by keyboard).
+- The Canvas 2D fallback is slow with sharpening on large images. WebGL2 was available in every browser tested here, but that is one machine.
+- A merge after a crossing save keeps the colleague's version plus the user's new items; the user's edits to existing items are not carried over (the alert says so).
+- Bone level is a radiographic ratio from points the dentist places. It is not a periodontal stage and is not validated against clinical attachment loss.
 
 ### Phase 4a measured performance (Edge, 1440×900 at 1.5×, local stack, `docs/perf/phase4a-imaging.json`; ranges over four runs on a shared PC, up to ~3× apart with background load)
 | Measure | Seeded radiographs (1025 × 775, 12-bit) | Synthetic 3000 × 1500 (9 MB) |

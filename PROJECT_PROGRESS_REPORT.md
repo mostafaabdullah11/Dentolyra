@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-15 · **Branch:** `platform-upgrade` · **Latest commit:** `d74df63` (Phase 4a, imaging centre: encrypted vault, images in the record, viewer), after `87789e3` Phase 3e, `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
+**Report date:** 2026-12-15 · **Branch:** `platform-upgrade` · **Latest commit:** Phase 4b (see git log) (WebGL2 viewer, calibrated measurement, versioned annotations), after `2472560` tooling, `d74df63` Phase 4a, `87789e3` Phase 3e, `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -34,7 +34,7 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
 | Review | Fixes for the independent review (§2a below) | **Completed** | `4817723` |
 | 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **Completed:** 3a unified dental chart, 3b 3D anatomy, 3c six-site perio chart, 3d cross-section and education mode, 3e 3D scans with viewer and comparison (`PHASE3_DESIGN.md`, approved) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3` |
-| 4 | Imaging centre | **In progress:** 4a encrypted file vault, X-rays / photos / documents in the record with upload safety checks, browser DICOM decoding and a first viewer (`PHASE4_DESIGN.md`); 4b viewer upgrade (WebGL2, sharpen, measurement, annotations) next | `d74df63` |
+| 4 | Imaging centre | **In progress:** 4a encrypted file vault, X-rays / photos / documents in the record with upload safety checks, browser DICOM decoding and a first viewer (`PHASE4_DESIGN.md`); 4b WebGL2 viewer with sharpen and gamma, calibrated measurement, radiographic bone level and versioned annotations; 4c comparison and full-mouth mount next | `d74df63`, Phase 4b (see git log) |
 | 5 | Advanced AI | Planned | — |
 | 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
 | 7 | Specialties | Planned | — |
@@ -219,7 +219,7 @@ Radiographs, photos and documents become part of the record. Every file is check
 | Wrong-patient check (DICOM) | The patient name and birth date written in a DICOM file are compared with the record (any order, case and accents ignored). The upload dialog shows the comparison before sending; the server repeats it, and a mismatch is refused (409) unless the doctor gives a reason of 10–300 characters, which is stored, shown on the image and in the timeline, and audited | Completed | `ImageTests`; `dicom.test.ts`, `imaging.test.tsx`; E2E `19`; screenshot 07 |
 | Images in the record | An "Images" view groups images by date and visit, with filters (X-rays, photos, documents), previews, teeth by quadrant, safety badges ("Name in file differed · confirmed", "Location removed"), download, correction (kind, teeth, date, visit, note; versioned, each change kept as before/after) and removal with a reason. Several files can be added at once; the kind is guessed from the name or DICOM modality and the date from the DICOM study date | Completed | `ImageLibrary.tsx`; `imaging.test.tsx`; E2E `19`; screenshots 02, 08, 09 |
 | DICOM in the browser | Own parser and decoder (no library): explicit and implicit VR little endian, explicit big endian, nested sequences, 8/16/32-bit pixels (signed, stored-bit masking, rescale), MONOCHROME1/2, RGB, YBR_FULL(_422), RLE lossless and JPEG baseline. JPEG lossless, JPEG-LS and JPEG 2000 files are stored and downloadable, and the viewer says it cannot show them | Completed for the listed encodings | `dicom.ts`; `dicom.test.ts` (15 tests incl. the three seeded files read from disk) |
-| Viewer | Contrast (DICOM window, drag or right-drag; presets from the file, auto 0.5–99.5 %, full range), negative, zoom (wheel, pinch, keys, fit, 1:1), pan, rotate, mirror, scale bar from the pixel spacing, filmstrip and Page Up/Down, EXIF orientation applied; PDF opens in the browser's reader. Patient name and image title stay above the viewer; viewing and downloading are audited | Completed (first viewer; WebGL2, sharpen, measurement and annotations in 4b) | `ImageViewer.tsx`; E2E `19` reads the drawn pixels back to prove contrast and the negative change them; screenshots 03–06, 10, 11 |
+| Viewer | Contrast (DICOM window, drag or right-drag; presets from the file, auto 0.5–99.5 %, full range), negative, zoom (wheel, pinch, keys, fit, 1:1), pan, rotate, mirror, scale bar from the pixel spacing, filmstrip and Page Up/Down, EXIF orientation applied; PDF opens in the browser's reader. Patient name and image title stay above the viewer; viewing and downloading are audited | Completed (upgraded in 4b, below) | `ImageViewer.tsx`; E2E `19` reads the drawn pixels back to prove contrast and the negative change them; screenshots 03–06, 10, 11 |
 | Timeline | "Image added" (kind, date, teeth, note, the confirmed mismatch reason as a warning, "Open image" link) and "Image removed" with the reason | Completed | `PatientTimeline.cs`; `ImageTests`; screenshot 01 |
 | Demo radiographs | Maya Hassan has three synthetic DICOM radiographs (two periapicals, one bitewing; 12-bit, 0.04 mm pixels, one file in each of explicit, implicit and RLE encoding) generated from the 3b procedural teeth, matching her chart (root-canal-treated 16 under a crown, amalgam on 36, decay on 46, sealant on 47). Stylised, not clinically realistic, and labelled as synthetic in the record | Completed | `apps/web/scripts/demo-radiographs.ts`, `SeedImages.cs`; `SeedImageTests` |
 | Performance | Four evidence runs on the same shared PC (timings varied up to about 3× with background load; all four are in the perf file). Seeded 1025 × 775 radiographs: decoded in 8–65 ms (median per image, 5 openings each), first drawn in 7–24 ms; contrast drag redraw median 7–20 ms, p95 9–23 ms. A 3000 × 1500 synthetic image (9 MB): decode 84–220 ms, first draw 35–122 ms, contrast drag redraw median 35–119 ms, p95 48–185 ms. That is not smooth enough on large panoramic images, so 4b moves rendering to WebGL2. Three files (incl. the 9 MB one) uploaded, checked, cleaned and encrypted in 1.1–3.2 s on the local stack | Completed (measured) | `docs/perf/phase4a-imaging.json` |
@@ -231,11 +231,31 @@ Found and fixed during the slice:
 - From the screenshot review: the viewer toolbar wrapped onto two rows (Download is now icon-only on medium stages), and the visit date broke onto its own line in the image details.
 - The staging compose file had no vault key and its proxy would have refused image uploads over 25 MB; both added (not run: no Docker or Caddy here). A blank rotation slot is now ignored instead of stopping the API.
 
+### Phase 4b: WebGL2 viewer, calibrated measurement and annotations (session of 2026-12-15)
+
+The viewer now draws radiographs on the graphics card, and a doctor can measure on them. Measurements are calibrated, saved as numbered versions that are never overwritten, and appear in the timeline. Design: `PHASE4_DESIGN.md` (4b). Screenshots: `docs/screenshots/phase-4b/` (13). Measurements: `docs/perf/phase4b-viewer.json`.
+
+| Capability | What it does | Status | Evidence |
+|---|---|---|---|
+| WebGL2 rendering | The image is uploaded once as a 32-bit float texture at its own resolution. One fragment shader pass applies an unsharp mask, the contrast window, gamma and the negative. Zoom, pan and rotation stay a CSS transform, so moving the image never redraws it. Canvas 2D runs the same arithmetic as a fallback: when WebGL2 is missing, when the texture is too large or when the context is lost (`?renderer=canvas2d` forces it). With sharpen 0 and gamma 1 it equals the 4a output | Completed | `renderer.ts`; `measure.test.ts` (CPU path equals 4a); E2E `19` reads the drawn pixels back; evidence run on both renderers |
+| Sharpen and gamma | An "Adjust" panel with sharpen (0–1.5) and gamma (0.4–2.5) sliders, a reset, and the active renderer with its last draw time | Completed | `imaging.test.tsx`; E2E `20`; screenshot 01 |
+| Measurement tools | Length, angle, radiographic bone level, arrow with text and note. Each is placed with a click per point, or by press-drag-release for two-point tools. Points can be dragged afterwards, hover highlights the item, and Delete removes it. Shortcuts: M measure, S select, Escape cancel. A hint under the image names the next point to place | Completed | `AnnotationLayer.tsx`, `ImageViewer.tsx`; E2E `20`; screenshots 02, 04–07, 12, 13 |
+| Calibration | The scale used is shown and its source is named. The order of precedence is: a calibration line the doctor draws over a known length, then the DICOM pixel spacing, then none (values shown in pixels and marked uncalibrated). The server recomputes mm per pixel from the line and refuses lines under 10 px or lengths outside 0.1–300 mm | Completed | `Annotations.Normalise`; `ImageAnnotationTests`; `measure.test.ts`; E2E `20`; screenshot 03 |
+| Radiographic bone level | Three points per tooth (CEJ, bone crest, apex). The distance CEJ→crest is projected onto the root axis and shown in mm and as a % of root length, with its third (coronal, middle, apical). It is linked to an FDI tooth and labelled as a measurement for the dentist to interpret, not a diagnosis | Completed | `annotations.ts` (`boneLevelOf`); `measure.test.ts`; E2E `20`; screenshot 04 |
+| Versioned annotations | Each save adds a numbered version. Earlier versions can be viewed read-only or used as the start of a new one, and nothing is overwritten. The database refuses updates and deletes, numbering out of order, and saves on a removed image. A save made from an outdated version gets 409 with the newest version; the viewer then merges (the newest version plus the doctor's new items) and asks them to check it before saving again. Saving unchanged content returns the existing version. Audited | Completed | `ImageAnnotationEndpoints.cs`, migration `ImageAnnotations`; `ImageAnnotationTests` (three racing saves → one created, two conflicts; triggers; access); `imaging.test.tsx` (merge); E2E `20`; screenshots 06, 08, 09 |
+| In the record | The library tile shows "N measurements". The timeline shows "Measurements saved" with the version and a summary (for example "1 bone level, 1 length, 1 note, calibrated") and an "Open measurements" link. Leaving with unsaved measurements asks first | Completed | `PatientTimeline.cs`; E2E `20`; screenshots 10, 11 |
+| Performance | Median contrast-drag redraw over two evidence runs on the same shared PC (Intel UHD through ANGLE/Direct3D 11). 3000 × 1500 image: WebGL2 3.7–5.2 ms, Canvas 2D 66.6–188.9 ms; with sharpen and gamma on: WebGL2 7.1–8.3 ms, Canvas 2D 339–960 ms. Seeded bitewing: WebGL2 2.8–4.0 ms, Canvas 2D 31.2–31.7 ms. Large-image contrast dragging is now smooth on this integrated GPU | Completed | `docs/perf/phase4b-viewer.json`; `presentation/phase4b-viewer.spec.ts` |
+
+Found and fixed during the slice:
+- From the screenshot review: the bone-level and arrow labels covered their own handles, and the arrow label could drift over the readout at the stage edge. Labels now keep clear of the points and stay inside the image area. The unsaved-changes dot wrapped the tab label. A read-only version notice opened hidden under the sticky tabs; the side panel now scrolls to the top when the viewed version changes.
+- The E2E pixel check read a WebGL canvas directly, which returns nothing without a preserved buffer. It now copies the canvas through a 2D canvas.
+- Tooling (`2472560`): the C# Dev Kit failed to install its own SDK because the elevation prompt was dismissed. The signed installer was run with elevation (SDK 10.0.405 added beside 10.0.116 and 10.0.301; `global.json` unchanged). A raw-SQL test was switched to a parameterised query that the newer SDK's analyser requires.
+
 ---
 
 ## 3. End-to-end workflows by role
 
-Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 35 tests).
+Every workflow below is **Completed** and is exercised by at least one browser E2E test against the real API and PostgreSQL (`apps/web/e2e/`, 41 tests).
 
 ### Public visitor (no account)
 1. Browse services and dentists, then book online: choose a doctor, date and slot, enter contact details and confirm with an emailed one-time code. *(E2E `01`, `03`)*
@@ -260,7 +280,8 @@ Every workflow below is **Completed** and is exercised by at least one browser E
 8. Print a prescription, visit summary or plan with a QR verification code. *(E2E `14`)*
 9. Open the patient record: unified timeline, plans and history. Use reasoned emergency access when there is no care relationship. *(E2E `09`, `10`)*
 10. Add a patient's 3D scan (STL, PLY or OBJ), open it in 3D, measure, cut through it, and compare it with an earlier scan of the same jaw side by side or as a change map; remove a wrong upload with a reason. *(E2E `18`)*
-11. **Clinical lead only:**
+11. Open a radiograph, adjust contrast, sharpen and gamma, calibrate it, measure lengths, angles and bone levels, add notes and save them as a version that appears in the timeline. *(E2E `19`, `20`)*
+12. **Clinical lead only:**
     - staff accounts and resets *(E2E `09`)*
     - the audit log and emergency-access review
     - clinical terminology *(E2E `10`)*
@@ -335,7 +356,7 @@ These were not in the roadmap's wording. They were added because they make the s
 | Tooth cross-section (diagram and 3D cut-away) | Completed (3d) | From the chart and the perio readings; two orientations at any position (§2, Phase 3d). Procedural anatomy, schematic bone |
 | Patient-education mode | Completed (3d), chair-side | Step-by-step planned treatment on the patient's own tooth; English only (Arabic in Phase 9); sharing with the patient in Phase 6 |
 | STL/PLY/OBJ scan viewer | Completed (3e) | Scans stored in the record (checked, unchangeable, audited); automatic orientation, views, looks, measurement, cuts with a profile, turntable, image export, full screen, touch and keyboard; measured on a 42.6 MB scan (§2, Phase 3e) |
-| Radiograph, photo and document viewer | Completed (4a), first version | DICOM decoded in the browser, contrast / negative / zoom / rotate / mirror, scale bar, filmstrip; measured (§2, Phase 4a). WebGL2, sharpen, measurement and annotations in 4b |
+| Radiograph, photo and document viewer | Completed (4a, 4b) | DICOM decoded in the browser; WebGL2 rendering (contrast, negative, sharpen, gamma; Canvas 2D fallback), zoom / rotate / mirror, scale bar, filmstrip; calibrated length, angle, bone level, arrows and notes saved as versions; measured (§2, Phases 4a and 4b) |
 | Before/after comparison of scans or photos | Completed for scans (3e); images Planned (4c) | Scans lined up automatically and shown side by side or as a change map, labelled a visual comparison, not a diagnosis; chart comparison Completed (3a) |
 | Anatomically accurate licensed tooth models | External | No CC0/CC-BY model sourced yet; the 3b procedural model is licence-clean but not a scanned anatomy |
 
@@ -385,7 +406,7 @@ The system is a modular monolith:
 | One visit per plan item; a step completed once | Unique (filtered) indexes |
 | Scan content unchangeable; a scan removed only once, with a reason, never restored | `ScanChunks` append-only; `fn_protect_scan` on `Scans` |
 
-### Migrations (12)
+### Migrations (14)
 
 | Migration | Phase |
 |---|---|
@@ -401,8 +422,10 @@ The system is a modular monolith:
 | `ChartModel` | 3a |
 | `PerioChart` | 3c |
 | `PatientScans` | 3e |
+| `ImagingVault` | 4a |
+| `ImageAnnotations` | 4b |
 
-### Tables (36)
+### Tables (40)
 
 | Area | Tables |
 |---|---|
@@ -412,7 +435,7 @@ The system is a modular monolith:
 | Visits | `Visits`, `ToothFindings`, `TreatmentSteps`, `TreatmentCompletions`, `Prescriptions`, `Referrals`, `Amendments`, `AssistantNotes` |
 | Configuration | `Catalog`, `VisitTemplates` |
 | Treatment plans | `TreatmentPlans`, `TreatmentPlanOptions`, `TreatmentPlanItems`, `TreatmentConsents`, `TreatmentConsentWithdrawals` |
-| Imaging | `Scans`, `ScanChunks` |
+| Imaging | `Scans`, `ScanChunks`, `StoredFiles`, `StoredFileChunks`, `Images`, `ImageCorrections`, `ImageAnnotations` |
 | Documents and audit | `IssuedDocuments`, `Audit`, `DataProtectionKeys` |
 
 ### API changes since the baseline
@@ -428,6 +451,8 @@ All routes require authentication by default. Public routes are explicitly anony
 | Dental chart | `GET /api/doctor/patients/{id}/chart` (events, current teeth, open work; clinical access policy, audited); the visit GET returns `chartEvents`; the draft PUT accepts chart entries with condition, surfaces, status and material |
 | Periodontal chart | `GET /api/doctor/patients/{id}/perio` (every signed chart with its figures; clinical access policy, audited); the visit GET returns `previousPerio`; the draft PUT accepts `perio` |
 | 3D scans | `GET` and `POST /api/doctor/patients/{id}/scans` (list with the patient header; checked upload), `GET /api/doctor/scans/{id}/file` (streamed, `no-store`, `?download=1`), `POST /api/doctor/scans/{id}/remove` (reason required); clinical access policy, audited |
+| Images | `GET` and `POST /api/doctor/patients/{id}/images` (library; checked, encrypted upload with the wrong-patient check), `GET /api/doctor/images/{id}` (with `annotationVersion` and `measurements`), `/file` and `/thumb` (decrypted stream, `no-store`), `PUT /api/doctor/images/{id}` (versioned correction), `POST /api/doctor/images/{id}/remove` (reason required); clinical access policy, audited |
+| Image measurements | `GET /api/doctor/images/{id}/annotations` (newest version and the version list), `GET …/annotations/{n}`, `POST …/annotations` with `baseVersion` (201 new version, 200 when unchanged, 409 with `latestVersion` when outdated); clinical access policy, audited |
 | Templates | `/api/templates`, `/api/templates/manage`, `POST /api/visits/{id}/templates/{tid}/applied` |
 | Treatment plans | `/api/doctor/patients/{pid}/plans`, `/api/doctor/plans/{id}`, plus `/present`, `/return-to-draft`, `/decision`, `/revise`, `/withdraw` and `/withdraw-consent` |
 | Documents | `POST /api/documents/issue` (Doctor), `GET /api/public/verify/{code}` and `POST /api/public/verify/{code}/confirm` (anonymous, rate-limited, audited; confirm limited to 10 per code per hour) |
@@ -440,14 +465,14 @@ All routes require authentication by default. Public routes are explicitly anony
 
 Commands are run from the repository root unless noted. The backend tests use a real PostgreSQL database (`dental_clinic_test`). The E2E tests run against an isolated stack: API on 5180, web on 5373, database `dental_clinic_e2e`, real local AI model.
 
-| Suite | Command | Result (run 2026-12-15, Phase 4a working tree, before the Phase 4a commit) |
+| Suite | Command | Result (run 2026-12-15, Phase 4b working tree, before the Phase 4b commit) |
 |---|---|---|
-| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **239 passed, 0 failed** (build 0 warnings, 0 errors) |
-| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **234 passed, 0 failed** (21 files; two consecutive full runs) |
+| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **244 passed, 0 failed** (build 0 warnings, 0 errors) |
+| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **248 passed, 0 failed** (22 files, with 4 workers; a run with the default worker count under heavy machine load timed out in 3 older CPU-heavy tests) |
 | Web typecheck | `cd apps/web && npm run typecheck` | **clean** |
-| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **38 passed, 0 failed** (4.3 and 4.8 min, two full runs) (real local AI model included); Phase 4a evidence run `presentation/phase4a-imaging.spec.ts` **1 passed** |
+| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **40 passed, 1 failed** in each of two full runs under heavy machine load (the second took 37.3 min; normally about 5). A different older test failed each time: spec 13 (heading timeout), then spec 18 (the STL upload got a browser network error). Both pass on their own (spec 18 three times in a row, 9/9). Real local AI model included. Phase 4b evidence run `presentation/phase4b-viewer.spec.ts` **1 passed** |
 
-**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 239):
+**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 244):
 
 | File | Attributes | File | Attributes |
 |---|---|---|---|
@@ -459,11 +484,11 @@ Commands are run from the repository root unless noted. The backend tests use a 
 | `SchedulingTests` | 9 | `ChartTests` | 9 |
 | `DocumentTests` | 3 | `MonitoringTests` | 2 |
 | `PerioTests` | 8 | `ScanTests` | 11 |
-| `ImagingTests` (formats, vault, images, seed) | 22 | | |
+| `ImagingTests` (formats, vault, images, seed) | 22 | `ImageAnnotationTests` | 5 |
 
 The tests cover normal paths, validation, permissions (403 for the wrong role or doctor), concurrency (parallel bookings, registrations and decisions), and database tamper attempts (direct SQL updates rejected with `immutable:`).
 
-**E2E scenarios (38):**
+**E2E scenarios (41):**
 - **Specs 01–07** (original scope):
   - golden path across all roles
   - privacy and role boundaries
@@ -484,6 +509,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 - **Spec 17:** inside the tooth: decay and a planned filling charted, this visit's perio readings entered, the section's labels and 5 mm bleeding pocket, "Show it", the WebGL cut-away with its cut faces, slider and keyboard, education steps, Escape and focus return, phone layout.
 - **Spec 18:** 3D scans: from the timeline into the record's scan library and the viewer (measurement, cut with profile, comparison with alignment, change readout, back link); a bad .txt and a broken .stl refused, a valid STL uploaded, opened and removed with a reason, the timeline updated; phone layout and the no-WebGL fallback with a download link.
 - **Spec 19:** imaging: the seeded radiographs in the timeline and the library (server previews loaded), the viewer's decode and draw times, contrast by dragging and the negative proven on the drawn pixels, wheel zoom, rotation, presets, Page Down to the next image; a new patient gets a photo with location text, a DICOM naming someone else (reason required) and a refused text file, a duplicate is refused with the existing image named, the DICOM opens with its reason shown, the photo is corrected and removed with a reason; phone layout.
+- **Spec 20:** viewer and measurements (3 tests): WebGL2 draws the radiograph and the Canvas 2D fallback gives the same pixels (within one level), with gamma and sharpening proven on the drawn pixels; on a seeded radiograph, calibration (an out-of-range length refused), a length checked in mm, a bone level on tooth 36 (30 %, coronal third), Escape abandoning a half-drawn angle, an arrow note, a handle dragged (10 → 15 mm), saved as version 1, marks following a rotation, reloaded; a second tab saves version 2, this tab's outdated save is merged (the colleague's removal stands, its own note is kept) and saved as version 3; version 1 viewed read-only; the timeline entry with its summary and link; the tools on a phone.
 
 **Trend:**
 
@@ -499,6 +525,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 | Phase 3d | 188 | 179 | 32 |
 | Phase 3e | 199 | 207 | 35 |
 | Phase 4a | 239 | 234 | 38 |
+| Phase 4b | 244 | 248 | 41 (40 per full run under load; see above) |
 
 The full history is in `TEST_REPORT.md`.
 
@@ -509,16 +536,19 @@ The full history is in `TEST_REPORT.md`.
 ## 9. Known bugs, incomplete features and external blockers
 
 ### Known issues and limits (honest)
-- **Imaging (4a):**
-  - The viewer uses Canvas 2D: contrast redraws take a median 35–119 ms (p95 48–185 ms) on a 3000 × 1500 image across four runs, so dragging contrast on large panoramic images is not smooth yet (WebGL2 in 4b). Small radiographs redraw in 7–20 ms.
-  - No measurement, annotations, sharpen or gamma yet (4b); no side-by-side comparison or FMX mount (4c); nothing is shared with the portal (4d).
+- **Imaging (4a, 4b):**
+  - Without WebGL2 (or with a texture larger than the GPU allows) the viewer falls back to Canvas 2D, where a 3000 × 1500 image redraws in a median 67–189 ms, and 339–960 ms with sharpen and gamma on.
+  - Measurements are only as accurate as the calibration: DICOM pixel spacing is the detector spacing (no magnification correction), and a drawn calibration depends on the known length the doctor enters. The bone level is a radiographic measurement for the dentist to interpret, not a diagnosis or a stage. Measurements on photos and PDFs are not offered.
+  - Two doctors saving at the same moment do not lose work, but the second must check the merged result and save again; there is no live co-editing.
+  - No side-by-side comparison or FMX mount yet (4c); nothing is shared with the portal (4d).
+  - The full E2E suite showed one load-related failure per run in older tests (13, 18); both pass alone. Under a 37-minute run the scan upload in spec 18 got a browser network error with nothing logged by the server or proxy; it was not reproduced in 9 later runs.
   - JPEG lossless, JPEG-LS and JPEG 2000 DICOM files are stored and downloadable but not shown; multi-frame files show the first frame; no CBCT volume viewer.
   - Photo cleaning removes known metadata containers (EXIF, XMP, IPTC, comments, PNG text and time chunks); it does not re-encode the pixels, and HEIC or TIFF photos must be exported as JPEG or PNG first.
   - Previews are made by the browser; if it cannot make one (e.g. an old browser), the library shows a format symbol.
   - Key rotation re-wraps nothing: older files keep their old key, which must stay configured. Losing the master key loses the files (by design).
   - The demo radiographs are synthetic and stylised.
   - The staging compose and Caddy changes have not been run (no Docker or Caddy here).
-- **No confirmed open bug.** Phase 4a, 3e, 3d, 3c and 3b fixes are listed in §2. Found and fixed before the Phase 3a commit:
+- **No confirmed open bug.** Phase 4b, 4a, 3e, 3d, 3c and 3b fixes are listed in §2. Found and fixed before the Phase 3a commit:
   - Entries of one visit could lose the doctor's order (timestamps ordered by ticks finer than PostgreSQL's microsecond precision; pre-existing).
   - Two signed visits on the same day merged into one point of the chart comparison.
   - From the screenshot review: demo seed history in the wrong order, noisy dashed highlights (now a tint), teeth too small, a duplicated legend, and the midline padding squeezing tooth 21.
@@ -639,8 +669,8 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | `d74df63`: Phase 4a, imaging centre (encrypted vault, checked uploads with a wrong-patient check, browser DICOM decoding, first viewer) |
-| Previous commits | `b3a5762` docs · `87789e3` 3e · `d09af09` docs · `4ff8204` 3d · `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
+| Latest commit | Phase 4b (see git log): WebGL2 viewer with sharpen and gamma, calibrated measurement, radiographic bone level, versioned annotations |
+| Previous commits | `2472560` tooling · `95cb433` docs · `d74df63` 4a · `b3a5762` docs · `87789e3` 3e · `d09af09` docs · `4ff8204` 3d · `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |
 | Deployment | **Not deployed.** Local demo only (web `localhost:5273`, API `localhost:5080`). No server, container image, domain or HTTPS in use |

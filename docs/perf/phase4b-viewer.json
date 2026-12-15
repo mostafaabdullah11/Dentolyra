@@ -1,0 +1,146 @@
+{
+  "capturedAt": "2026-12-15T11:56:10.711Z",
+  "browser": "Microsoft Edge (Playwright), 1440 × 900 at 1.5×",
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A7A8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "seededBitewing": {
+    "size": "1025 × 775, 12-bit",
+    "webgl2": {
+      "renderer": "webgl2",
+      "firstDrawMs": 13.2,
+      "contrastDragMs": {
+        "n": 30,
+        "median": 4,
+        "p95": 14.2,
+        "max": 15.8
+      },
+      "withSharpenAndGammaMs": {
+        "n": 30,
+        "median": 3.3,
+        "p95": 5.1,
+        "max": 5.3
+      }
+    },
+    "canvas2d": {
+      "renderer": "canvas2d",
+      "firstDrawMs": 44.1,
+      "contrastDragMs": {
+        "n": 30,
+        "median": 31.7,
+        "p95": 33.1,
+        "max": 33.9
+      },
+      "withSharpenAndGammaMs": {
+        "n": 30,
+        "median": 182.2,
+        "p95": 187.2,
+        "max": 190.4
+      }
+    }
+  },
+  "largeSynthetic": {
+    "size": "3000 × 1500, 12-bit, 9 MB",
+    "webgl2": {
+      "renderer": "webgl2",
+      "firstDrawMs": 51.9,
+      "contrastDragMs": {
+        "n": 20,
+        "median": 5.2,
+        "p95": 7.1,
+        "max": 7.1
+      },
+      "withSharpenAndGammaMs": {
+        "n": 20,
+        "median": 8.3,
+        "p95": 11,
+        "max": 11
+      }
+    },
+    "canvas2d": {
+      "renderer": "canvas2d",
+      "firstDrawMs": 204.5,
+      "contrastDragMs": {
+        "n": 20,
+        "median": 188.9,
+        "p95": 200.6,
+        "max": 200.6
+      },
+      "withSharpenAndGammaMs": {
+        "n": 20,
+        "median": 959.9,
+        "p95": 1073.8,
+        "max": 1073.8
+      }
+    }
+  },
+  "note": "Two runs on the same shared laptop. The later run (top level) was taken while the machine was heavily loaded (the full E2E suite took 12.4 min instead of about 5); the earlier run is kept below. Report ranges, not single numbers.",
+  "earlierRuns": [
+    {
+      "capturedAt": "2026-12-15T11:52:27.072Z",
+      "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A7A8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "seededBitewing": {
+        "webgl2": {
+          "firstDrawMs": 19.2,
+          "contrastDragMs": {
+            "n": 30,
+            "median": 2.8,
+            "p95": 4.4,
+            "max": 4.9
+          },
+          "withSharpenAndGammaMs": {
+            "n": 30,
+            "median": 3,
+            "p95": 4.9,
+            "max": 5.8
+          }
+        },
+        "canvas2d": {
+          "firstDrawMs": 41.4,
+          "contrastDragMs": {
+            "n": 30,
+            "median": 31.2,
+            "p95": 36,
+            "max": 38
+          },
+          "withSharpenAndGammaMs": {
+            "n": 30,
+            "median": 176.9,
+            "p95": 180,
+            "max": 181.3
+          }
+        }
+      },
+      "largeSynthetic": {
+        "webgl2": {
+          "firstDrawMs": 9.2,
+          "contrastDragMs": {
+            "n": 20,
+            "median": 3.7,
+            "p95": 7.1,
+            "max": 7.1
+          },
+          "withSharpenAndGammaMs": {
+            "n": 20,
+            "median": 7.1,
+            "p95": 9.1,
+            "max": 9.1
+          }
+        },
+        "canvas2d": {
+          "firstDrawMs": 67,
+          "contrastDragMs": {
+            "n": 20,
+            "median": 66.6,
+            "p95": 81.1,
+            "max": 81.1
+          },
+          "withSharpenAndGammaMs": {
+            "n": 20,
+            "median": 339.4,
+            "p95": 393.2,
+            "max": 393.2
+          }
+        }
+      }
+    }
+  ]
+}

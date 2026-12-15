@@ -1,26 +1,38 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { PatientIdentity } from '../../components/domain/Clinical';
 import { Button, cx } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Choice';
+import { Dialog } from '../../components/ui/Dialog';
 import { Alert, Badge } from '../../components/ui/Display';
+import { TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
+import { LeaveGuard } from '../../components/ui/LeaveGuard';
 import { Async, EmptyState } from '../../components/ui/States';
+import { useToast } from '../../components/ui/Toast';
 import { formatDate } from '../../data/dates';
-import { errorMessage } from '../../lib/api';
+import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
-import { autoWindow, decodeDicom, DicomError, parseDicom, renderWindow, type DecodedImage } from './dicom';
+import { AnnotationLayer, draftHint, type Draft, type DraftTool, type PointRef } from './AnnotationLayer';
+import { EMPTY_CONTENT, mergeOnto, newId, POINTS, resolveScale, sameContent, type AnnotationContent, type AnnotationItem } from './annotations';
+import { autoWindow, decodeDicom, DicomError, parseDicom, type DecodedImage } from './dicom';
 import { FormatGlyph, PatientCheckBadge } from './ImageLibrary';
-import { formatBytes, imageFileUrl, imageThumbUrl, imagingApi, teethLabel, type PatientImage } from './imagingApi';
+import { AdjustPanel, MeasurePanel, type SaveState } from './ImagePanels';
+import { formatBytes, imageFileUrl, imageThumbUrl, imagingApi, teethLabel, type AnnotationVersion, type PatientImage } from './imagingApi';
+import { createRenderer, type Renderer, type RendererKind } from './renderer';
+import { cssTransform, insideImage, screenToImage, type Pt } from './viewTransform';
 
 /**
  * Image viewer (Phase 4): one radiograph or photo at a time, decoded in the browser (DICOM included). Contrast
- * (window) and brightness, zoom and pan (mouse, wheel, touch, keyboard), rotation, mirroring and negative. A scale bar
- * appears when the file gives its pixel spacing. The file is fetched without caching and never leaves the browser.
+ * (window) and brightness, sharpening and gamma (drawn by WebGL2, Canvas 2D as the fallback), zoom and pan (mouse,
+ * wheel, touch, keyboard), rotation, mirroring and negative. Measurements (length, angle, bone level), notes and a
+ * calibration are drawn over the image and saved as numbered versions (4b). The file is fetched without caching and
+ * never leaves the browser.
  */
 
 type Phase = { step: 'download' | 'decode' | 'ready' | 'error'; loaded?: number; total?: number; message?: string; ms?: number };
-type Tool = 'pan' | 'window';
+type Tool = 'pan' | 'window' | 'measure';
+type Panel = 'details' | 'measure' | 'adjust';
 interface View {
   zoom: number;
   panX: number;
@@ -31,6 +43,8 @@ interface View {
   center: number;
   width: number;
 }
+/** A finished shape that still needs words (a note) or a true length (calibration). */
+type Prompt = { tool: 'arrow' | 'note' | 'calibrate'; points: Pt[] };
 
 /** EXIF orientation → rotation (clockwise) and mirroring applied before it. */
 const ORIENTATION: Record<number, { rotation: View['rotation']; flip: boolean }> = {
@@ -48,6 +62,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 16;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+const SHARPEN_STEPS = [0, 0.35, 0.7];
 
 export default function ImageViewerPage() {
   const { patientId = '', imageId = '' } = useParams();
@@ -126,18 +141,126 @@ function useStageSize<T extends HTMLElement>() {
   return { ref: setNode, node, ...size };
 }
 
+/** The measurements of an image: the newest saved version, the working copy and an earlier version being looked at. */
+function useAnnotations(image: PatientImage) {
+  const toast = useToast();
+  const editable = image.format !== 'pdf';
+  const history = useAsync(() => (editable ? imagingApi.annotations(image.id) : Promise.resolve(null)), [image.id]);
+  const [base, setBase] = useState<AnnotationVersion | null>(null);
+  const [marks, setMarks] = useState<AnnotationContent>(EMPTY_CONTENT);
+  const [viewing, setViewing] = useState<AnnotationVersion | null>(null);
+  const [save, setSave] = useState<SaveState>({ step: 'idle' });
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    if (history.status !== 'success' || loaded.current) return;
+    loaded.current = true;
+    const latest = history.data?.latest ?? null;
+    setBase(latest);
+    setMarks(latest?.content ?? EMPTY_CONTENT);
+  }, [history]);
+
+  const saved = base?.content ?? EMPTY_CONTENT;
+  const dirty = !sameContent(marks, saved);
+
+  const doSave = async (): Promise<boolean> => {
+    setSave({ step: 'saving' });
+    try {
+      const v = await imagingApi.saveAnnotations(image.id, base?.version ?? 0, marks);
+      setBase(v);
+      setMarks(v.content);
+      setSave({ step: 'idle' });
+      history.reload();
+      toast(`Measurements saved as version ${v.version}`);
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.isConflict && typeof e.body?.latestVersion === 'number') {
+        // Someone saved in between: show their newest version with this user's additions on top, to check and save.
+        try {
+          const latest = await imagingApi.annotationVersion(image.id, e.body.latestVersion);
+          setMarks(mergeOnto(latest.content, saved, marks));
+          setBase(latest);
+          setSave({ step: 'merged', version: latest.version, author: latest.author });
+          history.reload();
+        } catch (inner) {
+          setSave({ step: 'error', message: errorMessage(inner) });
+        }
+        return false;
+      }
+      setSave({ step: 'error', message: errorMessage(e) });
+      return false;
+    }
+  };
+
+  const view = async (version: number | null) => {
+    if (version === null) return setViewing(null);
+    try {
+      setViewing(await imagingApi.annotationVersion(image.id, version));
+    } catch (e) {
+      toast(errorMessage(e));
+    }
+  };
+
+  return {
+    history: history.status === 'success' ? history.data : null,
+    base,
+    marks,
+    setMarks: (next: AnnotationContent | ((c: AnnotationContent) => AnnotationContent)) => {
+      setSave((s) => (s.step === 'error' ? { step: 'idle' } : s));
+      setMarks(next);
+    },
+    dirty,
+    save,
+    doSave,
+    discard: () => {
+      setMarks(saved);
+      setSave({ step: 'idle' });
+    },
+    viewing,
+    view,
+    restore: () => {
+      if (!viewing) return;
+      setMarks(viewing.content);
+      setViewing(null);
+    },
+    shown: viewing?.content ?? marks,
+  };
+}
+
 function ImageWorkbench({ image, images, patientId }: { image: PatientImage; images: PatientImage[]; patientId: string }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const stage = useStageSize<HTMLDivElement>();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const renderer = useRef<Renderer | null>(null);
+  const [rendererKind, setRendererKind] = useState<RendererKind | null>(null);
+  // ?renderer=canvas2d forces the fallback (support and comparison); a lost GPU context also falls back.
+  const [prefer, setPrefer] = useState<RendererKind>(params.get('renderer') === 'canvas2d' ? 'canvas2d' : 'webgl2');
+  const [canvasKey, setCanvasKey] = useState(0);
   const [phase, setPhase] = useState<Phase>({ step: image.format === 'pdf' ? 'ready' : 'download' });
   const [decoded, setDecoded] = useState<DecodedImage | null>(null);
   const [view, setView] = useState<View | null>(null);
+  const [adjust, setAdjust] = useState({ sharpen: 0, gamma: 1 });
   const [tool, setTool] = useState<Tool>(image.radiograph ? 'window' : 'pan');
+  const [panel, setPanel] = useState<Panel>('details');
+  const [measureTool, setMeasureTool] = useState<DraftTool>(image.radiograph ? 'length' : 'arrow');
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [hover, setHover] = useState<Pt | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [renderMs, setRenderMs] = useState<number | null>(null);
   const detail = useAsync(() => imagingApi.detail(image.id), [image.id, image.version]);
+  const ann = useAnnotations(image);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<{ x: number; y: number; mode: Tool; pinch?: number } | null>(null);
+  const dragPoint = useRef<PointRef | null>(null);
+  const downAt = useRef<{ x: number; y: number } | null>(null);
+  const readOnly = ann.viewing !== null;
+  const sideRef = useRef<HTMLElement>(null);
+  // Opening or leaving an earlier version: show the panel from the top, where the read-only notice is.
+  useEffect(() => {
+    sideRef.current?.scrollTo?.({ top: 0 });
+  }, [ann.viewing?.version]);
 
   // Download and decode.
   useEffect(() => {
@@ -188,23 +311,46 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
     if (decoded && !view && stage.width > 0) setView(initialView(decoded));
   }, [decoded, view, stage.width, initialView]);
 
-  // Draw (window, invert) into the canvas; the transform is CSS (GPU), so zoom and pan never redraw.
+  // One renderer per decoded image: the pixels go to the GPU (or into an ImageData) once.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !decoded || !view) return;
+    if (!canvas || !decoded) return;
+    const r = createRenderer(canvas, decoded, prefer);
+    if (!r) {
+      // A canvas that tried WebGL2 cannot give a 2D context: retry on a fresh canvas.
+      if (prefer === 'webgl2') {
+        setPrefer('canvas2d');
+        setCanvasKey((k) => k + 1);
+      } else setPhase({ step: 'error', message: 'This browser cannot draw the image.' });
+      return;
+    }
+    renderer.current = r;
+    setRendererKind(r.kind);
+    const lost = (e: Event) => {
+      e.preventDefault();
+      renderer.current = null;
+      setRendererKind(null);
+      setPrefer('canvas2d');
+      setCanvasKey((k) => k + 1);
+    };
+    canvas.addEventListener('webglcontextlost', lost);
+    return () => {
+      canvas.removeEventListener('webglcontextlost', lost);
+      r.dispose();
+      if (renderer.current === r) renderer.current = null;
+    };
+  }, [decoded, prefer, canvasKey]);
+
+  // Draw the adjustments; the transform is CSS, so zoom and pan never redraw.
+  useEffect(() => {
+    const r = renderer.current;
+    if (!r || !view) return;
     const frame = requestAnimationFrame(() => {
-      const t0 = performance.now();
-      if (canvas.width !== decoded.width) canvas.width = decoded.width;
-      if (canvas.height !== decoded.height) canvas.height = decoded.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const data = ctx.createImageData(decoded.width, decoded.height);
-      renderWindow(decoded, view.center, view.width, view.invert, data.data);
-      ctx.putImageData(data, 0, 0);
-      setRenderMs(Math.round(performance.now() - t0));
+      const ms = r.draw({ center: view.center, width: view.width, invert: view.invert, sharpen: adjust.sharpen, gamma: adjust.gamma });
+      setRenderMs(ms);
     });
     return () => cancelAnimationFrame(frame);
-  }, [decoded, view?.center, view?.width, view?.invert]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rendererKind, canvasKey, view?.center, view?.width, view?.invert, adjust.sharpen, adjust.gamma]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (patch: Partial<View> | ((v: View) => Partial<View>)) => setView((v) => (v ? { ...v, ...(typeof patch === 'function' ? patch(v) : patch) } : v));
 
@@ -216,18 +362,76 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
       return { zoom, panX: px - (px - v.panX) * k, panY: py - (py - v.panY) * k };
     });
 
+  const size = decoded ? { width: decoded.width, height: decoded.height } : { width: 0, height: 0 };
+  const stageSize = { width: stage.width, height: stage.height };
+  /** The image pixel under a pointer. */
+  const imagePoint = (clientX: number, clientY: number): Pt | null => {
+    if (!view || !decoded || !stage.node) return null;
+    const rect = stage.node.getBoundingClientRect();
+    return screenToImage([clientX - rect.left, clientY - rect.top], view, size, stageSize);
+  };
+  const clampToImage = (p: Pt): Pt => [Math.min(size.width, Math.max(0, p[0])), Math.min(size.height, Math.max(0, p[1]))];
+
+  const finishShape = (tool: DraftTool, points: Pt[]) => {
+    setDraft(null);
+    setHover(null);
+    if (tool === 'arrow' || tool === 'note' || tool === 'calibrate') {
+      setPrompt({ tool, points });
+      return;
+    }
+    const item: AnnotationItem = { id: newId(), type: tool, points, tooth: tool === 'boneLevel' && image.teeth.length === 1 ? image.teeth[0]! : null };
+    ann.setMarks((c) => ({ ...c, items: [...c.items, item] }));
+    setSelected(item.id);
+  };
+
+  const addDraftPoint = (p: Pt) => {
+    const points = [...(draft?.tool === measureTool ? draft.points : []), p];
+    if (points.length >= POINTS[measureTool]) finishShape(measureTool, points);
+    else setDraft({ tool: measureTool, points });
+  };
+
   const range = decoded ? Math.max(1, decoded.max - decoded.min) : 1;
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!view) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const mode: Tool = e.button === 2 ? 'window' : tool;
+    if (tool === 'measure' && e.button === 0 && pointers.current.size === 1 && !readOnly) {
+      const p = imagePoint(e.clientX, e.clientY);
+      if (p && insideImage(p, size)) {
+        setSelected(null);
+        addDraftPoint(p);
+        downAt.current = { x: e.clientX, y: e.clientY };
+        drag.current = null;
+        return;
+      }
+    }
+    if (e.button === 0 && tool !== 'measure') setSelected(null);
+    const mode: Tool = e.button === 2 ? 'window' : tool === 'measure' ? 'pan' : tool;
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
+      setDraft(null);
       drag.current = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2, mode: 'pan', pinch: Math.hypot(a!.x - b!.x, a!.y - b!.y) };
     } else drag.current = { x: e.clientX, y: e.clientY, mode };
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragPoint.current) {
+      const p = imagePoint(e.clientX, e.clientY);
+      if (!p) return;
+      const { id, index } = dragPoint.current;
+      const q = clampToImage(p);
+      ann.setMarks((c) =>
+        id === 'calibration'
+          ? c.calibration
+            ? { ...c, calibration: { ...c.calibration, line: c.calibration.line.map((x, i) => (i === index ? q : x)) as [Pt, Pt], mmPerPixel: undefined } }
+            : c
+          : { ...c, items: c.items.map((it) => (it.id === id ? { ...it, points: it.points.map((x, i) => (i === index ? q : x)) } : it)) },
+      );
+      return;
+    }
+    if (tool === 'measure' && draft) {
+      const p = imagePoint(e.clientX, e.clientY);
+      setHover(p ? clampToImage(p) : null);
+    }
     if (!drag.current || !pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const d = drag.current;
@@ -251,17 +455,31 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
     } else set((v) => ({ panX: v.panX + dx, panY: v.panY + dy }));
   };
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    // Press, drag and release draws a two-point shape in one gesture.
+    if (tool === 'measure' && downAt.current && draft?.points.length === 1 && POINTS[draft.tool] === 2 && Math.hypot(e.clientX - downAt.current.x, e.clientY - downAt.current.y) > 8) {
+      const p = imagePoint(e.clientX, e.clientY);
+      if (p) finishShape(draft.tool, [draft.points[0]!, clampToImage(p)]);
+    }
+    downAt.current = null;
+    dragPoint.current = null;
     pointers.current.delete(e.pointerId);
     if (pointers.current.size === 0) drag.current = null;
     else {
       const [p] = [...pointers.current.values()];
-      drag.current = { x: p!.x, y: p!.y, mode: tool };
+      drag.current = { x: p!.x, y: p!.y, mode: tool === 'measure' ? 'pan' : tool };
     }
   };
   const onWheel = (e: WheelEvent<HTMLDivElement>) => {
     if (!view) return;
     const rect = e.currentTarget.getBoundingClientRect();
     zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left - rect.width / 2, e.clientY - rect.top - rect.height / 2);
+  };
+  const onPointDown = (ref: PointRef, e: ReactPointerEvent<SVGElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    stage.node?.setPointerCapture(e.pointerId);
+    dragPoint.current = ref;
+    setSelected(ref.id);
   };
 
   // Wheel zoom must not scroll the page: a non-passive listener.
@@ -289,6 +507,22 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
       ? [{ key: 'file', label: 'Original', window: decoded.window }]
       : [];
 
+  const chooseTool = (t: Tool) => {
+    setTool(t);
+    setDraft(null);
+    if (t === 'measure') setPanel('measure');
+  };
+  const chooseMeasureTool = (t: DraftTool) => {
+    setMeasureTool(t);
+    setDraft(null);
+    setTool('measure');
+  };
+  const removeItem = (id: string) => {
+    if (id === 'calibration') ann.setMarks((c) => ({ ...c, calibration: null }));
+    else ann.setMarks((c) => ({ ...c, items: c.items.filter((i) => i.id !== id) }));
+    setSelected(null);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!view || !decoded) return;
     const step = 40;
@@ -305,7 +539,12 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
       i: () => set((v) => ({ invert: !v.invert })),
       r: () => set((v) => ({ rotation: (((v.rotation + 90) % 360) as View['rotation']) })),
       h: () => set((v) => ({ flip: !v.flip })),
-      w: () => setTool((t) => (t === 'window' ? 'pan' : 'window')),
+      w: () => chooseTool(tool === 'window' ? 'pan' : 'window'),
+      m: () => chooseTool(tool === 'measure' ? (image.radiograph ? 'window' : 'pan') : 'measure'),
+      s: () => setAdjust((a) => ({ ...a, sharpen: SHARPEN_STEPS[(SHARPEN_STEPS.findIndex((x) => x >= a.sharpen - 0.01) + 1) % SHARPEN_STEPS.length]! })),
+      Escape: () => (draft ? setDraft(null) : setSelected(null)),
+      Delete: () => selected && !readOnly && removeItem(selected),
+      Backspace: () => selected && !readOnly && removeItem(selected),
       PageDown: () => go(1),
       PageUp: () => go(-1),
       Home: () => setView(initialView(decoded)),
@@ -318,11 +557,15 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
   };
 
   const spacing = image.dicom?.pixelSpacing ?? null;
+  const scale = resolveScale(ann.shown, spacing);
   const zoomPct = view ? Math.round(view.zoom * 100) : 0;
-  const transform = view ? `translate(-50%, -50%) translate(${view.panX}px, ${view.panY}px) rotate(${view.rotation}deg) scale(${view.flip ? -view.zoom : view.zoom}, ${view.zoom})` : undefined;
+  const transform = view ? cssTransform(view) : undefined;
+  const measurable = image.format !== 'pdf' && phase.step !== 'error';
+  const roundMs = renderMs === null ? null : Math.round(renderMs);
 
   return (
     <div className="image-workbench">
+      <LeaveGuard when={ann.dirty} what="the measurements on this image" onSave={ann.doSave} />
       <div className="image-main">
         {image.format === 'pdf' ? (
           <div className="image-pdf">
@@ -343,10 +586,11 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
               <Segmented<Tool>
                 label="Drag to"
                 value={tool}
-                onChange={setTool}
+                onChange={chooseTool}
                 options={[
                   { value: 'window', label: image.radiograph || image.format === 'dicom' ? 'Contrast' : 'Brightness' },
                   { value: 'pan', label: 'Move' },
+                  { value: 'measure', label: 'Measure' },
                 ]}
               />
               <span className="image-toolbar__sep" />
@@ -392,7 +636,17 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
                   </select>
                 </label>
               )}
-              <Button size="sm" variant="ghost" onClick={() => decoded && setView(initialView(decoded))} disabled={!view} title="Reset (Home)">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (!decoded) return;
+                  setView(initialView(decoded));
+                  setAdjust({ sharpen: 0, gamma: 1 });
+                }}
+                disabled={!view}
+                title="Reset (Home)"
+              >
                 Reset
               </Button>
               <a className="btn btn--ghost btn--sm image-toolbar__end" href={imageFileUrl(image.id, true)} aria-label={`Download ${image.fileName}`}>
@@ -401,25 +655,46 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
             </div>
             <div
               ref={stage.ref}
-              className={cx('image-stage', tool === 'window' ? 'is-window' : 'is-pan', view && view.zoom >= 3 && 'is-pixelated')}
+              className={cx('image-stage', `is-${tool}`, view && view.zoom >= 3 && 'is-pixelated')}
               tabIndex={0}
               role="application"
               aria-roledescription="image viewer"
-              aria-label={`${image.kindLabel} of ${formatDate(image.takenOn)}. Drag to ${tool === 'window' ? 'change contrast' : 'move'}; wheel or pinch to zoom; keys: plus and minus zoom, 0 fit, R rotate, H mirror, I negative, W switches the drag tool, Page Up and Down other images.`}
+              aria-label={`${image.kindLabel} of ${formatDate(image.takenOn)}. Drag to ${tool === 'window' ? 'change contrast' : tool === 'measure' ? 'measure: click to place points' : 'move'}; wheel or pinch to zoom; keys: plus and minus zoom, 0 fit, R rotate, H mirror, I negative, S sharpen, W and M switch the drag tool, Escape cancels, Delete removes the selected measurement, Page Up and Down other images.`}
               data-testid="image-stage"
               data-phase={phase.step}
               data-decode-ms={phase.ms}
-              data-render-ms={renderMs ?? undefined}
+              data-render-ms={roundMs ?? undefined}
+              data-render-us={renderMs === null ? undefined : Math.round(renderMs * 1000)}
+              data-renderer={rendererKind ?? undefined}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
+              onPointerLeave={() => setHover(null)}
               onWheel={onWheel}
-              onDoubleClick={() => view && decoded && set(Math.abs(view.zoom - fitZoom(view.rotation, decoded)) < 0.01 ? { zoom: 1 } : { zoom: fitZoom(view.rotation, decoded), panX: 0, panY: 0 })}
+              onDoubleClick={() => tool !== 'measure' && view && decoded && set(Math.abs(view.zoom - fitZoom(view.rotation, decoded)) < 0.01 ? { zoom: 1 } : { zoom: fitZoom(view.rotation, decoded), panX: 0, panY: 0 })}
               onContextMenu={(e) => e.preventDefault()}
               onKeyDown={onKeyDown}
             >
-              <canvas ref={canvasRef} className="image-canvas" style={{ transform, visibility: view ? 'visible' : 'hidden' }} aria-hidden="true" />
+              <canvas key={canvasKey} ref={canvasRef} className="image-canvas" style={{ transform, visibility: view ? 'visible' : 'hidden' }} aria-hidden="true" />
+              {view && decoded && (
+                <AnnotationLayer
+                  content={ann.shown}
+                  draft={draft}
+                  hover={hover}
+                  view={view}
+                  image={size}
+                  stage={stageSize}
+                  scale={scale}
+                  selected={selected}
+                  readOnly={readOnly}
+                  onSelect={(id) => {
+                    setSelected(id);
+                    if (id) setPanel('measure');
+                  }}
+                  onPointDown={onPointDown}
+                />
+              )}
               {phase.step !== 'ready' && (
                 <div className="image-stage__status" role={phase.step === 'error' ? 'alert' : 'status'}>
                   {phase.step === 'error' ? (
@@ -436,11 +711,19 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
                   )}
                 </div>
               )}
-              {view && decoded && spacing && <ScaleBar mmPerPixel={(view.rotation === 90 || view.rotation === 270 ? spacing[0] : spacing[1]) / view.zoom} />}
+              {view && decoded && tool === 'measure' && !readOnly && (
+                <div className="image-stage__hint" role="status" data-testid="measure-hint">
+                  {draftHint(draft, draft?.tool ?? measureTool)} · Esc cancels
+                </div>
+              )}
+              {readOnly && ann.viewing && <div className="image-stage__hint is-readonly">Version {ann.viewing.version}, read-only</div>}
+              {view && decoded && scale && <ScaleBar mmPerPixel={(view.rotation === 90 || view.rotation === 270 ? scale.mmY : scale.mmX) / view.zoom} />}
               {view && decoded && (
                 <div className="image-stage__readout" aria-hidden="true">
                   {decoded.grey ? `W ${Math.round(view.width)} · C ${Math.round(view.center)}` : `Contrast ${Math.round((256 / view.width) * 100)}%`}
                   {view.invert && ' · negative'}
+                  {adjust.sharpen > 0 && ' · sharpened'}
+                  {adjust.gamma !== 1 && ` · γ ${adjust.gamma.toFixed(2)}`}
                 </div>
               )}
             </div>
@@ -456,10 +739,142 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
           </nav>
         )}
       </div>
-      <ImageInfo image={image} detail={detail.status === 'success' ? detail.data : null} phase={phase} renderMs={renderMs} decoded={decoded} />
+      <aside ref={sideRef} className="image-side" aria-label="About this image">
+        {measurable && (
+          <div className="image-tabs" role="tablist" aria-label="Image panels">
+            {(
+              [
+                ['details', 'Details'],
+                ['measure', `Measure${ann.shown.items.length ? ` (${ann.shown.items.length})` : ''}`],
+                ['adjust', 'Adjust'],
+              ] as const
+            ).map(([key, label]) => (
+              <button key={key} type="button" role="tab" id={`image-tab-${key}`} aria-controls={`image-panel-${key}`} aria-selected={panel === key} className={cx('image-tab', panel === key && 'is-active')} onClick={() => setPanel(key)}>
+                {label}
+                {key === 'measure' && ann.dirty && <span className="image-tab__dot" aria-label="(not saved)" />}
+              </button>
+            ))}
+          </div>
+        )}
+        <div role={measurable ? 'tabpanel' : undefined} id={`image-panel-${panel}`} aria-labelledby={measurable ? `image-tab-${panel}` : undefined}>
+          {panel === 'measure' && measurable ? (
+            <MeasurePanel
+              content={ann.shown}
+              scale={scale}
+              tool={measureTool}
+              onTool={chooseMeasureTool}
+              measuring={tool === 'measure'}
+              selected={selected}
+              onSelect={setSelected}
+              onRemove={removeItem}
+              onTooth={(id, tooth) => ann.setMarks((c) => ({ ...c, items: c.items.map((i) => (i.id === id ? { ...i, tooth } : i)) }))}
+              onClearCalibration={() => removeItem('calibration')}
+              teeth={image.teeth}
+              history={ann.history}
+              base={ann.base}
+              dirty={ann.dirty}
+              save={ann.save}
+              onSave={() => void ann.doSave()}
+              onDiscard={ann.discard}
+              viewing={ann.viewing}
+              onView={(v) => void ann.view(v)}
+              onRestore={ann.restore}
+              canEdit
+            />
+          ) : panel === 'adjust' && measurable ? (
+            <AdjustPanel
+              sharpen={adjust.sharpen}
+              gamma={adjust.gamma}
+              onSharpen={(sharpen) => setAdjust((a) => ({ ...a, sharpen }))}
+              onGamma={(gamma) => setAdjust((a) => ({ ...a, gamma }))}
+              onReset={() => setAdjust({ sharpen: 0, gamma: 1 })}
+              renderer={rendererKind}
+              renderMs={renderMs}
+              colour={!decoded?.grey}
+            />
+          ) : (
+            <ImageInfo image={image} detail={detail.status === 'success' ? detail.data : null} phase={phase} renderMs={roundMs} decoded={decoded} />
+          )}
+        </div>
+      </aside>
+      <ShapePrompt
+        prompt={prompt}
+        onCancel={() => setPrompt(null)}
+        onDone={(value) => {
+          if (!prompt) return;
+          if (prompt.tool === 'calibrate') ann.setMarks((c) => ({ ...c, calibration: { line: [prompt.points[0]!, prompt.points[1]!], knownMm: Number(value) } }));
+          else {
+            const item: AnnotationItem = { id: newId(), type: prompt.tool, points: prompt.points, text: value };
+            ann.setMarks((c) => ({ ...c, items: [...c.items, item] }));
+            setSelected(item.id);
+          }
+          setPrompt(null);
+          setPanel('measure');
+        }}
+      />
     </div>
   );
 }
+
+/** Asks for the words of a note or the true length of a calibration line. */
+function ShapePrompt({ prompt, onCancel, onDone }: { prompt: Prompt | null; onCancel: () => void; onDone: (value: string) => void }) {
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setValue('');
+    setError(null);
+  }, [prompt]);
+  const calibrate = prompt?.tool === 'calibrate';
+  const submit = () => {
+    const v = value.trim();
+    if (calibrate) {
+      const mm = Number(v.replace(',', '.'));
+      if (!Number.isFinite(mm) || mm < 0.1 || mm > 300) return setError('Give the true length in millimetres, between 0.1 and 300.');
+      return onDone(String(mm));
+    }
+    if (!v) return setError('Write the note.');
+    if (v.length > 120) return setError('Keep the note under 120 characters.');
+    onDone(v);
+  };
+  return (
+    <Dialog
+      open={prompt !== null}
+      onClose={onCancel}
+      title={calibrate ? 'Calibrate the image' : 'Add a note'}
+      description={calibrate ? 'How long is the object you drew the line along? Lengths on this image will then be in millimetres.' : 'The note is shown on the image and saved with the measurements.'}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button onClick={submit}>{calibrate ? 'Calibrate' : 'Add note'}</Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <TextField
+          label={calibrate ? 'True length (mm)' : 'Note'}
+          inputMode={calibrate ? 'decimal' : 'text'}
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
+          error={error ?? undefined}
+          hint={calibrate ? 'For example 10 for a 10 mm implant, or the length of a file.' : 'Up to 120 characters.'}
+          maxLength={calibrate ? 8 : 120}
+          autoComplete="off"
+        />
+      </form>
+    </Dialog>
+  );
+}
+
 
 /** A bar of a round length (1, 2, 5, 10… mm) between about 60 and 160 screen pixels. */
 function ScaleBar({ mmPerPixel }: { mmPerPixel: number }) {
@@ -494,7 +909,7 @@ function ImageInfo({
 }) {
   const teeth = teethLabel(image.teeth);
   return (
-    <aside className="image-info" aria-label="About this image">
+    <div className="image-info">
       <dl className="image-info__list">
         <dt>Taken</dt>
         <dd>
@@ -567,6 +982,6 @@ function ImageInfo({
         </section>
       )}
       <p className="field__hint">Viewing is recorded in the audit trail. The picture is for review alongside the clinical examination; it is not a diagnosis.</p>
-    </aside>
+    </div>
   );
 }

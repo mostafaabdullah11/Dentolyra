@@ -206,6 +206,13 @@ function ImageTile({ image, onEdit, onRemove }: { image: PatientImage; onEdit: (
               </Badge>
             </span>
           )}
+          {image.measurements > 0 && (
+            <span title={`Saved measurements, version ${image.annotationVersion}`}>
+              <Badge tone="neutral" dot={false}>
+                {image.measurements} measurement{image.measurements === 1 ? '' : 's'}
+              </Badge>
+            </span>
+          )}
           {image.format === 'dicom' && !image.viewable && (
             <Badge tone="neutral" dot={false}>
               Download to view

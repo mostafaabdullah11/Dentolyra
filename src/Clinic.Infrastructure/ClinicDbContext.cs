@@ -63,6 +63,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<StoredFileChunk> StoredFileChunks => Set<StoredFileChunk>();
     public DbSet<PatientImage> Images => Set<PatientImage>();
     public DbSet<ImageCorrection> ImageCorrections => Set<ImageCorrection>();
+    public DbSet<ImageAnnotationSet> ImageAnnotations => Set<ImageAnnotationSet>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -252,6 +253,14 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.HasOne<PatientImage>().WithMany().HasForeignKey(x => x.ImageId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.Before).HasColumnType("jsonb");
             e.Property(x => x.After).HasColumnType("jsonb");
+        });
+        b.Entity<ImageAnnotationSet>(e =>
+        {
+            e.ToTable("ImageAnnotations");
+            e.HasIndex(x => new { x.ImageId, x.Number }).IsUnique();
+            e.HasOne<PatientImage>().WithMany().HasForeignKey(x => x.ImageId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Content).HasColumnType("jsonb");
+            e.ToTable(t => t.HasCheckConstraint("ck_annotation_number", "\"Number\" >= 1"));
         });
         b.Entity<IssuedDocument>(e =>
         {

@@ -514,6 +514,42 @@ namespace Clinic.Infrastructure.Migrations
                     b.ToTable("FollowUpContacts", "clinic");
                 });
 
+            modelBuilder.Entity("Clinic.Domain.ImageAnnotationSet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ImageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ItemCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImageId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("ImageAnnotations", "clinic", t =>
+                        {
+                            t.HasCheckConstraint("ck_annotation_number", "\"Number\" >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Clinic.Domain.ImageCorrection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2000,6 +2036,15 @@ namespace Clinic.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clinic.Domain.ImageAnnotationSet", b =>
+                {
+                    b.HasOne("Clinic.Domain.PatientImage", null)
+                        .WithMany()
+                        .HasForeignKey("ImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

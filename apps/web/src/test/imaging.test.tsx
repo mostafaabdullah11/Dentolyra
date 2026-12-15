@@ -58,6 +58,8 @@ const radiograph = (id: string, kind: PatientImage['kind'], kindLabel: string, t
   uploadedAt: `${takenOn}T09:00:00Z`,
   version: 1,
   corrections: 0,
+  annotationVersion: 0,
+  measurements: 0,
   canRemove: true,
   ...extra,
 });
@@ -409,5 +411,138 @@ describe('Phase 4a — image file helpers', () => {
     expect(teethLabel([11, 13, 14, 15, 21])).toBe('11, 13–15 · 21');
     expect(teethLabel([])).toBe('');
     expect([formatBytes(500), formatBytes(1_590_000)]).toEqual(['1 KB', '1.5 MB']);
+  });
+});
+
+describe('Phase 4b — measurements in the viewer', () => {
+  const savedV2 = {
+    version: 2,
+    author: 'Dr. Layla Ahmed',
+    createdAt: '2026-11-23T09:00:00Z',
+    itemCount: 2,
+    content: {
+      calibration: { line: [[0, 0], [2, 0]], knownMm: 1, mmPerPixel: 0.5 },
+      items: [
+        { id: 'a', type: 'length', points: [[0, 0], [2, 0]] },
+        { id: 'b', type: 'boneLevel', points: [[1, 0], [1, 0.5], [1, 2]], tooth: 16 },
+      ],
+    },
+  };
+
+  function setup(routes: Record<string, unknown> = {}) {
+    const buffer = dicomFile(SYNTAX.explicitLE, (w) => {
+      header(w);
+      pixels16(w, [0, 100, 4095, 2048, 1000, 3000]);
+    });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      putImageData: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    const api = mockApi({
+      'GET /api/doctor/patients/p1/images': { patient, images: [{ ...pa, annotationVersion: 2, measurements: 2 }], removed: 0 },
+      'GET /api/doctor/images/i1': { image: pa, corrections: [] },
+      'GET /api/doctor/images/i1/file': () => new Response(buffer, { status: 200, headers: { 'Content-Type': 'application/dicom', 'Content-Length': String(buffer.byteLength) } }),
+      'GET /api/doctor/images/i1/annotations': {
+        latest: savedV2,
+        versions: [
+          { version: 2, author: 'Dr. Layla Ahmed', createdAt: '2026-11-23T09:00:00Z', itemCount: 2 },
+          { version: 1, author: 'Dr. Omar Ibrahim', createdAt: '2026-11-22T12:00:00Z', itemCount: 1 },
+        ],
+      },
+      'GET /api/doctor/images/i1/annotations/1': { version: 1, author: 'Dr. Omar Ibrahim', createdAt: '2026-11-22T12:00:00Z', itemCount: 1, content: { calibration: null, items: [{ id: 'n', type: 'note', points: [[1, 1]], text: 'Check distal margin' }] } },
+      ...routes,
+    });
+    renderApp('/doctor/patients/p1/images/i1', fakeSession('Doctor'));
+    return api;
+  }
+
+  async function openMeasure() {
+    const stage = await screen.findByTestId('image-stage');
+    await waitFor(() => expect(stage).toHaveAttribute('data-render-ms'));
+    await userEvent.click(screen.getByRole('tab', { name: /Measure/ }));
+    return within(screen.getByRole('tabpanel'));
+  }
+
+  it('shows the saved version with calibrated values, and saves an edit as the next version', async () => {
+    const { calls } = setup({ 'POST /api/doctor/images/i1/annotations': { ...savedV2, version: 3, itemCount: 1, content: { ...savedV2.content, items: [savedV2.content.items[1]] } } });
+    const panel = await openMeasure();
+    expect(screen.getByRole('tab', { name: 'Measure (2)' })).toHaveAttribute('aria-selected', 'true');
+    expect(panel.getByTestId('measure-scale')).toHaveTextContent('Calibrated on a known length of 1 mm');
+    expect(panel.getByText('1 mm')).toBeInTheDocument(); // 2 px × 0.5 mm
+    expect(panel.getByText('Bone level · tooth 16')).toBeInTheDocument();
+    expect(panel.getByText('Bone loss 25% of the root length, coronal third · 0.3 of 1 mm')).toBeInTheDocument();
+    expect(panel.getByTestId('measure-status')).toHaveTextContent('Saved as version 2 by Dr. Layla Ahmed');
+    expect(screen.getByTestId('annotation-layer').querySelectorAll('[data-item]')).toHaveLength(2);
+
+    await userEvent.click(panel.getByRole('button', { name: 'Remove length 1 mm' }));
+    expect(panel.getByTestId('measure-status')).toHaveTextContent('Changes not saved yet.');
+    await userEvent.click(panel.getByRole('button', { name: 'Save as version 3' }));
+    expect(await screen.findByText('Measurements saved as version 3')).toBeInTheDocument();
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(post.body).toEqual({ baseVersion: 2, content: { calibration: { line: [[0, 0], [2, 0]], knownMm: 1 }, items: [{ id: 'b', type: 'boneLevel', points: [[1, 0], [1, 0.5], [1, 2]], text: null, tooth: 16 }] } });
+    expect(panel.getByTestId('measure-status')).toHaveTextContent('Saved as version 3');
+  });
+
+  it('keeps a colleague’s newer version and puts the user’s additions on top when both saved', async () => {
+    const theirs = { ...savedV2, version: 3, author: 'Dr. Omar Ibrahim', content: { calibration: savedV2.content.calibration, items: [{ id: 'o', type: 'angle', points: [[0, 0], [1, 1], [2, 0]] }] } };
+    setup({
+      'POST /api/doctor/images/i1/annotations': () => new Response(JSON.stringify({ title: 'Changed elsewhere', status: 409, detail: 'Someone saved…', latestVersion: 3 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+      'GET /api/doctor/images/i1/annotations/3': theirs,
+    });
+    const panel = await openMeasure();
+    await userEvent.click(panel.getByRole('button', { name: 'Remove calibration' }));
+    await userEvent.click(panel.getByRole('button', { name: 'Save as version 3' }));
+    expect(await panel.findByText('Dr. Omar Ibrahim saved version 3 while you were working')).toBeInTheDocument();
+    // Omar's angle is shown; the removed calibration (this user's change) is carried over.
+    expect(within(panel.getByRole('list', { name: 'Measurements and notes' })).getByText('Angle')).toBeInTheDocument();
+    expect(panel.queryByText('Bone level · tooth 16')).not.toBeInTheDocument();
+    expect(panel.getByTestId('measure-scale')).toHaveTextContent('Pixel spacing from the file');
+    expect(panel.getByRole('button', { name: 'Save as version 4' })).toBeEnabled();
+  });
+
+  it('opens an earlier version read-only and can bring it back as the working copy', async () => {
+    setup();
+    const panel = await openMeasure();
+    await userEvent.click(panel.getByText('Earlier versions (1)'));
+    await userEvent.click(panel.getByRole('button', { name: 'View version 1' }));
+    expect(await panel.findByText('Version 1, read-only')).toBeInTheDocument();
+    expect(panel.getByText('“Check distal margin”')).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('image-stage')).getByText('Version 1, read-only')).toBeInTheDocument();
+    await userEvent.click(panel.getByRole('button', { name: 'Use this version' }));
+    expect(panel.getByTestId('measure-status')).toHaveTextContent('Changes not saved yet.');
+    expect(panel.getByRole('button', { name: 'Remove note Check distal margin' })).toBeInTheDocument();
+  });
+
+  it('asks before leaving the image with unsaved measurements', async () => {
+    setup();
+    const panel = await openMeasure();
+    await userEvent.click(panel.getByRole('button', { name: 'Remove length 1 mm' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Patient record' }));
+    const ask = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+    expect(ask).toHaveTextContent('the measurements on this image');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByTestId('image-stage')).toBeInTheDocument();
+    expect(panel.getByTestId('measure-status')).toHaveTextContent('Changes not saved yet.');
+    await userEvent.click(screen.getByRole('link', { name: 'Patient record' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Leave without saving?' })).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(screen.queryByTestId('image-stage')).not.toBeInTheDocument());
+  });
+
+  it('switches the drag tool to Measure from the toolbar and shows what to click', async () => {
+    setup();
+    const stage = await screen.findByTestId('image-stage');
+    await waitFor(() => expect(stage).toHaveAttribute('data-render-ms'));
+    await userEvent.click(screen.getByRole('button', { name: 'Measure' }));
+    expect(screen.getByRole('tab', { name: /Measure/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('measure-hint')).toHaveTextContent('Length: click the start (1 of 2) · Esc cancels');
+    await userEvent.click(screen.getByRole('button', { name: 'Bone level' }));
+    expect(screen.getByTestId('measure-hint')).toHaveTextContent('Bone level: click the cemento-enamel junction (1 of 3)');
+    await userEvent.click(screen.getByRole('tab', { name: 'Adjust' }));
+    expect(screen.getByTestId('renderer-info')).toHaveTextContent(/^Drawn by the processor \(Canvas 2D/);
+    fireEvent.change(screen.getByRole('slider', { name: 'Sharpen' }), { target: { value: '0.5' } });
+    expect(within(stage).getByText(/· sharpened$/)).toBeInTheDocument();
   });
 });

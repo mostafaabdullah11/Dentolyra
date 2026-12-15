@@ -229,6 +229,17 @@ public static class PatientTimeline
                     $"Reason: {x.RemovedReason}", Name(x.RemovedBy), null, "warning", rank: 5));
         }
 
+        // ---- Measurements over images (Phase 4b): each saved version. Open ones link back to the image. ----
+        var imageIds = images.Select(i => i.Id).ToList();
+        var marks = await db.ImageAnnotations.AsNoTracking().Where(a => imageIds.Contains(a.ImageId)).ToListAsync();
+        foreach (var a in marks)
+        {
+            var img = images.First(i => i.Id == a.ImageId);
+            var prefix = img.RemovedAt is null ? "imagem" : "imagemx";
+            events.Add(E($"{prefix}-{a.ImageId}.{a.Number}", a.CreatedAt, TimelineTypes.Imaging, $"Measurements saved: {Imaging.KindLabel(img.Kind)}",
+                $"Version {a.Number} · {Annotations.Describe(Annotations.Parse(a.Content))}", Name(a.AuthorId), img.VisitId, rank: 6));
+        }
+
         var ordered = events.OrderByDescending(e => e.At).ThenBy(e => e.Rank).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();
         return ordered.Count > MaxEvents ? (ordered.Take(MaxEvents).ToList(), true) : (ordered, false);
     }

@@ -6,7 +6,7 @@ Status: design note written before implementation (2026-12-14), under the owner'
 | Slice | Scope | Status |
 |---|---|---|
 | 4a | Encrypted file vault; images and documents in the record (X-rays, photos, PDFs, DICOM) linked to visit and teeth; server checks per format; DICOM header reading with a wrong-patient check; photo location data removed; thumbnails; timeline; synthetic demo radiographs; a first viewer (contrast, zoom, pan, rotate, mirror, negative, scale bar, filmstrip) | Done `d74df63` |
-| 4b | Viewer upgrade: WebGL2 rendering, gamma and sharpen; calibrated measurement; annotations saved in versions | Next |
+| 4b | Viewer upgrade: WebGL2 rendering, gamma and sharpen; calibrated measurement (length, angle, bone level); annotations saved in versions | Done (Phase 4b commit, see git log) |
 | 4c | Comparison (side by side with linked zoom, overlay with opacity and swipe); full-mouth series mount; images of a tooth from the dental chart | Planned |
 | 4d | Sharing chosen images with the patient portal, with a plain-language note; audited | Planned |
 
@@ -15,6 +15,58 @@ Status: design note written before implementation (2026-12-14), under the owner'
 - **Viewer: Canvas 2D, not yet WebGL2.** 4a ships a Canvas 2D viewer: the DICOM linear window (or brightness/contrast for photos) is applied in JavaScript into an `ImageData` only when contrast or the negative changes; zoom, pan, rotation and mirroring are a CSS transform of the canvas, so they never redraw. Measured on the seeded 1025 × 775 radiographs and a 3000 × 1500 synthetic image (see `docs/perf/phase4a-imaging.json`), this is fast enough for these sizes. WebGL2 stays the plan for 4b, where gamma, sharpen and very large panoramic or cephalometric images need it.
 - **DICOM coverage in the browser:** explicit and implicit VR little endian, explicit big endian, nested sequences, 8/16/32-bit native pixels (signed or unsigned, stored-bit masking, rescale), MONOCHROME1/2, RGB (interleaved and planar), YBR_FULL and YBR_FULL_422, RLE lossless, JPEG baseline (the browser's decoder). JPEG lossless, JPEG-LS and JPEG 2000 files are stored and downloadable, and the viewer says plainly that it cannot show them. Multi-frame files show the first frame.
 - **Demonstration radiographs are synthetic and stylised.** They are generated from the procedural tooth model (`apps/web/scripts/demo-radiographs.ts`), not from any person, and are labelled as such in the record. They look like radiographs but are not clinically realistic.
+
+## What 4b delivered (2026-12-15)
+- **WebGL2 rendering, as designed.**
+  - One shader pass applies the unsharp mask, window, gamma and negative at the image's resolution; zoom and rotation stay CSS.
+  - Measured on the laptop's integrated Intel UHD GPU in two runs (`docs/perf/phase4b-viewer.json`; the second under heavy load). On a 3000 × 1500 image the contrast redraw median was 3.7–5.2 ms with WebGL2, against 67–189 ms on Canvas 2D. With sharpening and gamma it was 7.1–8.3 ms, against 339–960 ms.
+  - The Canvas 2D fallback is correct (E2E 20 compares the two pixel by pixel within one level) but slow with sharpening. It is a fallback only.
+- **Measurement:**
+  - Tools: calibration, length, angle, bone level, arrow note and note. Points can be dragged; a press-drag-release draws a two-point shape in one gesture.
+  - Escape cancels and Delete removes the selected item. The panel lists every value with its meaning and the scale source.
+- **Versions:**
+  - `ImageAnnotations` is append-only. A trigger enforces consecutive numbers and refuses removed images, and a unique index decides races.
+  - A crossing save is refused (409 with the newest number). The client then shows the colleague's version with the user's new items on top; edits to existing items are not carried over, and it says so.
+  - Earlier versions open read-only and can be restored as a new version. Saves appear in the timeline and the library shows a count.
+- **Deviation:** measurement points are placed with a pointer (mouse, pen or touch). Keyboard placement is in the backlog; keyboard users can review, remove and save from the list.
+
+## 4b design: rendering, measurement and annotations (2026-12-15)
+
+### Where the GPU draws
+1. **Shader draws the whole stage (zoom, pan and rotation in the shader).**
+   - One canvas the size of the stage, and filtering at any zoom.
+   - But all the verified 4a interaction (CSS transform, pinch, keyboard, scale bar) would be rewritten.
+   - The 32-bit float texture would need the optional `OES_texture_float_linear` extension to filter.
+2. **Shader draws at the image's own resolution; zoom, pan and rotation stay a CSS transform.** **Chosen.**
+   - Each canvas pixel is one image pixel, so the shader reads exact texels (`texelFetch`), with no filtering and no extension needed.
+   - The sharpen kernel works in image pixels, where it belongs clinically: the result does not change with zoom.
+   - The interaction code is unchanged.
+   - Canvas 2D stays the fallback (no WebGL2, or an image larger than the GPU's texture limit) and runs the same arithmetic on the CPU.
+
+### Where annotations live
+1. SVG inside the transformed element: it stays aligned for free, but labels would turn and mirror with the image.
+2. A canvas overlay: no DOM, so no hit testing, focus or accessible names.
+3. **SVG over the stage in screen pixels, with points mapped through the same transform as the canvas.** **Chosen.**
+   - Labels stay upright and the same size, and lines stay one width at any zoom.
+   - The mapping (`viewTransform.ts`) is a pure function that is tested against the CSS transform.
+
+### Measurement safety
+- **Lengths are in millimetres only when the image is calibrated.** Otherwise they show in pixels, labelled as not calibrated.
+- **Calibration source, in order:**
+  1. A line the dentist draws over an object of known size (an implant, a file, a ruler).
+  2. The pixel spacing in the DICOM file.
+  3. None.
+- A drawn calibration takes precedence because detector spacing ignores magnification (roughly 1.05–1.3 depending on the projection). The viewer says which source is in use.
+- **Bone level tool (new):** three points (cemento-enamel junction, bone crest, apex) give radiographic bone loss as a percentage of root length, and which third of the root it reaches.
+  - A ratio needs no calibration, so it works on magnified or uncalibrated images.
+  - It is a measurement shown to the dentist, never a stage or a diagnosis.
+- Measurements are data over the image and never burned into the pixels.
+
+### Versions
+- `ImageAnnotations` is append-only, one row per saved set, numbered 1, 2, 3 per image (unique index).
+- A save names the version it was based on. If someone saved in between, the save is refused with the latest version number, so two dentists cannot silently overwrite each other.
+- Earlier versions can be opened read-only.
+- The server re-serialises a typed model (unknown fields dropped), checks that points lie on the image, and limits counts and text length.
 
 ## Goal
 Every image of a patient is stored safely in one place, found quickly by visit, tooth and type, viewed with the tools a dentist uses every day, and compared over time. It is never altered, and is shared with the patient only by choice.

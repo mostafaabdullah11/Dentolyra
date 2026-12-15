@@ -1,6 +1,8 @@
 import type { PatientSummary } from '../../data/model';
 import { api } from '../../lib/api';
 import { downloadFile, uploadForm } from '../../lib/transfer';
+import type { AnnotationContent } from './annotations';
+import { toRequest } from './annotations';
 import { decodeDicom, parseDicom, renderWindow, type DicomInfo } from './dicom';
 
 /** A radiograph, photo or document in the patient record (Phase 4). */
@@ -42,7 +44,24 @@ export interface PatientImage {
   uploadedAt: string;
   version: number;
   corrections: number;
+  /** Newest saved measurement version (0: none) and how many measurements and notes it holds. */
+  annotationVersion: number;
+  measurements: number;
   canRemove: boolean;
+}
+
+/** One saved version of the measurements over an image (Phase 4b). */
+export interface AnnotationVersion {
+  version: number;
+  author: string;
+  createdAt: string;
+  itemCount: number;
+  content: AnnotationContent;
+}
+
+export interface AnnotationHistory {
+  latest: AnnotationVersion | null;
+  versions: Omit<AnnotationVersion, 'content'>[];
 }
 
 export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'pdf' | 'dicom';
@@ -117,6 +136,10 @@ export const imagingApi = {
     if (u.thumbnail) form.append('thumbnail', u.thumbnail, 'preview');
     return uploadForm<PatientImage>(`/api/doctor/patients/${patientId}/images`, form, onProgress, signal);
   },
+  annotations: (id: string) => api.get<AnnotationHistory>(`/api/doctor/images/${id}/annotations`),
+  annotationVersion: (id: string, version: number) => api.get<AnnotationVersion>(`/api/doctor/images/${id}/annotations/${version}`),
+  saveAnnotations: (id: string, baseVersion: number, content: AnnotationContent) =>
+    api.post<AnnotationVersion>(`/api/doctor/images/${id}/annotations`, { baseVersion, content: toRequest(content) }),
   download: (id: string, onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal) => downloadFile(imageFileUrl(id), 'image', onProgress, signal),
 };
 
