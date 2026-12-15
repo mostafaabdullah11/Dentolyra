@@ -26,7 +26,7 @@ Every workflow runs end to end through the browser, an ASP.NET Core API and Post
 2. Double-click **`start-demo.cmd`** or run `.\start-demo.ps1 -Fresh`. `-Fresh` reloads the demo data dated today; leave it out to keep your data.
 3. The browser opens http://localhost:5273. To stop, run `.\stop-demo.ps1`, which stops only the processes the demo started.
 
-Requirements: .NET SDK 10, Node 24, and a local PostgreSQL 16+ on port 5432. The script creates its own role and databases using your saved `psql` credentials.
+Requirements: .NET SDK 10, Node 24, and a local PostgreSQL 16+ on port 5432. The script creates its own role and databases using your saved `psql` credentials. The build needs any .NET 10 SDK (`global.json` rolls forward from 10.0.100), but VS Code's C# Dev Kit 11.12+ needs SDK **10.0.400 or newer** for its workspace tooling. If C# Doctor reports "Install exited with code 1", its SDK installer was not allowed to elevate: run the installer again and accept the Windows administrator prompt. It installs side by side and keeps your existing SDKs.
 
 | What | Where |
 |---|---|

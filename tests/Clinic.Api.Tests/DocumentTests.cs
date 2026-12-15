@@ -89,7 +89,7 @@ public sealed class DocumentTests(ClinicApiFactory f)
 
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
-        var ex = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync($"UPDATE clinic.\"IssuedDocuments\" SET \"ContentHash\" = 'x' WHERE \"Code\" = '{code}'"));
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync($"UPDATE clinic.\"IssuedDocuments\" SET \"ContentHash\" = 'x' WHERE \"Code\" = {code}"));
         Assert.StartsWith("immutable:", ex.MessageText);
         Assert.True(await db.Audit.AnyAsync(a => a.Action == "DocumentPrinted" && a.Detail == code));
         Assert.False(await db.Audit.AnyAsync(a => a.Action == "DocumentDetailChecked" && a.Detail!.Contains("Guess"))); // typed values are never stored
