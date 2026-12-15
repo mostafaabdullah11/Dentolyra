@@ -7,13 +7,18 @@
 		header_up X-Forwarded-Proto {scheme}
 	}
 	header -Server
-	# 3D scan uploads may be up to 100 MiB (the API enforces the exact limit); everything else stays at 25 MB.
+	# 3D scan uploads may be up to 100 MiB and images (X-rays, photos, documents) up to 60 MiB plus a preview; the API
+	# enforces the exact limits. Everything else stays at 25 MB.
 	@scanUpload path_regexp ^/api/doctor/patients/[^/]+/scans$
 	request_body @scanUpload {
 		max_size 110MB
 	}
-	@notScanUpload not path_regexp ^/api/doctor/patients/[^/]+/scans$
-	request_body @notScanUpload {
+	@imageUpload path_regexp ^/api/doctor/patients/[^/]+/images$
+	request_body @imageUpload {
+		max_size 66MB
+	}
+	@otherRequests not path_regexp ^/api/doctor/patients/[^/]+/(scans|images)$
+	request_body @otherRequests {
 		max_size 25MB
 	}
 	log {

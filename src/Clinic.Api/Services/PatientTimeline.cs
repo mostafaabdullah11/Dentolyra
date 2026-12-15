@@ -211,6 +211,24 @@ public static class PatientTimeline
                     $"Reason: {x.RemovedReason}", Name(x.RemovedBy), null, "warning", rank: 5));
         }
 
+        // ---- Images (Phase 4): radiographs, photos and documents, added and removed (with the reason). ----
+        var images = await db.Images.AsNoTracking().Where(x => x.PatientId == patientId).ToListAsync();
+        foreach (var x in images)
+        {
+            var what = Imaging.KindLabel(x.Kind);
+            var taken = $"Taken {x.TakenOn.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
+            if (x.Teeth.Length > 0) taken += $" · teeth {string.Join(", ", x.Teeth)}";
+            var lines = new List<string>();
+            if (x.PatientCheck == "confirmed") lines.Add($"The file named a different patient; confirmed: {x.MismatchReason}");
+            // "image-" ids can be opened; an image removed later keeps its entry under "imagex-" (the file is no longer served).
+            events.Add(E($"{(x.RemovedAt is null ? "image" : "imagex")}-{x.Id}", x.UploadedAt, TimelineTypes.Imaging, $"Image added: {what}",
+                string.IsNullOrWhiteSpace(x.Note) ? taken : $"{taken} · {x.Note}", Name(x.UploadedBy), x.VisitId,
+                x.PatientCheck == "confirmed" ? "warning" : null, lines, rank: 5));
+            if (x.RemovedAt is { } removed)
+                events.Add(E($"imager-{x.Id}", removed, TimelineTypes.Imaging, $"Image removed: {what}",
+                    $"Reason: {x.RemovedReason}", Name(x.RemovedBy), null, "warning", rank: 5));
+        }
+
         var ordered = events.OrderByDescending(e => e.At).ThenBy(e => e.Rank).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();
         return ordered.Count > MaxEvents ? (ordered.Take(MaxEvents).ToList(), true) : (ordered, false);
     }

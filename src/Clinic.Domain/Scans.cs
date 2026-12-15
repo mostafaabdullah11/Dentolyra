@@ -33,6 +33,8 @@ public sealed class PatientScan
     public double SizeY { get; set; }
     public double SizeZ { get; set; }
     public int ChunkCount { get; set; }
+    /// <summary>The encrypted copy in the file vault (Phase 4). Null for scans stored before the vault, whose content is in <see cref="ScanChunk"/> rows.</summary>
+    public Guid? FileId { get; set; }
     public Guid UploadedBy { get; set; }
     public DateTimeOffset UploadedAt { get; set; }
     public DateTimeOffset? RemovedAt { get; set; }

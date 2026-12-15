@@ -28,6 +28,11 @@ services:
     environment:
       ConnectionStrings__Clinic: Host=db;Port=5432;Database=dental_clinic;Username=dental_clinic;Password=${DB_PASSWORD}
       Otp__HashKey: ${OTP_HASH_KEY:?set OTP_HASH_KEY (>= 32 random characters)}
+      # File vault master keys (X-rays, photos, documents and 3D scans are stored encrypted with them). Two slots allow
+      # rotation: add the new key as the other slot, point STORAGE_CURRENT_KEY at it, keep the old one so older files open.
+      Storage__CurrentKey: ${STORAGE_CURRENT_KEY:-k1}
+      Storage__Keys__k1: ${STORAGE_KEY_K1:?set STORAGE_KEY_K1 (base64 of 32 random bytes)}
+      Storage__Keys__k2: ${STORAGE_KEY_K2:-}
       Proxy__TrustForwardedHeaders: "true"
       Sessions__CookieSecure: Always
       Database__MigrateOnStartup: "true"

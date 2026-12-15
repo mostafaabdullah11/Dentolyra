@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Outlet, type RouteObject } from 'react-router';
+import { Outlet, ScrollRestoration, type RouteObject } from 'react-router';
 import { LoadingState } from './components/ui/States';
 import { RequireRole } from './auth/RequireRole';
 import type { Role } from './auth/roles';
@@ -39,6 +39,13 @@ const crumb = (text: string): RouteHandle => ({ crumb: text });
 
 // The scan viewer brings three.js and its loaders: loaded only when a scan is opened.
 const ScanViewerPage = lazy(() => import('./features/scans/ScanViewer'));
+// The image viewer brings the DICOM decoder: loaded only when an image is opened.
+const ImageViewerPage = lazy(() => import('./features/imaging/ImageViewer'));
+const imageViewer = (
+  <Suspense fallback={<LoadingState label="Loading the image viewer" rows={3} />}>
+    <ImageViewerPage />
+  </Suspense>
+);
 const scanViewer = (
   <Suspense fallback={<LoadingState label="Loading the 3D viewer" rows={3} />}>
     <ScanViewerPage />
@@ -58,8 +65,23 @@ function workspace(role: Role, path: string, children: RouteObject[]): RouteObje
 }
 
 /** Single route table, shared by the browser router (main.tsx) and memory routers in tests. */
+/**
+ * Scroll position per page path: a new page opens at the top (so a patient's name and a page's title are never left
+ * scrolled out of view by the previous page), going back returns to where you were, and changing only the query
+ * (e.g. the record's view tabs) keeps the position.
+ */
+function RootLayout() {
+  return (
+    <>
+      <ScrollRestoration getKey={(location) => location.pathname} />
+      <Outlet />
+    </>
+  );
+}
+
 export const routes: RouteObject[] = [
   {
+    element: <RootLayout />,
     errorElement: <RouteErrorPage />,
     children: [
       {
@@ -94,6 +116,7 @@ export const routes: RouteObject[] = [
         { path: 'patients', element: <DoctorPatientsPage /> },
         { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
         { path: 'patients/:patientId/scans/:scanId', element: scanViewer, handle: crumb('3D scan') },
+        { path: 'patients/:patientId/images/:imageId', element: imageViewer, handle: crumb('Image') },
         { path: 'plans/:planId', element: <PlanPage />, handle: crumb('Treatment plan') },
         { path: 'schedule', element: <DoctorSchedulePage /> },
         { path: 'follow-ups', element: <DoctorFollowUpsPage /> },

@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "preview": "vite preview",
     "e2e": "dotnet build ../../src/Clinic.Api -v q && playwright test",
-    "demo-scans": "vite build --ssr scripts/demo-scans.ts --outDir node_modules/.demo-scans --emptyOutDir && node node_modules/.demo-scans/demo-scans.js"
+    "demo-scans": "vite build --ssr scripts/demo-scans.ts --outDir node_modules/.demo-scans --emptyOutDir && node node_modules/.demo-scans/demo-scans.js",
+    "demo-radiographs": "vite build --ssr scripts/demo-radiographs.ts --outDir node_modules/.demo-radiographs --emptyOutDir && node node_modules/.demo-radiographs/demo-radiographs.js"
   },
   "dependencies": {
     "qrcode-generator": "2.0.4",

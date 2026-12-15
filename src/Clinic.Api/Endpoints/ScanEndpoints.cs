@@ -13,7 +13,7 @@ public sealed record RemoveScanRequest(string? Reason);
 
 /// <summary>
 /// The clinic's own 3D scans (STL / PLY / OBJ) in the patient record. The file is checked by parsing it before
-/// anything is stored, kept in 1 MiB chunks in PostgreSQL (so the encrypted backup covers it), streamed back
+/// anything is stored, encrypted in the file vault (1 MiB chunks in PostgreSQL, so the backup covers it), streamed back
 /// without caching, and never changed; a scan added by mistake is removed from view with a reason.
 /// </summary>
 public static class ScanEndpoints
@@ -22,7 +22,7 @@ public static class ScanEndpoints
     {
         var g = app.MapGroup("/api/doctor").RequireAuthorization(Policies.DoctorOnly);
 
-        g.MapPost("/patients/{id:guid}/scans", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time, CancellationToken ct) =>
+        g.MapPost("/patients/{id:guid}/scans", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time, FileVault vault, CancellationToken ct) =>
         {
             if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
             var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
@@ -87,6 +87,19 @@ public static class ScanEndpoints
 
             // Chunks are written in small batches inside one transaction, so a large file never sits in memory whole.
             await using var tx = await db.Database.BeginTransactionAsync(ct);
+            if (vault.Configured)
+            {
+                // Phase 4: new scans are encrypted in the vault like images.
+                var stored = await vault.StoreAsync(db, stream, scan.UploadedAt, ct);
+                scan.FileId = stored.Id;
+                scan.ChunkCount = stored.ChunkCount;
+                db.Scans.Add(scan);
+                AuditLog.Add(db, http.User, "ScanUploaded", "PatientScan", scan.Id, $"{info.Format} {info.Triangles} triangles");
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                var uploader = await db.StaffUsers.Where(u => u.Id == me).Select(u => u.FullName).FirstOrDefaultAsync(ct);
+                return Results.Created($"/api/doctor/scans/{scan.Id}/file", Dto(scan, uploader, http.User));
+            }
             db.Scans.Add(scan);
             await db.SaveChangesAsync(ct);
             stream.Position = 0;
@@ -140,14 +153,18 @@ public static class ScanEndpoints
             });
         });
 
-        g.MapGet("/scans/{scanId:guid}/file", async (Guid scanId, HttpContext http, ClinicDbContext db, ClinicTime time, CancellationToken ct) =>
+        g.MapGet("/scans/{scanId:guid}/file", async (Guid scanId, HttpContext http, ClinicDbContext db, ClinicTime time, FileVault vault, ILoggerFactory logs, CancellationToken ct) =>
         {
             var scan = await db.Scans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == scanId, ct);
             if (scan is null || scan.RemovedAt is not null) return Results.NotFound();
             if (!await Clinical.CanAccessPatient(db, http.User, scan.PatientId, time.UtcNow)) return Results.Forbid();
             AuditLog.Add(db, http.User, "ScanViewed", "PatientScan", scan.Id);
             await db.SaveChangesAsync(ct);
+            var mediaType = scan.Format switch { "stl" => "model/stl", "obj" => "model/obj", _ => "application/octet-stream" };
+            if (scan.FileId is { } fileId)
+                return await ImageEndpoints.StreamFile(http, db, vault, fileId, mediaType, scan.SizeBytes, scan.Sha256, scan.FileName, logs, ct);
 
+            // Scans stored before the vault (Phase 3e) are plain chunks.
             var res = http.Response;
             res.ContentType = scan.Format switch { "stl" => "model/stl", "obj" => "model/obj", _ => "application/octet-stream" };
             res.ContentLength = scan.SizeBytes;

@@ -240,7 +240,7 @@ public sealed class ScanTests(ClinicApiFactory f)
     }
 
     [Fact]
-    public async Task Scan_is_checked_stored_in_chunks_listed_streamed_back_unchanged_and_audited()
+    public async Task Scan_is_checked_stored_encrypted_in_chunks_listed_streamed_back_unchanged_and_audited()
     {
         var patient = await PatientWithLayla();
         var doctor = await f.Doctor();
@@ -272,8 +272,13 @@ public sealed class ScanTests(ClinicApiFactory f)
 
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
-        var chunks = await db.ScanChunks.Where(c => c.ScanId == scan.Id()).OrderBy(c => c.Index).Select(c => c.Data.Length).ToListAsync();
-        Assert.Equal([Scans.ChunkSize, bytes.Length - Scans.ChunkSize], chunks);
+        // Phase 4: the content is in the vault, encrypted in 1 MiB chunks (each with its 16-byte tag), never in plain form.
+        var fileId = await db.Scans.Where(s => s.Id == scan.Id()).Select(s => s.FileId).SingleAsync();
+        Assert.NotNull(fileId);
+        Assert.False(await db.ScanChunks.AnyAsync(c => c.ScanId == scan.Id()));
+        var chunks = await db.StoredFileChunks.Where(c => c.FileId == fileId).OrderBy(c => c.Index).Select(c => c.Data).ToListAsync();
+        Assert.Equal([FileVault.ChunkSize + 16, bytes.Length - FileVault.ChunkSize + 16], chunks.Select(c => c.Length));
+        Assert.True(chunks[0].AsSpan().IndexOf(bytes.AsSpan(84, 64)) < 0);
         foreach (var action in new[] { "ScanUploaded", "PatientScansViewed", "ScanViewed" })
             Assert.True(await db.Audit.AnyAsync(a => a.Action == action), action);
         // The audit entry names the format and size, never the note.
@@ -344,16 +349,20 @@ public sealed class ScanTests(ClinicApiFactory f)
 
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
-        foreach (var sql in new[]
+        // Phase 4: the content is in the vault; its rows are append-only like the scan's own.
+        var fileId = (await db.Scans.Where(s => s.Id == id).Select(s => s.FileId).SingleAsync())!.Value;
+        foreach (var (sql, key) in new[]
         {
-            """UPDATE clinic."ScanChunks" SET "Data" = '\x00' WHERE "ScanId" = {0}""",
-            """DELETE FROM clinic."ScanChunks" WHERE "ScanId" = {0}""",
-            """UPDATE clinic."Scans" SET "Note" = 'edited' WHERE "Id" = {0}""",
-            """UPDATE clinic."Scans" SET "RemovedAt" = now(), "RemovedBy" = "UploadedBy", "RemovedReason" = 'x', "Triangles" = 1 WHERE "Id" = {0}""",
-            """DELETE FROM clinic."Scans" WHERE "Id" = {0}""",
+            ("""UPDATE clinic."StoredFileChunks" SET "Data" = '\x00' WHERE "FileId" = {0}""", fileId),
+            ("""DELETE FROM clinic."StoredFileChunks" WHERE "FileId" = {0}""", fileId),
+            ("""DELETE FROM clinic."StoredFiles" WHERE "Id" = {0}""", fileId),
+            ("""UPDATE clinic."Scans" SET "Note" = 'edited' WHERE "Id" = {0}""", id),
+            ("""UPDATE clinic."Scans" SET "FileId" = NULL WHERE "Id" = {0}""", id),
+            ("""UPDATE clinic."Scans" SET "RemovedAt" = now(), "RemovedBy" = "UploadedBy", "RemovedReason" = 'x', "Triangles" = 1 WHERE "Id" = {0}""", id),
+            ("""DELETE FROM clinic."Scans" WHERE "Id" = {0}""", id),
         })
         {
-            var ex = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync(sql, id));
+            var ex = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync(sql, key));
             Assert.Contains("immutable", ex.Message);
         }
 
@@ -365,7 +374,7 @@ public sealed class ScanTests(ClinicApiFactory f)
         Assert.Equal(1, list.GetProperty("removed").GetInt32());
         Assert.Equal(HttpStatusCode.NotFound, (await doctor.Get($"/api/doctor/scans/{id}/file")).StatusCode);
         // Kept for the record: the content is still there and the removal cannot be undone.
-        Assert.Equal(1, await db.ScanChunks.CountAsync(c => c.ScanId == id));
+        Assert.Equal(1, await db.StoredFileChunks.CountAsync(c => c.FileId == fileId));
         var undo = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync("""UPDATE clinic."Scans" SET "RemovedAt" = NULL WHERE "Id" = {0}""", id));
         Assert.Contains("already removed", undo.Message);
         Assert.True(await db.Audit.AnyAsync(a => a.Action == "ScanRemoved" && a.EntityId == id.ToString()));

@@ -20,6 +20,7 @@ import { PatientTimeline } from '../../features/timeline/PatientTimeline';
 import { PatientChartView } from '../../features/chart/PatientChartView';
 import { PerioHistory } from '../../features/perio/PerioHistory';
 import { PatientPlans } from '../../features/plans/PatientPlans';
+import { ImageLibrary } from '../../features/imaging/ImageLibrary';
 import { ScanLibrary } from '../../features/scans/ScanLibrary';
 import { DoctorAppointmentAction } from './doctorShared';
 
@@ -176,7 +177,7 @@ function EmergencyAccessForm({ patient, onGranted }: { patient: { id: string; co
 }
 
 /* ---------------- Patient record ---------------- */
-const RECORD_VIEWS = ['timeline', 'chart', 'perio', 'visits', 'plans', 'scans'] as const;
+const RECORD_VIEWS = ['timeline', 'chart', 'perio', 'visits', 'plans', 'images', 'scans'] as const;
 type RecordView = (typeof RECORD_VIEWS)[number];
 
 export function DoctorPatientRecordPage() {
@@ -229,7 +230,7 @@ export function DoctorPatientRecordPage() {
                 <AllergyBanner history={history} />
                 <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
                 <Card
-                  title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'plans' ? 'Treatment plans' : view === 'scans' ? '3D scans' : 'Visit details'}
+                  title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'plans' ? 'Treatment plans' : view === 'images' ? 'X-rays and photos' : view === 'scans' ? '3D scans' : 'Visit details'}
                   subtitle={
                     view === 'timeline'
                       ? 'Visits, treatment, prescriptions, history changes, appointments and record access, newest first. Built from the record itself.'
@@ -239,6 +240,8 @@ export function DoctorPatientRecordPage() {
                         ? 'Six-point charts from signed visits. Pick a chart and compare it with any other.'
                       : view === 'plans'
                         ? 'Multi-visit plans with alternatives, the patient’s signed decision and progress from signed visits.'
+                      : view === 'images'
+                        ? 'Radiographs (DICOM included), intra-oral and face photos, and documents. Stored encrypted; photo location data removed.'
                       : view === 'scans'
                         ? 'Intraoral and model scans. Turn them in 3D, measure, cut through them and compare visits.'
                       : 'Signed visits from every doctor, newest first. Your unsigned drafts are marked.'
@@ -254,6 +257,7 @@ export function DoctorPatientRecordPage() {
                         { value: 'perio', label: 'Periodontal' },
                         { value: 'visits', label: 'Visit details' },
                         { value: 'plans', label: 'Treatment plans' },
+                        { value: 'images', label: 'Images' },
                         { value: 'scans', label: '3D scans' },
                       ]}
                     />
@@ -269,6 +273,8 @@ export function DoctorPatientRecordPage() {
                     <PerioHistory patientId={patientId} />
                   ) : view === 'plans' ? (
                     <PatientPlans patientId={patientId} />
+                  ) : view === 'images' ? (
+                    <ImageLibrary patient={patient} visits={visits} />
                   ) : view === 'scans' ? (
                     <ScanLibrary patientId={patientId} visits={visits} dateOfBirth={patient.dateOfBirth} />
                   ) : visits.length ? (

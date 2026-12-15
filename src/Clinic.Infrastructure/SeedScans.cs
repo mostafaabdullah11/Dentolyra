@@ -5,13 +5,14 @@ namespace Clinic.Infrastructure;
 /// <summary>
 /// Synthetic demo scans (Phase 3e): binary PLY files generated from the procedural 3D chart
 /// (<c>apps/web/scripts/demo-scans.ts</c>), embedded in this assembly. Not a real person's anatomy.
-/// They go through the same checks as an upload and are stored in chunks like one.
+/// They go through the same checks as an upload and are stored encrypted in the vault like one (legacy plain chunks when
+/// no vault key is configured).
 /// </summary>
 public static class SeedScans
 {
     public const string Note = "Synthetic demonstration scan generated from the procedural model (not a real person).";
 
-    public static void Add(ClinicDbContext db, Guid patientId, Guid? visitId, string resource, string kind, DateOnly capturedOn, Guid uploadedBy, DateTimeOffset uploadedAt, string? extraNote = null)
+    public static void Add(ClinicDbContext db, FileVault vault, Guid patientId, Guid? visitId, string resource, string kind, DateOnly capturedOn, Guid uploadedBy, DateTimeOffset uploadedAt, string? extraNote = null)
     {
         using var stream = typeof(SeedScans).Assembly.GetManifestResourceStream($"Clinic.Infrastructure.SeedData.scans.{resource}")
             ?? throw new InvalidOperationException($"Seed scan {resource} is not embedded.");
@@ -41,6 +42,14 @@ public static class SeedScans
             UploadedAt = uploadedAt,
         };
         db.Scans.Add(scan);
+        if (vault.Configured)
+        {
+            var (file, chunks) = vault.Prepare(bytes, uploadedAt);
+            db.StoredFiles.Add(file);
+            db.StoredFileChunks.AddRange(chunks);
+            scan.FileId = file.Id;
+            return;
+        }
         for (var i = 0; i < scan.ChunkCount; i++)
             db.ScanChunks.Add(new ScanChunk { ScanId = scan.Id, Index = i, Data = bytes.AsSpan(i * Scans.ChunkSize, Math.Min(Scans.ChunkSize, bytes.Length - i * Scans.ChunkSize)).ToArray() });
     }

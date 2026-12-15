@@ -1,0 +1,413 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SYNTAX } from '../features/imaging/dicom';
+import { formatBytes, guessImageKind, kindGroup, parseTeeth, precheckImage, sniffFormat, teethLabel, MAX_IMAGE_BYTES, type ImageList, type PatientImage } from '../features/imaging/imagingApi';
+import { dicomFile, header, pixels16 } from './dicomFixture';
+import { emptyDraftPayload, mockApi } from './mockApi';
+import { fakeSession, renderApp } from './renderApp';
+
+beforeEach(() => {
+  // jsdom has no canvas: previews are optional (the file is still added), the viewer gets a minimal 2D context.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const patient = { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: null, email: null };
+
+const record = {
+  patient,
+  history: { allergyStatus: 'None', allergies: [], conditions: [], medications: [], notes: null, recordedAt: null, recordedBy: null },
+  historyVersions: 1,
+  alerts: [],
+  visits: [
+    { id: 'v1', appointmentId: 'a1', status: 'Signed', date: '2026-11-22', doctorName: 'Dr. Layla Ahmed', signedAt: '2026-11-22T10:00:00Z', signedBy: 'Dr. Layla Ahmed', draft: emptyDraftPayload(), completedSteps: [], assistantNote: null, amendments: [] },
+  ],
+  appointments: [],
+  identityCorrections: [],
+};
+
+const radiograph = (id: string, kind: PatientImage['kind'], kindLabel: string, takenOn: string, extra: Partial<PatientImage> = {}): PatientImage => ({
+  id,
+  kind,
+  kindLabel,
+  radiograph: kindGroup(kind) === 'xray',
+  teeth: [],
+  takenOn,
+  note: null,
+  fileName: `${id}.dcm`,
+  format: 'dicom',
+  mediaType: 'application/dicom',
+  sizeBytes: 1_590_000,
+  width: 3,
+  height: 2,
+  orientation: 1,
+  metadataRemoved: false,
+  dicom: { modality: 'IO', transferSyntax: SYNTAX.explicitLE, syntaxName: 'Explicit VR little endian', photometric: 'MONOCHROME2', bitsStored: 12, frames: 1, pixelSpacing: [0.04, 0.04] },
+  viewable: true,
+  patientCheck: 'match',
+  mismatchReason: null,
+  hasThumb: true,
+  visitId: null,
+  visitLabel: null,
+  sha256: 'ab'.repeat(32),
+  uploadedBy: 'Dr. Omar Ibrahim',
+  uploadedAt: `${takenOn}T09:00:00Z`,
+  version: 1,
+  corrections: 0,
+  canRemove: true,
+  ...extra,
+});
+
+const pa = radiograph('i1', 'periapical', 'Periapical X-ray', '2026-11-22', { teeth: [15, 16, 17], note: 'Root-canal treated 16 (synthetic)', visitId: 'v1', visitLabel: 'Nov 22, 2026', version: 3 });
+const bw = radiograph('i2', 'bitewing', 'Bitewing X-ray', '2026-11-22', { teeth: [14, 15, 16, 17, 44, 45, 46, 47], patientCheck: 'confirmed', mismatchReason: 'Name typed wrongly on the X-ray unit', canRemove: false });
+const photo = radiograph('i3', 'intraoral-photo', 'Intra-oral photo', '2026-09-16', {
+  format: 'jpeg',
+  mediaType: 'image/jpeg',
+  fileName: 'IMG_0042.jpg',
+  dicom: null,
+  patientCheck: null,
+  metadataRemoved: true,
+  hasThumb: false,
+});
+
+/** A stand-in for XMLHttpRequest that records each upload and answers like the server. */
+function stubUpload(respond: (form: FormData, n: number) => { status: number; body: unknown }) {
+  const sent: { url: string; headers: Record<string, string>; form: FormData }[] = [];
+  class FakeXhr {
+    upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+    status = 0;
+    responseText = '';
+    withCredentials = false;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    private url = '';
+    private headers: Record<string, string> = {};
+    open(_method: string, url: string) {
+      this.url = url;
+    }
+    setRequestHeader(name: string, value: string) {
+      this.headers[name] = value;
+    }
+    send(form: FormData) {
+      sent.push({ url: this.url, headers: this.headers, form });
+      const n = sent.length;
+      setTimeout(() => {
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 50, total: 100 });
+        const r = respond(form, n);
+        this.status = r.status;
+        this.responseText = JSON.stringify(r.body);
+        this.onload?.();
+      }, 0);
+    }
+    abort() {
+      this.onabort?.();
+    }
+  }
+  vi.stubGlobal('XMLHttpRequest', FakeXhr);
+  return sent;
+}
+
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(64).fill(0)];
+const pngFile = (name = 'IMG_0042.png') => new File([new Uint8Array(PNG)], name, { type: 'image/png' });
+const dicomOf = (name: string, patientName: string | null, birth = '19900101') =>
+  new File(
+    [
+      dicomFile(SYNTAX.explicitLE, (w) => {
+        header(w, { name: patientName, birth });
+        pixels16(w, [0, 100, 4095, 2048, 1000, 3000]);
+      }),
+    ],
+    name,
+  );
+
+async function openAddDialog() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Add images' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Add X-rays, photos or documents' });
+  return { dialog, input: dialog.querySelector<HTMLInputElement>('input[type="file"]')! };
+}
+
+describe('Phase 4a — images in the patient record', () => {
+  it('lists images by date with filters, readable teeth, safety badges and only the allowed actions', async () => {
+    const list: ImageList = { patient, images: [pa, bw, photo], removed: 2 };
+    mockApi({ 'GET /api/doctor/patients/p1/record': record, 'GET /api/doctor/patients/p1/images': list });
+    renderApp('/doctor/patients/p1?view=images', fakeSession('Doctor'));
+    const library = await screen.findByTestId('image-library');
+    expect(await within(library).findByText('3 images · 2 removed (kept in the audit trail)')).toBeInTheDocument();
+
+    const november = within(library).getByRole('region', { name: 'Taken Nov 22, 2026' });
+    expect(within(november).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(library).getByRole('region', { name: 'Taken Sep 16, 2026' })).toBeInTheDocument();
+
+    const [first, second] = within(november).getAllByRole('listitem').map((li) => within(li));
+    expect(first!.getByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026' })).toHaveAttribute('href', '/doctor/patients/p1/images/i1');
+    expect(first!.getByRole('link', { name: 'Download i1.dcm' })).toHaveAttribute('href', '/api/doctor/images/i1/file?download=1');
+    expect(first!.getByText('Root-canal treated 16 (synthetic)')).toBeInTheDocument();
+    expect(first!.getByRole('button', { name: 'Remove Periapical X-ray, teeth 15–17, Nov 22, 2026' })).toBeInTheDocument();
+    expect(second!.getByText('14–17 · 44–47')).toBeInTheDocument();
+    expect(second!.getByText('Name in file differed · confirmed')).toBeInTheDocument();
+    // Removal is offered only where the server allows it.
+    expect(second!.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+
+    // Filters show counts per kind and narrow the list.
+    await userEvent.click(within(library).getByRole('button', { name: 'Photos 1' }));
+    const tiles = within(library).getAllByRole('listitem');
+    expect(tiles).toHaveLength(1);
+    expect(within(tiles[0]!).getByText('Location removed')).toBeInTheDocument();
+    expect(within(tiles[0]!).getByText('JPEG')).toBeInTheDocument(); // no preview: the format symbol
+    await userEvent.click(within(library).getByRole('button', { name: 'X-rays 2' }));
+    expect(within(library).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('adds several files: refuses non-images, guesses the kind, reads the X-ray date and demands a reason for a different patient', async () => {
+    let images: PatientImage[] = [];
+    mockApi({ 'GET /api/doctor/patients/p1/record': record, 'GET /api/doctor/patients/p1/images': () => ({ patient, images, removed: 0 }) });
+    const sent = stubUpload((_form, n) => {
+      const created = n === 1 ? photo : radiograph('i9', 'periapical', 'Periapical X-ray', '2026-11-22', { patientCheck: 'confirmed' });
+      images = [...images, created];
+      return { status: 201, body: created };
+    });
+    renderApp('/doctor/patients/p1?view=images', fakeSession('Doctor'));
+    expect(await screen.findByText('No X-rays or photos yet')).toBeInTheDocument();
+    const { dialog, input } = await openAddDialog();
+    expect(within(dialog).getByRole('button', { name: 'Add file' })).toBeDisabled();
+
+    fireEvent.change(input, { target: { files: [pngFile(), dicomOf('pa_46.dcm', 'Ibrahim^Omar'), new File(['just notes'], 'notes.txt', { type: 'text/plain' })] } });
+    const list = await within(dialog).findByRole('list', { name: 'Files to add' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    const [photoRow, xrayRow, textRow] = rows.map((r) => within(r));
+
+    expect(textRow!.getByRole('alert')).toHaveTextContent('Choose a JPEG, PNG, WebP, PDF or DICOM file.');
+    expect(photoRow!.getByLabelText(/^What it is/)).toHaveValue('intraoral-photo');
+    expect(xrayRow!.getByLabelText(/^What it is/)).toHaveValue('periapical');
+    expect(xrayRow!.getByLabelText(/^Date taken/)).toHaveValue('2026-11-22'); // from the DICOM study date
+    expect(xrayRow!.getByRole('alert')).toHaveTextContent(/Different patient in the file: Omar Ibrahim, born Jan 1, 1990 — this record is Maya Hassan, born Jun 14, 1997/);
+
+    await userEvent.click(textRow!.getByRole('button', { name: 'Remove notes.txt from the list' }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+
+    // Without a reason nothing is sent.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add 2 files' }));
+    expect(xrayRow!.getByText(/Explain why this file belongs to this patient \(at least 10 characters\)/)).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
+    await userEvent.type(xrayRow!.getByLabelText('Teeth (FDI)'), '47 46');
+    await userEvent.type(xrayRow!.getByLabelText('Why does it belong to this patient?'), 'Name typed wrongly on the X-ray unit');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add 2 files' }));
+    expect(await screen.findByText('2 images added')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('Added')).toHaveLength(2);
+
+    expect(sent).toHaveLength(2);
+    expect(sent.every((s) => s.url === '/api/doctor/patients/p1/images' && s.headers['X-Requested-With'] === 'DentalClinic')).toBe(true);
+    const [one, two] = sent.map((s) => s.form);
+    expect([(one!.get('file') as File).name, one!.get('kind'), one!.get('teeth'), one!.get('mismatchReason')]).toEqual(['IMG_0042.png', 'intraoral-photo', null, null]);
+    expect([(two!.get('file') as File).name, two!.get('kind'), two!.get('takenOn'), two!.get('teeth'), two!.get('mismatchReason')]).toEqual([
+      'pa_46.dcm',
+      'periapical',
+      '2026-11-22',
+      '46,47',
+      'Name typed wrongly on the X-ray unit',
+    ]);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('2 images')).toBeInTheDocument();
+  });
+
+  it('follows the server when it finds a different patient the browser did not, and keeps refusals visible', async () => {
+    mockApi({ 'GET /api/doctor/patients/p1/record': record, 'GET /api/doctor/patients/p1/images': { patient, images: [pa], removed: 0 } });
+    const sent = stubUpload((_form, n) => {
+      if (n === 1) return { status: 409, body: { title: 'Different patient in the file', detail: 'The X-ray file names a different patient than this record.', code: 'patient-mismatch', fileName: 'Omar Ibrahim', fileBirthDate: '1990-01-01' } };
+      if (n === 2) return { status: 201, body: radiograph('i9', 'periapical', 'Periapical X-ray', '2026-11-22') };
+      return { status: 409, body: { title: 'Already in the record', detail: 'This file is already in the record (Periapical X-ray, taken Nov 22, 2026).', code: 'duplicate', existingId: 'i1' } };
+    });
+    renderApp('/doctor/patients/p1?view=images', fakeSession('Doctor'));
+    const { dialog, input } = await openAddDialog();
+    // The browser reads no name in this file.
+    fireEvent.change(input, { target: { files: [dicomOf('scan-0001.dcm', null)] } });
+    const row = within(await within(dialog).findByRole('listitem', { name: 'scan-0001.dcm' }));
+    expect(row.getByText(/The file has no patient name/)).toBeInTheDocument();
+    await userEvent.selectOptions(row.getByLabelText(/^What it is/), 'periapical');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add file' }));
+
+    // The server's reading is shown, and a reason is now required.
+    expect(await row.findByText('The file names a different patient. Explain why it belongs here, or remove it from the list.')).toBeInTheDocument();
+    expect(row.getByText(/Different patient in the file:/).closest('p')).toHaveTextContent(/Omar Ibrahim, born Jan 1, 1990/);
+    await userEvent.type(row.getByLabelText('Why does it belong to this patient?'), 'Referred from another clinic under her maiden name');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add file' }));
+    expect(await screen.findByText('1 image added')).toBeInTheDocument();
+    expect(sent[1]!.form.get('mismatchReason')).toBe('Referred from another clinic under her maiden name');
+
+    // A duplicate: the server's explanation stays on the row and the dialog stays open.
+    fireEvent.change(input, { target: { files: [pngFile('again.png')] } });
+    const again = within(await within(dialog).findByRole('listitem', { name: 'again.png' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add file' }));
+    expect(await again.findByText('This file is already in the record (Periapical X-ray, taken Nov 22, 2026).')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add X-rays, photos or documents' })).toBeInTheDocument();
+  });
+
+  it('corrects how an image is filed with its version, and checks tooth numbers first', async () => {
+    const { calls } = mockApi({
+      'GET /api/doctor/patients/p1/record': record,
+      'GET /api/doctor/patients/p1/images': { patient, images: [pa], removed: 0 },
+      'PUT /api/doctor/images/i1': { version: 4, changed: true },
+    });
+    renderApp('/doctor/patients/p1?view=images', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Correct how Periapical X-ray, teeth 15–17, Nov 22, 2026 is filed' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Correct how this image is filed' });
+    const teeth = within(dialog).getByLabelText('Teeth (FDI)');
+    await userEvent.clear(teeth);
+    await userEvent.type(teeth, '16 17 99');
+    expect(within(dialog).getByText('Not an FDI tooth number: 99.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save correction' }));
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+
+    await userEvent.clear(teeth);
+    await userEvent.type(teeth, '17 16');
+    expect(within(dialog).getByText('Teeth 16, 17')).toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^What it is/), 'bitewing');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save correction' }));
+    expect(await screen.findByText('Image details corrected')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ kind: 'bitewing', teeth: [16, 17], takenOn: '2026-11-22', visitId: 'v1', note: 'Root-canal treated 16 (synthetic)', version: 3 });
+  });
+
+  it('removes an image only with a reason of at least 5 characters', async () => {
+    const { calls } = mockApi({ 'GET /api/doctor/patients/p1/record': record, 'GET /api/doctor/patients/p1/images': { patient, images: [pa], removed: 0 }, 'POST /api/doctor/images/i1/remove': {} });
+    renderApp('/doctor/patients/p1?view=images', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Periapical X-ray, teeth 15–17, Nov 22, 2026' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove this image?' });
+    await userEvent.type(within(dialog).getByLabelText(/^Reason/), 'bad');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove image' }));
+    expect(within(dialog).getByText('Give a reason of at least 5 characters.')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    await userEvent.type(within(dialog).getByLabelText(/^Reason/), ' file, wrong patient');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove image' }));
+    expect(await screen.findByText('Image removed from the record')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ reason: 'bad file, wrong patient' });
+  });
+});
+
+describe('Phase 4a — the image viewer', () => {
+  it('downloads, decodes and draws a DICOM radiograph with contrast, negative, scale and its correction history', async () => {
+    const buffer = dicomFile(SYNTAX.explicitLE, (w) => {
+      header(w);
+      w.str(0x00281050, 'DS', '2048');
+      w.str(0x00281051, 'DS', '4096');
+      pixels16(w, [0, 100, 4095, 2048, 1000, 3000]);
+    });
+    const put = vi.fn();
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      putImageData: put,
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    mockApi({
+      'GET /api/doctor/patients/p1/images': { patient, images: [pa, bw], removed: 0 },
+      'GET /api/doctor/images/i1': {
+        image: pa,
+        corrections: [{ id: 'c1', changedAt: '2026-11-23T08:00:00Z', changedBy: 'Dr. Omar Ibrahim', changes: ['Teeth: 16 → 15–17'] }],
+      },
+      'GET /api/doctor/images/i1/file': () => new Response(buffer, { status: 200, headers: { 'Content-Type': 'application/dicom', 'Content-Length': String(buffer.byteLength) } }),
+    });
+    renderApp('/doctor/patients/p1/images/i1', fakeSession('Doctor'));
+    expect(await screen.findByRole('heading', { name: 'Periapical X-ray · teeth 15–17 · Nov 22, 2026' })).toBeInTheDocument();
+    const stage = screen.getByTestId('image-stage');
+    await waitFor(() => expect(stage).toHaveAttribute('data-phase', 'ready'));
+    await waitFor(() => expect(stage).toHaveAttribute('data-render-ms'));
+    expect(put).toHaveBeenCalled();
+    expect(screen.getByTestId('image-perf')).toHaveTextContent(/^Decoded in \d+ ms · drawn in \d+ ms · 3 × 2 px$/);
+    expect(within(stage).getByText('W 4096 · C 2048')).toBeInTheDocument();
+    // Fit: the 3 × 2 image fills the stage up to the 1600% limit; the scale bar uses the file's pixel spacing.
+    expect(screen.getByText('1600%')).toBeInTheDocument();
+    expect(within(stage).getByLabelText(/^Scale: the bar is [\d.]+ millimetres$/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Negative' }));
+    expect(screen.getByRole('button', { name: 'Negative' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(stage).getByText('W 4096 · C 2048 · negative')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Contrast preset'), 'full');
+    expect(within(stage).getByText('W 4095 · C 2048 · negative')).toBeInTheDocument(); // full range 0–4095
+    stage.focus();
+    await userEvent.keyboard('-');
+    expect(screen.getByText('1280%')).toBeInTheDocument();
+    await userEvent.keyboard('{Home}');
+    expect(within(stage).getByText('W 4096 · C 2048')).toBeInTheDocument();
+
+    const info = screen.getByRole('complementary', { name: 'About this image' });
+    expect(within(info).getByText('Matches this patient')).toBeInTheDocument();
+    expect(within(info).getByText('Teeth: 16 → 15–17')).toBeInTheDocument();
+    expect(within(info).getByText(/Pixel spacing 0.04 × 0.04 mm/)).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Other images of this patient' })).toBeInTheDocument();
+  });
+
+  it('explains when the file cannot be shown in the browser', async () => {
+    const j2k = radiograph('i4', 'panoramic', 'Panoramic X-ray', '2026-11-22', { viewable: false });
+    mockApi({ 'GET /api/doctor/patients/p1/images': { patient, images: [j2k], removed: 0 }, 'GET /api/doctor/images/i4': { image: j2k, corrections: [] } });
+    renderApp('/doctor/patients/p1/images/i4', fakeSession('Doctor'));
+    expect(await screen.findByText(/The browser viewer cannot show this file/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download i4.dcm' })).toHaveAttribute('href', '/api/doctor/images/i4/file?download=1');
+  });
+
+  it('says so when the image is no longer in the record', async () => {
+    mockApi({ 'GET /api/doctor/patients/p1/images': { patient, images: [pa], removed: 1 } });
+    renderApp('/doctor/patients/p1/images/gone', fakeSession('Doctor'));
+    expect(await screen.findByText('This image is not in the record')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to the images' })).toHaveAttribute('href', '/doctor/patients/p1?view=images');
+  });
+});
+
+describe('Phase 4a — image file helpers', () => {
+  it('recognises files by their first bytes, not their names', async () => {
+    const blob = (bytes: number[] | string) => new Blob([typeof bytes === 'string' ? bytes : new Uint8Array(bytes)]);
+    expect(await sniffFormat(blob([0xff, 0xd8, 0xff, 0xe0, 0, 0]))).toBe('jpeg');
+    expect(await sniffFormat(blob(PNG))).toBe('png');
+    expect(await sniffFormat(blob('RIFF\0\0\0\0WEBPVP8 '))).toBe('webp');
+    expect(await sniffFormat(blob('%PDF-1.7\n'))).toBe('pdf');
+    expect(await sniffFormat(dicomOf('noextension', 'Hassan^Maya'))).toBe('dicom');
+    expect(await sniffFormat(blob('GIF89a'))).toBeNull();
+    expect(await sniffFormat(blob([0xff, 0xd8]))).toBeNull();
+  });
+
+  it('checks size and format before anything is sent', () => {
+    const big = new File(['x'], 'big.png');
+    Object.defineProperty(big, 'size', { value: MAX_IMAGE_BYTES + 1 });
+    expect(precheckImage(new File([], 'empty.png'), 'png')).toBe('The file is empty.');
+    expect(precheckImage(big, 'png')).toBe('The file is larger than 60 MB.');
+    expect(precheckImage(new File(['x'], 'a.tif'), null)).toMatch(/^Choose a JPEG, PNG, WebP, PDF or DICOM file/);
+    expect(precheckImage(new File(['x'], 'a.png'), 'png')).toBeNull();
+  });
+
+  it('guesses the kind from common export names and DICOM modality without matching inside words', () => {
+    expect(guessImageKind('OPG_2026.png', 'png')).toBe('panoramic');
+    expect(guessImageKind('pano.dcm', 'dicom')).toBe('panoramic');
+    expect(guessImageKind('BW-right.jpg', 'jpeg')).toBe('bitewing');
+    expect(guessImageKind('elbow.jpg', 'jpeg')).toBe('intraoral-photo'); // "bw" inside a word does not count
+    expect(guessImageKind('PA 46.dcm', 'dicom')).toBe('periapical');
+    expect(guessImageKind('paper.png', 'png')).toBe('intraoral-photo');
+    expect(guessImageKind('lateral ceph.png', 'png')).toBe('cephalometric');
+    expect(guessImageKind('smile.jpg', 'jpeg')).toBe('extraoral-photo');
+    expect(guessImageKind('referral.pdf', 'pdf')).toBe('document');
+    expect(guessImageKind('IMG0001.dcm', 'dicom', 'PX')).toBe('panoramic');
+    expect(guessImageKind('IMG0001.dcm', 'dicom', 'CT')).toBe('cbct');
+    expect(guessImageKind('IMG0001.dcm', 'dicom', 'IO')).toBe('periapical');
+    expect(guessImageKind('IMG0001.dcm', 'dicom', 'OT')).toBeNull();
+  });
+
+  it('parses FDI tooth numbers (permanent and primary) and labels them by quadrant', () => {
+    expect(parseTeeth('16 17, 46;46')).toEqual({ teeth: [16, 17, 46], error: null });
+    expect(parseTeeth('55 85')).toEqual({ teeth: [55, 85], error: null });
+    expect(parseTeeth('19 59 9 ab').error).toBe('Not an FDI tooth number: 19, 59, 9, ab.');
+    expect(parseTeeth('')).toEqual({ teeth: [], error: null });
+    const all = [1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((p) => q * 10 + p));
+    expect(parseTeeth([...all, 51].join(' ')).error).toBe('Choose at most 32 teeth.');
+    expect(teethLabel([17, 16, 15])).toBe('15–17');
+    expect(teethLabel([16, 17])).toBe('16, 17');
+    expect(teethLabel([11, 13, 14, 15, 21])).toBe('11, 13–15 · 21');
+    expect(teethLabel([])).toBe('');
+    expect([formatBytes(500), formatBytes(1_590_000)]).toEqual(['1 KB', '1.5 MB']);
+  });
+});

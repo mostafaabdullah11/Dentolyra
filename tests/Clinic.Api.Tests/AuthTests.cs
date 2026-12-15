@@ -255,7 +255,7 @@ public sealed class EnvironmentSafetyTests(ClinicApiFactory f)
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
         var before = await db.Patients.CountAsync();
-        await Seeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<ClinicTime>());
+        await Seeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<ClinicTime>(), scope.ServiceProvider.GetRequiredService<FileVault>());
         Assert.Equal(before, await db.Patients.CountAsync());
         Assert.Equal(1, await db.StaffUsers.CountAsync(u => u.Email == Demo.Sara));
     }

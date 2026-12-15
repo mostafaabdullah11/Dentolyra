@@ -11,7 +11,7 @@ public static class Seeder
 {
     public const string DemoPassword = "Demo#Clinic2026";
 
-    public static async Task SeedAsync(ClinicDbContext db, ClinicTime time, CancellationToken ct = default)
+    public static async Task SeedAsync(ClinicDbContext db, ClinicTime time, FileVault vault, CancellationToken ct = default)
     {
         if (await db.StaffUsers.AnyAsync(ct)) return;
 
@@ -210,9 +210,21 @@ public static class Seeder
 
         // ---- 3D scans (Phase 3e): synthetic arches; the November lower scan shows the swollen gum margin of that exam ----
         var baselineDay = time.LocalDate(pastMaya2.EndsAt);
-        SeedScans.Add(db, maya.Id, v2.Id, "upper.ply", "upper", baselineDay, omar.Id, pastMaya2.EndsAt);
-        SeedScans.Add(db, maya.Id, v2.Id, "lower.ply", "lower", baselineDay, omar.Id, pastMaya2.EndsAt);
-        SeedScans.Add(db, maya.Id, v1.Id, "lower-swollen.ply", "lower", time.LocalDate(pastMaya1.EndsAt), nada.Id, pastMaya1.EndsAt, "Gums looked swollen at this visit.");
+        SeedScans.Add(db, vault, maya.Id, v2.Id, "upper.ply", "upper", baselineDay, omar.Id, pastMaya2.EndsAt);
+        SeedScans.Add(db, vault, maya.Id, v2.Id, "lower.ply", "lower", baselineDay, omar.Id, pastMaya2.EndsAt);
+        SeedScans.Add(db, vault, maya.Id, v1.Id, "lower-swollen.ply", "lower", time.LocalDate(pastMaya1.EndsAt), nada.Id, pastMaya1.EndsAt, "Gums looked swollen at this visit.");
+
+        // ---- Radiographs (Phase 4): synthetic DICOM projected from the same procedural teeth, matching the chart ----
+        if (vault.Configured)
+        {
+            var novemberDay = time.LocalDate(pastMaya1.EndsAt);
+            SeedImages.Add(db, vault, maya, v2.Id, "pa-16", "periapical", [17, 16, 15], baselineDay, omar.Id, pastMaya2.EndsAt.AddMinutes(-20),
+                "Root-canal treated 16 under a metal-ceramic crown.");
+            SeedImages.Add(db, vault, maya, v2.Id, "pa-36", "periapical", [35, 36, 37], baselineDay, omar.Id, pastMaya2.EndsAt.AddMinutes(-18),
+                "Occlusal amalgam on 36.");
+            SeedImages.Add(db, vault, maya, v1.Id, "bw-right", "bitewing", [17, 16, 15, 14, 47, 46, 45, 44], novemberDay, nada.Id, pastMaya1.EndsAt.AddMinutes(-15),
+                "Mesio-occlusal decay on 46; sealant on 47.");
+        }
 
         db.Audit.Add(new AuditEntry { ActorType = "System", Action = "DemoSeeded", Entity = "Database", Detail = "Synthetic demo data" });
         await db.SaveChangesAsync(ct);

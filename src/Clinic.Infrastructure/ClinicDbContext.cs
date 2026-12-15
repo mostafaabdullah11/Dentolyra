@@ -59,6 +59,10 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<IssuedDocument> IssuedDocuments => Set<IssuedDocument>();
     public DbSet<PatientScan> Scans => Set<PatientScan>();
     public DbSet<ScanChunk> ScanChunks => Set<ScanChunk>();
+    public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
+    public DbSet<StoredFileChunk> StoredFileChunks => Set<StoredFileChunk>();
+    public DbSet<PatientImage> Images => Set<PatientImage>();
+    public DbSet<ImageCorrection> ImageCorrections => Set<ImageCorrection>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -207,6 +211,47 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
         {
             e.HasKey(x => new { x.ScanId, x.Index });
             e.HasOne<PatientScan>().WithMany().HasForeignKey(x => x.ScanId).OnDelete(DeleteBehavior.Restrict);
+        });
+        // Phase 4: encrypted vault and the imaging record.
+        b.Entity<StoredFile>(e =>
+        {
+            e.Property(x => x.KeyId).HasMaxLength(40);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+        });
+        b.Entity<StoredFileChunk>(e =>
+        {
+            e.HasKey(x => new { x.FileId, x.Index });
+            e.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<PatientScan>().HasOne<StoredFile>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PatientImage>(e =>
+        {
+            e.HasIndex(x => new { x.PatientId, x.TakenOn });
+            e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Visit>().WithMany().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.ThumbFileId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.FileName).HasMaxLength(130);
+            e.Property(x => x.Format).HasMaxLength(8);
+            e.Property(x => x.MediaType).HasMaxLength(40);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+            e.Property(x => x.Modality).HasMaxLength(16);
+            e.Property(x => x.TransferSyntax).HasMaxLength(64);
+            e.Property(x => x.Photometric).HasMaxLength(16);
+            e.Property(x => x.PatientCheck).HasMaxLength(10);
+            e.Property(x => x.MismatchReason).HasMaxLength(300);
+            e.Property(x => x.RemovedReason).HasMaxLength(300);
+            e.Property(x => x.Version).IsRowVersion();
+            e.ToTable(t => t.HasCheckConstraint("ck_image_kind", "\"Kind\" IN ('periapical','bitewing','panoramic','cephalometric','occlusal','cbct','intraoral-photo','extraoral-photo','document','other')"));
+        });
+        b.Entity<ImageCorrection>(e =>
+        {
+            e.HasIndex(x => x.ImageId);
+            e.HasOne<PatientImage>().WithMany().HasForeignKey(x => x.ImageId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Before).HasColumnType("jsonb");
+            e.Property(x => x.After).HasColumnType("jsonb");
         });
         b.Entity<IssuedDocument>(e =>
         {

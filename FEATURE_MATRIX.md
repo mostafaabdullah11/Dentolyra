@@ -104,10 +104,10 @@ The baseline is commit `e98a202` (see `CURRENT_SYSTEM_AUDIT.md`); Phase 1 (found
 
 | Feature | Seen in | Status | Phase |
 |---|---|---|---|
-| Secure image and document storage | Curve (native cloud imaging), all | Partial: 3D scans are stored in the record since 3e (chunked in PostgreSQL, append-only, covered by the verified backup); X-rays, photos and documents in Phase 4 | 3e, 4 |
-| X-rays (PA, BW, pano) and photos linked to tooth and visit | Curve, Dentrix | Missing | 4 |
-| Viewer: zoom, pan, rotate, brightness/contrast, annotation | Curve, OHIF | Missing | 4 |
-| DICOM viewing | OHIF / Cornerstone3D (MIT) | Missing | 4 |
+| Secure image and document storage | Curve (native cloud imaging), all | Implemented (4a): one encrypted vault in PostgreSQL for X-rays, photos, documents and new 3D scans (per-file AES-256-GCM data key wrapped by a master key outside the database, chunks bound to file and position, append-only, covered by the verified backup); uploads checked by content, location data removed from photos, duplicates refused | 3e, 4a |
+| X-rays (PA, BW, pano) and photos linked to tooth and visit | Curve, Dentrix | Implemented (4a): kind, teeth (FDI), date and visit per image, corrected with a kept history; filters and grouping by date; timeline events. Wrong-patient check against the name and birth date in DICOM files, with a reason required to override | 4a |
+| Viewer: zoom, pan, rotate, brightness/contrast, annotation | Curve, OHIF | Partial (4a): contrast (window), presets, negative, zoom, pan, rotate, mirror, scale bar, filmstrip, keyboard and touch. Sharpen, gamma, measurement and annotations in 4b | 4a, 4b |
+| DICOM viewing | OHIF / Cornerstone3D (MIT) | Implemented for single 2D images (4a): own browser decoder for uncompressed (LE/BE, explicit/implicit), RLE and JPEG baseline; JPEG lossless / JPEG-LS / JPEG 2000 stored and downloadable but not shown | 4a |
 | CBCT viewing | OHIF, Orthanc (+ GPL plugin) | Missing; **External** (needs Orthanc server) | 4 |
 | Capture directly from sensors (TWAIN/vendor SDK) | Dentrix, Curve | **External** (hardware SDKs) | — |
 | Radiograph AI (caries, bone level) | Pearl, Overjet (FDA-cleared) | **Research** | 5 |

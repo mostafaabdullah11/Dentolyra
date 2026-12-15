@@ -1,0 +1,159 @@
+{
+  "capturedAt": "2026-12-15T06:48:02.647Z",
+  "browser": "Microsoft Edge (Playwright), 1440 × 900 at 1.5×",
+  "seededRadiographs": {
+    "Bitewing X-ray": {
+      "size": "1025 × 775, 12-bit",
+      "decodeMs": {
+        "n": 5,
+        "median": 9,
+        "p95": 12,
+        "max": 12
+      },
+      "firstDrawMs": {
+        "n": 5,
+        "median": 8,
+        "p95": 11,
+        "max": 11
+      }
+    },
+    "Periapical X-ray, teeth 15–17": {
+      "size": "1025 × 775, 12-bit",
+      "decodeMs": {
+        "n": 5,
+        "median": 8,
+        "p95": 18,
+        "max": 18
+      },
+      "firstDrawMs": {
+        "n": 5,
+        "median": 8,
+        "p95": 11,
+        "max": 11
+      }
+    },
+    "Periapical X-ray, teeth 35–37": {
+      "size": "1025 × 775, 12-bit",
+      "decodeMs": {
+        "n": 5,
+        "median": 21,
+        "p95": 29,
+        "max": 29
+      },
+      "firstDrawMs": {
+        "n": 5,
+        "median": 7,
+        "p95": 8,
+        "max": 8
+      }
+    }
+  },
+  "contrastDragRedrawMs": {
+    "image": "1025 × 775",
+    "n": 30,
+    "median": 7,
+    "p95": 9,
+    "max": 9
+  },
+  "uploadThreeFilesMs": {
+    "files": "PNG 900 × 600, DICOM 640 × 480, DICOM 3000 × 1500 (9 MB)",
+    "wallClockMs": 1083,
+    "note": "local stack: includes previews made in the browser, checks, metadata removal and encryption on the server"
+  },
+  "largeImage": {
+    "size": "3000 × 1500, 12-bit, 9 MB",
+    "decodeMs": {
+      "n": 3,
+      "median": 84,
+      "p95": 91,
+      "max": 91
+    },
+    "firstDrawMs": {
+      "n": 3,
+      "median": 35,
+      "p95": 36,
+      "max": 36
+    },
+    "contrastDragRedrawMs": {
+      "n": 20,
+      "median": 35,
+      "p95": 48,
+      "max": 48
+    }
+  },
+  "note": "Detailed figures are from the last of four runs on the same machine (a shared development PC; other applications were running). Earlier runs are summarised in earlierRuns: timings varied up to about 3x with background load.",
+  "earlierRuns": [
+    {
+      "capturedAt": "2026-12-15T06:31:35.098Z",
+      "seededDecodeMedianMs": [
+        15,
+        18,
+        37
+      ],
+      "seededFirstDrawMedianMs": [
+        8,
+        9,
+        8
+      ],
+      "contrastDragSmall": {
+        "median": 10,
+        "p95": 14
+      },
+      "large": {
+        "decodeMedian": 101,
+        "firstDrawMedian": 41,
+        "contrastDragMedian": 50,
+        "contrastDragP95": 97
+      },
+      "uploadMs": 1652
+    },
+    {
+      "capturedAt": "2026-12-15T06:43:46.317Z",
+      "seededDecodeMedianMs": [
+        9,
+        12,
+        22
+      ],
+      "seededFirstDrawMedianMs": [
+        8,
+        7,
+        8
+      ],
+      "contrastDragSmall": {
+        "median": 8,
+        "p95": 11
+      },
+      "large": {
+        "decodeMedian": 175,
+        "firstDrawMedian": 94,
+        "contrastDragMedian": 119,
+        "contrastDragP95": 185
+      },
+      "uploadMs": 1535
+    },
+    {
+      "capturedAt": "2026-12-15T06:45:32.514Z",
+      "seededDecodeMedianMs": [
+        30,
+        25,
+        65
+      ],
+      "seededFirstDrawMedianMs": [
+        24,
+        22,
+        23
+      ],
+      "contrastDragSmall": {
+        "median": 20,
+        "p95": 23
+      },
+      "large": {
+        "decodeMedian": 220,
+        "firstDrawMedian": 122,
+        "contrastDragMedian": 41,
+        "contrastDragP95": 67
+      },
+      "uploadMs": 3217
+    }
+  ]
+}

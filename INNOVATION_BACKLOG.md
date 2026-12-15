@@ -78,3 +78,9 @@ Legend: ●●● high · ●● medium · ● low.
 | Server-side scan thumbnails for the library cards (rendered once at upload, headless) | ● | ●● | — | Needs an off-screen renderer on the server or a client-side render saved back | 4 |
 | Tooth-by-tooth comparison (segment teeth, align each separately) to measure movement and wear per tooth | ●●● | ●●● | **Research**: segmentation quality must be validated; results shown as measurements, never a diagnosis | Global alignment and change map exist (3e) | 7 |
 | Show a scan to the patient on the chair-side screen in education mode (their own teeth, the change map explained in plain words) | ●●● | ● | No diagnosis; the dentist explains | Viewer and education patterns exist (3d, 3e) | 6 |
+| WebGL2 image rendering with a 16-bit float texture (window, gamma, sharpen in one shader pass) | ●●● | ●● | — | Measured need: Canvas 2D contrast redraw median 50 ms on a 3000 × 1500 image (4a) | 4b |
+| Re-wrap older vault files under the current master key (background job, audited) so an old key can be retired | ●● | ●● | Never decrypts to disk; verified per file before the old key is dropped | Vault stores the key id per file (4a) | 10 |
+| JPEG lossless / JPEG-LS / JPEG 2000 DICOM decoding in WebAssembly (e.g. OpenJPEG, CharLS; BSD licences) | ●● | ●● | — | Files are already stored and downloadable (4a) | 4 |
+| Images of a tooth from the chart (click a tooth → its radiographs and photos, newest first) | ●●● | ● | — | Teeth are stored per image (4a) | 4c |
+| Phone photo capture straight into the record (camera input, location removed on the server, kind and teeth chosen on the phone) | ●●● | ● | Same server checks; no photo kept on the phone by the app | Upload pipeline exists (4a) | 4/6 |
+| Auto-rotate and crop intra-oral mirror photos (detect the mirror flip, straighten the occlusal plane) | ●● | ●● | Display only; the original stays unchanged | Orientation field exists (4a) | 4 |

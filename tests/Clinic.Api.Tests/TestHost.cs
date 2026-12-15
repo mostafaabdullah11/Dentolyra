@@ -46,6 +46,8 @@ public sealed class CapturingEmailSender : IEmailSender
 /// </summary>
 public class ClinicApiFactory : WebApplicationFactory<Program>
 {
+    /// <summary>TEST ONLY: a fixed vault master key (base64 of 32 bytes).</summary>
+    public const string TestVaultKey = "hAJflQSR/ZNYnMDjKfBTpC+5zkQQ6xK+v0/GuMyl3p4=";
     public const string TestConnection = "Host=localhost;Port=5432;Database=dental_clinic_test;Username=dental_clinic;Password=dental_clinic_dev_only;Include Error Detail=true";
     public CapturingEmailSender Email { get; } = new();
     /// <summary>TEST DOUBLE ONLY: the product itself uses the real local model or reports "not available".</summary>
@@ -59,6 +61,8 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment(Environment);
         builder.UseSetting("ConnectionStrings:Clinic", TestConnection);
         builder.UseSetting("Otp:HashKey", "TEST-ONLY-otp-hash-key-for-dental-clinic-integration");
+        builder.UseSetting("Storage:CurrentKey", "test-1");
+        builder.UseSetting("Storage:Keys:test-1", TestVaultKey);
         builder.UseSetting("Sessions:CookieSecure", "SameAsRequest");
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:ResetOnStartup", Reset ? "true" : "false");

@@ -1,5 +1,6 @@
 import type { PatientSummary } from '../../data/model';
-import { api, ApiError, type ProblemBody } from '../../lib/api';
+import { api } from '../../lib/api';
+import { downloadFile, uploadForm } from '../../lib/transfer';
 
 /** A 3D scan in the patient record (Phase 3e). Sizes are in file units: millimetres for dental scanners. */
 export interface PatientScan {
@@ -61,43 +62,15 @@ export const scanApi = {
    * Uploads with progress (fetch cannot report upload progress). Same rules as every other call: CSRF header,
    * same-origin cookies, a clear error for network failures, the server's validation message otherwise.
    */
-  upload: (patientId: string, u: ScanUpload, onProgress?: (fraction: number) => void, signal?: AbortSignal) =>
-    new Promise<PatientScan>((resolve, reject) => {
-      const form = new FormData();
-      form.append('file', u.file, u.file.name);
-      form.append('kind', u.kind);
-      form.append('capturedOn', u.capturedOn);
-      if (u.note) form.append('note', u.note);
-      if (u.visitId) form.append('visitId', u.visitId);
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `/api/doctor/patients/${patientId}/scans`);
-      xhr.setRequestHeader('X-Requested-With', 'DentalClinic');
-      xhr.setRequestHeader('Accept', 'application/json');
-      xhr.withCredentials = true;
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) onProgress?.(e.loaded / e.total);
-      };
-      xhr.onerror = () => reject(new ApiError(0, 'The clinic server could not be reached. Check your connection and try again.'));
-      xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
-      xhr.onload = () => {
-        let body: unknown;
-        try {
-          body = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
-        } catch {
-          body = { detail: xhr.responseText };
-        }
-        if (xhr.status >= 200 && xhr.status < 300) return resolve(body as PatientScan);
-        const problem = body as ProblemBody | undefined;
-        const message =
-          problem?.detail ??
-          (problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined) ??
-          problem?.title ??
-          (xhr.status === 413 ? 'The file is too large to upload.' : xhr.status === 403 ? 'You do not have access to this.' : `Upload failed (${xhr.status})`);
-        reject(new ApiError(xhr.status, message, problem));
-      };
-      signal?.addEventListener('abort', () => xhr.abort(), { once: true });
-      xhr.send(form);
-    }),
+  upload: (patientId: string, u: ScanUpload, onProgress?: (fraction: number) => void, signal?: AbortSignal) => {
+    const form = new FormData();
+    form.append('file', u.file, u.file.name);
+    form.append('kind', u.kind);
+    form.append('capturedOn', u.capturedOn);
+    if (u.note) form.append('note', u.note);
+    if (u.visitId) form.append('visitId', u.visitId);
+    return uploadForm<PatientScan>(`/api/doctor/patients/${patientId}/scans`, form, onProgress, signal);
+  },
 };
 
 /** Checks a chosen file before uploading (the server checks it again, fully). */
@@ -116,35 +89,8 @@ export const formatSize = (s: readonly number[]) => s.map((v) => (v >= 10 ? v.to
  * Downloads a scan file with progress (the server sends its exact length). The bytes go straight to the viewer's
  * worker; nothing is cached (the server marks the file no-store).
  */
-export async function downloadScan(id: string, onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
-  let res: Response;
-  try {
-    res = await fetch(scanFileUrl(id), { credentials: 'same-origin', headers: { 'X-Requested-With': 'DentalClinic' }, signal });
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new ApiError(0, 'The clinic server could not be reached. Check your connection and try again.');
-  }
-  if (!res.ok)
-    throw new ApiError(res.status, res.status === 404 ? 'This scan is no longer in the record.' : res.status === 403 ? 'You do not have access to this scan.' : `The scan could not be downloaded (${res.status}).`);
-  const total = Number(res.headers.get('Content-Length')) || 0;
-  if (!res.body || !total) {
-    const buf = await res.arrayBuffer();
-    onProgress?.(buf.byteLength, buf.byteLength);
-    return buf;
-  }
-  const out = new Uint8Array(total);
-  const reader = res.body.getReader();
-  let loaded = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (loaded + value.length > total) throw new ApiError(0, 'The scan download was longer than expected. Try again.');
-    out.set(value, loaded);
-    loaded += value.length;
-    onProgress?.(loaded, total);
-  }
-  if (loaded !== total) throw new ApiError(0, 'The scan download was cut short. Try again.');
-  return out.buffer;
+export function downloadScan(id: string, onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
+  return downloadFile(scanFileUrl(id), 'scan', onProgress, signal);
 }
 
 /** Guesses what a file shows from its name ("…upper…", "maxilla", "lower", "mandible", "bite"). */

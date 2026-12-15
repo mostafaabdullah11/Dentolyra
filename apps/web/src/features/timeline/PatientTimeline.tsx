@@ -149,6 +149,12 @@ function TimelineItem({ e }: { e: TimelineEvent }) {
               <Link to={`scans/${e.id.slice(5)}`}>Open 3D scan</Link>
             </>
           )}
+          {e.type === 'imaging' && e.id.startsWith('image-') && (
+            <>
+              {' · '}
+              <Link to={`images/${e.id.slice(6)}`}>Open image</Link>
+            </>
+          )}
         </p>
       </div>
     </li>

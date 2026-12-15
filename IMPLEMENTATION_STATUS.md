@@ -5,8 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 3: Charting and visualization — 3a done (`c863a23`), 3b done (`184e681`), 3c done (`20a4d2d`), 3d done (`4ff8204`), 3e done (`87789e3`): Phase 3 complete; Phase 4 (imaging centre) next.** Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
-| Last verified commit | `87789e3` (Phase 3e) — 199 API / 207 web / 35 E2E passing, plus the Phase 3e evidence run |
+| Current phase | **Phase 4: Imaging centre — 4a done (Phase 4a commit, see git log); 4b (viewer upgrade: WebGL2, sharpen, measurement, annotations) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| Last verified commit | (Phase 4a commit, see git log) (Phase 4a) — 239 API / 234 web / 38 E2E passing, plus the Phase 4a evidence run |
 
 ## Phase checklist
 
@@ -18,7 +18,7 @@ Update this file at the end of every work session and phase. Future sessions res
 | 2 Clinical information system | Done (2026-12-11) | 2a `24a77ff`, 2b `08b2bf6`, 2c `f59aefc`, 2d `995ad99`, 2e `965f6eb`, 2f `086d92c` | 2a terminology/medicines/safety, 2b timeline, 2c examination/SOAP, 2d visit templates, 2e treatment plans and consent, 2f printing and QR verification; screenshots 01–27 in `docs/screenshots/phase-2/` |
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
 | 3 Charting and visualization | Done: 3a–3d (2026-12-12), 3e (2026-12-14) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. 3d cross-sections (diagram and 3D cut-away) driven by the chart and the perio readings, patient-education mode; screenshots 01–16 in `docs/screenshots/phase-3d/`, perf `docs/perf/phase3d-section.json`. 3e STL / PLY / OBJ scans in the record: checked uploads stored in chunks, viewer with measurement, cuts and profiles, two scans lined up and compared side by side or as a change map; screenshots 01–14 in `docs/screenshots/phase-3e/`, perf `docs/perf/phase3e-scans.json` |
-| 4 Imaging centre | Not started | — | |
+| 4 Imaging centre | In progress: 4a done (2026-12-15) | 4a (Phase 4a commit, see git log) | `PHASE4_DESIGN.md`; 4a encrypted vault, images in the record, checked uploads with a DICOM wrong-patient check, browser DICOM decoding, first viewer; screenshots 01–11 in `docs/screenshots/phase-4a/` |
 | 5 Advanced AI | Not started | — | |
 | 6 Patients and reception | Not started | — | |
 | 7 Specialties | Not started | — | |
@@ -137,6 +137,31 @@ Update this file at the end of every work session and phase. Future sessions res
   - Kind detection that matched "up" inside other words.
   - A PLY colour range that came back as 0–255.
   - An orientation test fixture that was a mirror.
+
+- [x] 4a Vault (`FileVault.cs`, migration `ImagingVault`): `StoredFiles` (key id, wrapped data key, length, chunk count, SHA-256) and `StoredFileChunks` (AES-256-GCM, 1 MiB, nonce = index, AAD = file id + index + last flag), both append-only. Master keys from `Storage:Keys:{id}` / `Storage:CurrentKey`; required outside Development; blank slots ignored (rotation pairs). New 3D scans use it; older scans keep streaming from `ScanChunks`.
+- [x] 4a Images (`Clinic.Domain/Imaging.cs`, `Endpoints/ImageEndpoints.cs`): `Images` and `ImageCorrections` (before/after JSON, append-only). Routes: upload (multipart with preview), list, detail with corrections, file (inline or download, ETag, no-store, audited), thumbnail, correct (version check), remove (reason 5–300, uploader or clinical lead). Content recognised by bytes; JPEG/PNG/WebP metadata stripped; DICOM header read (patient, study date, modality, syntax, photometric, bits, frames, spacing); wrong-patient check with a 10–300 character reason; duplicates by SHA-256 of the cleaned content; integrity failures never served.
+- [x] 4a Web: `ImageLibrary.tsx` (record "Images" view, filters, multi-file add dialog with per-file kind, teeth, date and DICOM check, correction and removal dialogs), `ImageViewer.tsx` (route `/doctor/patients/{id}/images/{imageId}`, lazy-loaded, Canvas 2D with CSS transforms), `dicom.ts` (parser and decoder), `imagingApi.ts`, `lib/transfer.ts` (upload with progress and checked download, shared with scans), `styles/imaging.css`.
+- [x] 4a Timeline: "Image added" / "Image removed" (Imaging type), confirmed mismatches shown as warnings.
+- [x] 4a Demo data: three synthetic radiographs for Maya Hassan (`npm run demo-radiographs`, `SeedImages.cs`, `SeedData/images/`).
+- [x] 4a App-wide: router scroll restoration (each new page opens at the top; Back restores the position; query-only changes keep it).
+- [x] 4a Staging: vault keys in `compose.yaml` / `.env.example`, 66 MB proxy limit on the image-upload path (not run: no Docker or Caddy here); `DEPLOYMENT.md` documents key generation, rotation and that a restore needs the key.
+- [x] 4a Tests: API 40 new cases (`ImagingTests.cs`: formats, vault tamper and rotation, uploads, DICOM check, validation, duplicates, access, corrections, removal, integrity, legacy scans, seed). Web 27 (`dicom.test.ts` 15 incl. the seeded files from disk, `imaging.test.tsx` 12). E2E 19 (3 tests, pixels read back from the canvas).
+- [x] 4a Evidence (`presentation/phase4a-imaging.spec.ts`): 11 screenshots, `docs/perf/phase4a-imaging.json`.
+
+### Phase 4a measured performance (Edge, 1440×900 at 1.5×, local stack, `docs/perf/phase4a-imaging.json`; ranges over four runs on a shared PC, up to ~3× apart with background load)
+| Measure | Seeded radiographs (1025 × 775, 12-bit) | Synthetic 3000 × 1500 (9 MB) |
+|---|---|---|
+| Decode in the browser (median of 5 / 3 openings) | 8–30 ms (uncompressed), 21–65 ms (RLE) | 84–220 ms |
+| First draw | 7–24 ms | 35–122 ms |
+| Redraw while dragging contrast | median 7–20 ms, p95 9–23 ms | median 35–119 ms, p95 48–185 ms (not smooth: WebGL2 in 4b) |
+| Upload of three files (PNG, small DICOM, the 9 MB DICOM), checked, cleaned and encrypted | 1.1–3.2 s in total | |
+
+### Phase 4a known limits (honest)
+- Canvas 2D redraws are too slow for smooth contrast dragging on large images (above); no sharpen, gamma, measurement or annotations yet (4b); no comparison or FMX mount (4c); no portal sharing (4d).
+- Compressed DICOM beyond RLE and JPEG baseline is stored but not shown; multi-frame shows the first frame; no CBCT viewer.
+- Metadata removal covers EXIF, XMP, IPTC, comments and PNG text/time chunks without re-encoding; HEIC and TIFF must be exported first.
+- Key rotation does not re-wrap older files; their key must stay configured. Without the master key, stored files cannot be read (by design).
+- Demo radiographs are synthetic and stylised.
 
 ### Phase 3e measured performance (Edge, 1440×900 at 1.5×, integrated GPU, production build, local API and PostgreSQL, `docs/perf/phase3e-scans.json`)
 | Measure | Seeded scan (27,860 triangles, 0.58 MB PLY) | Large scan (892,416 triangles, 42.6 MB STL) |

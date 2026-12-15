@@ -13,6 +13,7 @@ import './styles/pages.css';
 import './styles/perio.css';
 import './styles/section.css';
 import './styles/scans.css';
+import './styles/imaging.css';
 
 const router = createBrowserRouter(routes);
 

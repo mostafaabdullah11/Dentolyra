@@ -19,6 +19,14 @@ var otpKey = config["Otp:HashKey"];
 if (string.IsNullOrWhiteSpace(otpKey) || otpKey.Length < 32)
     throw new InvalidOperationException("Otp:HashKey must be configured with at least 32 characters (environment variable Otp__HashKey).");
 
+// Encrypted file vault (Phase 4): master keys come from configuration, never from the database. Outside Development
+// the API refuses to start without one, so images and scans are never stored unencrypted by accident.
+var vaultOptions = config.GetSection("Storage").Get<FileVaultOptions>() ?? new FileVaultOptions();
+var vault = new FileVault(vaultOptions);
+if (!vault.Configured && !builder.Environment.IsDevelopment())
+    throw new InvalidOperationException("Storage:Keys and Storage:CurrentKey must be configured (environment variables Storage__CurrentKey and Storage__Keys__<id> = base64 of 32 random bytes).");
+builder.Services.AddSingleton(vault);
+
 builder.Services.AddProblemDetails();
 builder.Services.AddClinicDatabase(connectionString);
 builder.Services.AddClinicAuth(config);
@@ -95,7 +103,7 @@ if (config.GetValue<bool>("Database:MigrateOnStartup"))
     }
     await db.Database.MigrateAsync();
     if (config.GetValue<bool>("Database:SeedDemoData"))
-        await Seeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<ClinicTime>());
+        await Seeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<ClinicTime>(), vault);
 }
 
 // Behind a TLS reverse proxy (staging/production compose): trust X-Forwarded-* so HTTPS and client IPs are seen correctly.
@@ -141,6 +149,7 @@ app.MapTemplateEndpoints();
 app.MapPlanEndpoints();
 app.MapDocumentEndpoints();
 app.MapScanEndpoints();
+app.MapImageEndpoints();
 if (devMailbox) app.MapDevMailbox();
 if (serveSpa)
 {
