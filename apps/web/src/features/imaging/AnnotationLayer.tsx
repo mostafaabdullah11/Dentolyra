@@ -29,6 +29,8 @@ interface Props {
   readOnly: boolean;
   onSelect: (id: string | null) => void;
   onPointDown: (ref: PointRef, e: ReactPointerEvent<SVGElement>) => void;
+  /** Carries the image's points into the frame of `image` first (4c: the later film through its alignment). */
+  place?: (p: Pt) => Pt;
 }
 
 const CHAR = 6.9; // average glyph width of the 12px label font, for the label box (no layout read needed)
@@ -119,9 +121,9 @@ function normalise(v: Pt): Pt {
   return [v[0] / l, v[1] / l];
 }
 
-export function AnnotationLayer({ content, draft, hover, view, image, stage, scale, selected, readOnly, onSelect, onPointDown }: Props) {
+export function AnnotationLayer({ content, draft, hover, view, image, stage, scale, selected, readOnly, onSelect, onPointDown, place }: Props) {
   if (!stage.width || !stage.height) return null;
-  const toScreen = (p: Pt) => imageToScreen(p, view, image, stage);
+  const toScreen = (p: Pt) => imageToScreen(place ? place(p) : p, view, image, stage);
   const handle = (ref: PointRef, p: Pt, key: string, active: boolean) => {
     const [x, y] = toScreen(p);
     return (

@@ -136,21 +136,22 @@ test('Phase 4a evidence: imaging centre', async ({ page }) => {
   // The library.
   await page.getByRole('group', { name: 'Record view' }).getByRole('button', { name: 'Images' }).click();
   const library = page.getByTestId('image-library');
-  await expect(library.getByRole('listitem')).toHaveCount(3);
+  await expect(library.getByRole('listitem')).toHaveCount(5);
   await expect.poll(() => library.locator('.image-tile__preview img').evaluateAll((imgs) => (imgs as HTMLImageElement[]).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
   await library.scrollIntoViewIfNeeded();
   await shot(page, 'record-images-library');
 
   // Viewer: each seeded radiograph, decode and draw times (5 openings each).
   const seeded: Record<string, { decodeMs: number[]; firstDrawMs: number[] }> = {};
-  const names = ['Bitewing X-ray', 'Periapical X-ray, teeth 15–17', 'Periapical X-ray, teeth 35–37'];
+  // Since Phase 4c the seed also has a left bitewing and an earlier right one: the newest right bitewing is the first match.
+  const names = ['Bitewing X-ray, teeth 14–17', 'Periapical X-ray, teeth 15–17', 'Periapical X-ray, teeth 35–37'];
   for (const name of names) {
     seeded[name] = { decodeMs: [], firstDrawMs: [] };
     for (let i = 0; i < 5; i++) {
       await page.goto('/doctor/patients');
       await page.getByRole('link', { name: /Open record for Maya Hassan/ }).click();
       await page.getByRole('group', { name: 'Record view' }).getByRole('button', { name: 'Images' }).click();
-      await page.getByTestId('image-library').getByRole('link', { name: new RegExp(`^Open ${name}`) }).click();
+      await page.getByTestId('image-library').getByRole('link', { name: new RegExp(`^Open ${name}`) }).first().click();
       const stage = await waitDrawn(page);
       seeded[name]!.decodeMs.push(Number(await stage.getAttribute('data-decode-ms')));
       seeded[name]!.firstDrawMs.push(Number(await stage.getAttribute('data-render-ms')));
@@ -159,7 +160,8 @@ test('Phase 4a evidence: imaging centre', async ({ page }) => {
   perf.seededRadiographs = Object.fromEntries(Object.entries(seeded).map(([k, v]) => [k, { size: '1025 × 775, 12-bit', decodeMs: stats(v.decodeMs), firstDrawMs: stats(v.firstDrawMs) }]));
 
   // The bitewing, as it opens, then with contrast adjusted and zoomed on the lower molars.
-  await page.getByRole('navigation', { name: 'Other images of this patient' }).getByRole('link').first().click();
+  // The filmstrip is newest first: the left bitewing, then the right one (the image these screenshots show).
+  await page.getByRole('navigation', { name: 'Other images of this patient' }).getByRole('link').nth(1).click();
   let stage = await waitDrawn(page);
   await expect(page.getByRole('heading', { level: 1, name: /Bitewing/ })).toBeVisible();
   await shot(page, 'viewer-bitewing');

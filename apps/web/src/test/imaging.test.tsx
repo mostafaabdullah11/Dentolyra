@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SYNTAX } from '../features/imaging/dicom';
-import { formatBytes, guessImageKind, kindGroup, parseTeeth, precheckImage, sniffFormat, teethLabel, MAX_IMAGE_BYTES, type ImageList, type PatientImage } from '../features/imaging/imagingApi';
+import { radiograph } from './imageFixture';
+import { formatBytes, guessImageKind, parseTeeth, precheckImage, sniffFormat, teethLabel, MAX_IMAGE_BYTES, type ImageList, type PatientImage } from '../features/imaging/imagingApi';
 import { dicomFile, header, pixels16 } from './dicomFixture';
 import { emptyDraftPayload, mockApi } from './mockApi';
 import { fakeSession, renderApp } from './renderApp';
@@ -30,39 +31,6 @@ const record = {
   identityCorrections: [],
 };
 
-const radiograph = (id: string, kind: PatientImage['kind'], kindLabel: string, takenOn: string, extra: Partial<PatientImage> = {}): PatientImage => ({
-  id,
-  kind,
-  kindLabel,
-  radiograph: kindGroup(kind) === 'xray',
-  teeth: [],
-  takenOn,
-  note: null,
-  fileName: `${id}.dcm`,
-  format: 'dicom',
-  mediaType: 'application/dicom',
-  sizeBytes: 1_590_000,
-  width: 3,
-  height: 2,
-  orientation: 1,
-  metadataRemoved: false,
-  dicom: { modality: 'IO', transferSyntax: SYNTAX.explicitLE, syntaxName: 'Explicit VR little endian', photometric: 'MONOCHROME2', bitsStored: 12, frames: 1, pixelSpacing: [0.04, 0.04] },
-  viewable: true,
-  patientCheck: 'match',
-  mismatchReason: null,
-  hasThumb: true,
-  visitId: null,
-  visitLabel: null,
-  sha256: 'ab'.repeat(32),
-  uploadedBy: 'Dr. Omar Ibrahim',
-  uploadedAt: `${takenOn}T09:00:00Z`,
-  version: 1,
-  corrections: 0,
-  annotationVersion: 0,
-  measurements: 0,
-  canRemove: true,
-  ...extra,
-});
 
 const pa = radiograph('i1', 'periapical', 'Periapical X-ray', '2026-11-22', { teeth: [15, 16, 17], note: 'Root-canal treated 16 (synthetic)', visitId: 'v1', visitLabel: 'Nov 22, 2026', version: 3 });
 const bw = radiograph('i2', 'bitewing', 'Bitewing X-ray', '2026-11-22', { teeth: [14, 15, 16, 17, 44, 45, 46, 47], patientCheck: 'confirmed', mismatchReason: 'Name typed wrongly on the X-ray unit', canRemove: false });
@@ -544,5 +512,92 @@ describe('Phase 4b — measurements in the viewer', () => {
     expect(screen.getByTestId('renderer-info')).toHaveTextContent(/^Drawn by the processor \(Canvas 2D/);
     fireEvent.change(screen.getByRole('slider', { name: 'Sharpen' }), { target: { value: '0.5' } });
     expect(within(stage).getByText(/· sharpened$/)).toBeInTheDocument();
+  });
+});
+
+describe('Phase 4c — comparison, full-mouth mount and the images of a tooth', () => {
+  const earlier = radiograph('i0', 'periapical', 'Periapical X-ray', '2025-11-20', { teeth: [15, 16, 17], note: 'From the previous dentist' });
+  const lower = radiograph('i5', 'periapical', 'Periapical X-ray', '2026-11-22', { teeth: [35, 36, 37] });
+
+  function setupCompare(url: string) {
+    const film = (values: number[]) =>
+      dicomFile(SYNTAX.explicitLE, (w) => {
+        header(w);
+        pixels16(w, values);
+      });
+    const files: Record<string, ArrayBuffer> = { i0: film([0, 100, 4095, 2048, 1000, 3000]), i1: film([0, 100, 4095, 2048, 3000, 3000]) };
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(((kind: string) =>
+      kind === '2d'
+        ? ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData: vi.fn() } as unknown as CanvasRenderingContext2D)
+        : null) as unknown as HTMLCanvasElement['getContext']);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    const file = (id: string) => () => new Response(files[id]!, { status: 200, headers: { 'Content-Type': 'application/dicom', 'Content-Length': String(files[id]!.byteLength) } });
+    mockApi({
+      'GET /api/doctor/patients/p1/images': { patient, images: [pa, bw, photo, earlier, lower], removed: 0 },
+      'GET /api/doctor/images/i0/file': file('i0'),
+      'GET /api/doctor/images/i1/file': file('i1'),
+    });
+    renderApp(url, fakeSession('Doctor'));
+  }
+
+  it('compares two films earlier → later whatever the order in the link, side by side then as a difference', async () => {
+    setupCompare('/doctor/patients/p1/images/compare?before=i1&after=i0');
+    expect(await screen.findByRole('heading', { name: 'Comparing Periapical X-ray · teeth 15–17' })).toBeInTheDocument();
+    expect(screen.getByText('Earlier Nov 20, 2025 · later Nov 22, 2026 · 12 months apart')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('compare-pane-before')).toHaveAttribute('data-phase', 'ready'));
+    expect(screen.getByLabelText('Earlier image')).toHaveValue('i0');
+    expect(screen.getByLabelText('Later image')).toHaveValue('i1');
+    // Same pixel spacing: the start is honest about not being lined up yet.
+    await waitFor(() => expect(screen.getByTestId('alignment-status')).toHaveTextContent('Not lined up yet: the later image is shown at the same size (from both files’ pixel spacing) and centred.'));
+
+    await userEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Difference' }));
+    const stage = screen.getByTestId('compare-stage');
+    expect(stage).toHaveAttribute('data-mode', 'difference');
+    // No WebGL2 here: the processor draws the same arithmetic.
+    await waitFor(() => expect(stage).toHaveAttribute('data-renderer', 'canvas2d'));
+    await waitFor(() => expect(stage).toHaveAttribute('data-render-us'));
+    expect(screen.getByTestId('diff-info')).toHaveTextContent(/^Drawn by the processor \(Canvas 2D\) · [\d.]+ ms$/);
+    expect(screen.getByText('Line the images up first')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Colours' })).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByRole('checkbox', { name: 'Match the brightness of the two images' })).toBeChecked();
+    expect(screen.getByRole('link', { name: 'Open earlier' })).toHaveAttribute('href', '/doctor/patients/p1/images/i0');
+  });
+
+  it('opens a shared alignment from the link and can undo it', async () => {
+    setupCompare('/doctor/patients/p1/images/compare?before=i0&after=i1&mode=overlay&align=1.00000,0.00000,0.50,0.00');
+    await waitFor(() => expect(screen.getByTestId('compare-stage')).toHaveAttribute('data-alignment', 'landmarks'));
+    expect(screen.getByTestId('alignment-status')).toHaveTextContent('Lined up on two landmarks: scale 1.00 × · turned 0° · moved 0.0 mm.');
+    expect(screen.getByRole('slider', { name: 'Later image opacity' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo lining up' }));
+    expect(screen.getByTestId('compare-stage')).toHaveAttribute('data-alignment', 'spacing');
+    expect(screen.getByRole('button', { name: 'Line up by two landmarks' })).toBeInTheDocument();
+  });
+
+  it('explains when two images cannot be compared', async () => {
+    setupCompare('/doctor/patients/p1/images/compare?before=i1&after=gone');
+    expect(await screen.findByText('These images cannot be compared')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to the images' })).toHaveAttribute('href', '/doctor/patients/p1?view=images');
+  });
+
+  it('mounts the radiographs as a full-mouth series and links each tile to its comparison', async () => {
+    mockApi({ 'GET /api/doctor/patients/p1/record': record, 'GET /api/doctor/patients/p1/images': { patient, images: [pa, bw, photo, earlier, lower], removed: 0 } });
+    renderApp('/doctor/patients/p1?view=images', fakeSession('Doctor'));
+    const tile = (await screen.findByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026' })).closest('li')!;
+    expect(within(tile).getByRole('link', { name: /^Compare .* with the periapical x-ray of Nov 20, 2025$/ })).toHaveAttribute('href', '/doctor/patients/p1/images/compare?before=i0&after=i1');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Full-mouth mount' }));
+    const mount = screen.getByTestId('image-mount');
+    const board = within(mount).getByRole('group', { name: 'Full-mouth series, mounted as if facing the patient' });
+    const molars = within(board).getByRole('figure', { name: 'Upper right molars' });
+    expect(within(molars).getByRole('link', { name: /^Open Periapical X-ray, teeth 15–17, Nov 22, 2026/ })).toBeInTheDocument();
+    expect(within(molars).getByRole('link', { name: 'Compare Periapical X-ray of Nov 22, 2026 with Nov 20, 2025' })).toHaveTextContent('1 earlier · compare');
+    expect(within(board).getByRole('figure', { name: 'Lower left molars' })).toHaveTextContent(/Nov 22, 2026/);
+    expect(within(board).getByRole('figure', { name: 'Right bitewings' })).toHaveTextContent(/Nov 22, 2026/);
+
+    // One day as a series: last year's visit had only the earlier periapical.
+    await userEvent.selectOptions(within(mount).getByLabelText('Series'), '2025-11-20');
+    expect(within(within(board).getByRole('figure', { name: 'Upper right molars' })).getByRole('link', { name: /Nov 20, 2025/ })).toBeInTheDocument();
+    expect(within(board).getByRole('figure', { name: 'Right bitewings' })).not.toHaveTextContent(/Nov 22, 2026/);
   });
 });

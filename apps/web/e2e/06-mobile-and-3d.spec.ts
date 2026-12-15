@@ -56,15 +56,31 @@ test.describe('odontogram', () => {
     const canvas = page.locator('.odo3d__canvas canvas');
     await canvas.scrollIntoViewIfNeeded();
     const box = (await canvas.boundingBox())!;
-    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    // Hovering names the tooth and surface under the pointer (polled while the camera finishes moving).
+    // Tooth 11 is centred. Its number label sits on the crown near the centre, and a click on a label picks the tooth
+    // without a surface (by design), so probe a few points on the crown and use one where hovering names a surface twice
+    // in a row (the camera has settled). Hovering names the tooth and surface under the pointer.
+    const offsets: [number, number][] = [[0, 0], [0, -0.06], [0, -0.12], [-0.03, -0.08], [0.03, -0.08], [0, 0.1]];
+    const surfaceHover = /^Tooth 11 · upper right incisor · \w+ surface/;
+    let centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const read = async (x: number, y: number) => {
+      await page.mouse.move(x, y + 1);
+      await page.mouse.move(x, y);
+      return (await page.locator('.odo3d__hint').textContent()) ?? '';
+    };
     await expect
       .poll(async () => {
-        await page.mouse.move(centre.x, centre.y + 1);
-        await page.mouse.move(centre.x, centre.y);
-        return page.locator('.odo3d__hint').textContent();
+        for (const [dx, dy] of offsets) {
+          const p = { x: box.x + box.width * (0.5 + dx), y: box.y + box.height * (0.5 + dy) };
+          const first = await read(p.x, p.y);
+          if (!surfaceHover.test(first)) continue;
+          await page.waitForTimeout(150);
+          if ((await read(p.x, p.y)) !== first) continue;
+          centre = p;
+          return first;
+        }
+        return 'no surface under any probe yet';
       })
-      .toMatch(/^Tooth 11 · upper right incisor · \w+ surface/);
+      .toMatch(surfaceHover);
     await page.mouse.click(centre.x, centre.y);
     await expect(page.getByLabel('Selected tooth')).toHaveValue('11');
     await expect(page.getByRole('group', { name: 'Surfaces of tooth 11' }).locator('button[aria-pressed="true"]')).toHaveCount(1);

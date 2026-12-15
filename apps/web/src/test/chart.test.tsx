@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftPayload, PatientChart } from '../data/endpoints';
 import type { ChartEvent } from '../features/chart/chartModel';
 import { ChartOverTime } from '../features/chart/PatientChartView';
+import { MemoryRouter } from 'react-router';
+import { radiograph } from './imageFixture';
 import { mockApi, visitDetail } from './mockApi';
 import { fakeSession, renderApp } from './renderApp';
 
@@ -100,6 +102,39 @@ describe('Phase 3 — chart over time', () => {
     await userEvent.selectOptions(screen.getByLabelText('Compare with'), '');
     expect(screen.getAllByRole('grid')).toHaveLength(1);
     expect(screen.queryByRole('region', { name: 'Changes between the two visits' })).not.toBeInTheDocument();
+  });
+
+  it('lists the X-rays and photos of the tooth selected on the chart, with the newest two X-rays one click from comparison', async () => {
+    const pano = radiograph('pano', 'panoramic', 'Panoramic X-ray', '2024-05-01');
+    mockApi({
+      'GET /api/doctor/patients/p1/images': {
+        patient: { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: null, email: null },
+        images: [
+          radiograph('bw-new', 'bitewing', 'Bitewing X-ray', '2026-11-22', { teeth: [14, 15, 16, 17, 44, 45, 46, 47] }),
+          radiograph('bw-old', 'bitewing', 'Bitewing X-ray', '2025-11-20', { teeth: [14, 15, 16, 17, 44, 45, 46, 47] }),
+          radiograph('pa36', 'periapical', 'Periapical X-ray', '2026-11-22', { teeth: [35, 36, 37] }),
+          pano,
+        ],
+        removed: 0,
+      },
+    });
+    render(
+      <MemoryRouter>
+        <ChartOverTime data={data} patientId="p1" />
+      </MemoryRouter>,
+    );
+    // Tooth 46 is selected to begin with.
+    const box = await screen.findByTestId('tooth-images');
+    expect(within(box).getByRole('heading', { name: 'X-rays and photos of 46 (2)' })).toBeInTheDocument();
+    expect(within(box).getByRole('link', { name: 'Compare the newest two X-rays' })).toHaveAttribute('href', '/doctor/patients/p1/images/compare?before=bw-old&after=bw-new');
+    expect(within(box).getByRole('link', { name: 'Panoramic of May 1, 2024' })).toHaveAttribute('href', '/doctor/patients/p1/images/pano');
+
+    const after = screen.getAllByRole('grid')[1]!;
+    await userEvent.click(within(after).getByRole('button', { name: /^tooth 36 /i }));
+    const box36 = screen.getByTestId('tooth-images');
+    expect(within(box36).getByRole('heading', { name: 'X-rays and photos of 36 (1)' })).toBeInTheDocument();
+    expect(within(box36).getByRole('link', { name: 'Open Periapical X-ray of Nov 22, 2026' })).toHaveAttribute('href', '/doctor/patients/p1/images/pa36');
+    expect(within(box36).queryByRole('link', { name: 'Compare the newest two X-rays' })).not.toBeInTheDocument();
   });
 
   it('says so when nothing has been charted', () => {

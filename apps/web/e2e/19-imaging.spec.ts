@@ -105,14 +105,14 @@ test('seeded radiographs: listed and in the timeline; the viewer draws, adjusts 
   await page.getByRole('group', { name: 'Record view' }).getByRole('button', { name: 'Images' }).click();
   await expect(page).toHaveURL(/view=images/);
   const library = page.getByTestId('image-library');
-  await expect(library.getByText(/^3 images/)).toBeVisible();
-  await expect(library.getByRole('listitem')).toHaveCount(3);
+  await expect(library.getByText(/^5 images/)).toBeVisible();
+  await expect(library.getByRole('listitem')).toHaveCount(5);
   // Previews come from the server (made from the files, not the browser's copy).
   const thumbs = library.locator('.image-tile__preview img');
-  await expect(thumbs).toHaveCount(3);
+  await expect(thumbs).toHaveCount(5);
   await expect.poll(() => thumbs.evaluateAll((imgs) => (imgs as HTMLImageElement[]).every((i) => i.complete && i.naturalWidth > 100))).toBe(true);
 
-  await library.getByRole('link', { name: /^Open Bitewing X-ray, teeth 14–17 · 44–47/ }).click();
+  await library.getByRole('link', { name: /^Open Bitewing X-ray, teeth 14–17 · 44–47/ }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: /Bitewing X-ray · teeth 14–17 · 44–47/ })).toBeVisible();
   await expect(page.getByText('Maya Hassan').first()).toBeVisible(); // the right patient stays on screen
   const stage = await waitDrawn(page);
@@ -165,7 +165,7 @@ test('seeded radiographs: listed and in the timeline; the viewer draws, adjusts 
 
   // Page Down: the next image of the patient (filmstrip order).
   const strip = page.getByRole('navigation', { name: 'Other images of this patient' });
-  await expect(strip.getByRole('link')).toHaveCount(3);
+  await expect(strip.getByRole('link')).toHaveCount(5);
   await stage.focus();
   await page.keyboard.press('PageDown');
   await expect(page.getByRole('heading', { level: 1, name: /Periapical X-ray/ })).toBeVisible();

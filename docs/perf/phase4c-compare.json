@@ -1,0 +1,52 @@
+{
+  "capturedAt": "2026-12-15T23:14:46.891Z",
+  "browser": "Microsoft Edge (Playwright), 1440 × 900 at 1.5×",
+  "openComparison": {
+    "what": "page load to both 1025 × 775 films drawn (wall clock, includes download and decode)",
+    "ms": {
+      "n": 5,
+      "median": 930,
+      "p95": 958,
+      "max": 958
+    }
+  },
+  "landmarkAlignment": {
+    "truth": {
+      "scale": 1.03,
+      "degrees": -2.2,
+      "shiftPx": [
+        -22.5,
+        12.5
+      ]
+    },
+    "recovered": {
+      "scale": 1.03,
+      "degrees": -2.2
+    },
+    "cornerErrorPx": {
+      "max": 0.01
+    },
+    "note": "Landmarks clicked at the screen positions of known anatomy (two points ~650 px apart); errors come from screen-pixel rounding at the fitted zoom."
+  },
+  "differenceColouredShare": {
+    "beforeLiningUp": 30.26,
+    "afterLiningUp": 2.66,
+    "unit": "% of pixels, threshold 10%"
+  },
+  "differenceRedraw": {
+    "size": "1025 × 775 earlier film, later film sampled bilinearly, 3 × 3 mean",
+    "webgl2Ms": {
+      "n": 30,
+      "median": 5.6,
+      "p95": 5.9,
+      "max": 6.3
+    },
+    "canvas2dMs": {
+      "n": 30,
+      "median": 431.6,
+      "p95": 452.7,
+      "max": 456.5
+    }
+  },
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A7A8) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+}

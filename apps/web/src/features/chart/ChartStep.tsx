@@ -12,6 +12,7 @@ import { SectionPanel, type PerioSource } from '../section/SectionPanel';
 import { webglAvailable } from '../odontogram/webgl';
 import type { SurfaceLetter } from '../odontogram/scene3d';
 import type { StepProps } from '../visit/VisitSteps';
+import { ToothImages } from '../imaging/ToothImages';
 import { StepIntro } from '../visit/VisitSteps';
 import {
   CONDITIONS,
@@ -172,6 +173,7 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
               options={dentition === 'primary' ? PRIMARY_OPTIONS : dentition === 'mixed' ? [...PERMANENT_OPTIONS, ...PRIMARY_OPTIONS] : PERMANENT_OPTIONS}
             />
             <OnThisTooth tooth={selected} list={state.get(selected) ?? []} />
+            <ToothImages patientId={visit.patient.id} tooth={selected} newTab />
             {!readOnly && (
               <EntryEditor
                 key={selected}

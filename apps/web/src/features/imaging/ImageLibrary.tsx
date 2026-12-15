@@ -31,9 +31,12 @@ import {
   type ImageKind,
   type PatientImage,
 } from './imagingApi';
+import { ImageMount } from './ImageMount';
+import { compareCandidate, compareUrl } from './mount';
 
 type Visit = { id: string; date: string; status: string };
 type Filter = 'all' | 'xray' | 'photo' | 'document';
+type Layout = 'list' | 'mount';
 
 /**
  * The patient's radiographs, photos and documents (Phase 4). Files are recognised by their bytes, photos lose their
@@ -47,6 +50,7 @@ export function ImageLibrary({ patient, visits }: { patient: PatientSummary; vis
   const [editing, setEditing] = useState<PatientImage | null>(null);
   const [removing, setRemoving] = useState<PatientImage | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
+  const [layout, setLayout] = useState<Layout>('list');
 
   return (
     <div className="image-library" data-testid="image-library">
@@ -56,6 +60,8 @@ export function ImageLibrary({ patient, visits }: { patient: PatientSummary; vis
           for (const i of images) counts[kindGroup(i.kind)]++;
           const shown = filter === 'all' ? images : images.filter((i) => kindGroup(i.kind) === filter);
           const groups = groupByDate(shown);
+          const mountable = images.some((i) => ['periapical', 'bitewing', 'panoramic'].includes(i.kind));
+          const asMount = layout === 'mount' && mountable;
           return (
             <>
               <div className="image-library__head">
@@ -64,7 +70,18 @@ export function ImageLibrary({ patient, visits }: { patient: PatientSummary; vis
                   {removed > 0 && ` · ${removed} removed (kept in the audit trail)`}
                 </p>
                 <div className="image-library__tools">
-                  {images.length > 0 && (
+                  {mountable && (
+                    <Segmented<Layout>
+                      label="Layout"
+                      value={asMount ? 'mount' : 'list'}
+                      onChange={setLayout}
+                      options={[
+                        { value: 'list', label: 'By date' },
+                        { value: 'mount', label: 'Full-mouth mount' },
+                      ]}
+                    />
+                  )}
+                  {images.length > 0 && !asMount && (
                     <Segmented<Filter>
                       label="Show"
                       value={filter}
@@ -82,7 +99,9 @@ export function ImageLibrary({ patient, visits }: { patient: PatientSummary; vis
                   </Button>
                 </div>
               </div>
-              {images.length === 0 ? (
+              {asMount ? (
+                <ImageMount images={images} patientId={patient.id} />
+              ) : images.length === 0 ? (
                 <EmptyState
                   compact
                   bare
@@ -101,7 +120,7 @@ export function ImageLibrary({ patient, visits }: { patient: PatientSummary; vis
                     </h3>
                     <ul className="image-grid">
                       {g.images.map((i) => (
-                        <ImageTile key={i.id} image={i} onEdit={() => setEditing(i)} onRemove={() => setRemoving(i)} />
+                        <ImageTile key={i.id} image={i} compareWith={compareCandidate(i, images)} patientId={patient.id} onEdit={() => setEditing(i)} onRemove={() => setRemoving(i)} />
                       ))}
                     </ul>
                   </section>
@@ -177,7 +196,19 @@ export function PatientCheckBadge({ image }: { image: Pick<PatientImage, 'patien
   return null;
 }
 
-function ImageTile({ image, onEdit, onRemove }: { image: PatientImage; onEdit: () => void; onRemove: () => void }) {
+function ImageTile({
+  image,
+  compareWith,
+  patientId,
+  onEdit,
+  onRemove,
+}: {
+  image: PatientImage;
+  compareWith: PatientImage | null;
+  patientId: string;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
   const [broken, setBroken] = useState(false);
   const teeth = teethLabel(image.teeth);
   const label = `${image.kindLabel}${teeth ? `, teeth ${teeth}` : ''}, ${formatDate(image.takenOn)}`;
@@ -220,6 +251,11 @@ function ImageTile({ image, onEdit, onRemove }: { image: PatientImage; onEdit: (
           )}
         </div>
         <div className="image-tile__actions">
+          {compareWith && (
+            <Link className="btn btn--ghost btn--sm image-tile__compare" to={compareUrl(patientId, image, compareWith)} aria-label={`Compare ${label} with the ${compareWith.kindLabel.toLowerCase()} of ${formatDate(compareWith.takenOn)}`} title={`Compare with ${formatDate(compareWith.takenOn)}`}>
+              <Icon name="compare" size={16} /> Compare
+            </Link>
+          )}
           <a className="btn btn--ghost btn--sm" href={imageFileUrl(image.id, true)} aria-label={`Download ${image.fileName}`} title="Download">
             <Icon name="download" size={16} />
           </a>

@@ -83,7 +83,7 @@ async function openImage(page: Page, patientName: RegExp, image: RegExp, query =
   await page.goto('/doctor/patients');
   await page.getByRole('link', { name: patientName }).click();
   await page.getByRole('group', { name: 'Record view' }).getByRole('button', { name: 'Images' }).click();
-  const link = page.getByTestId('image-library').getByRole('link', { name: image });
+  const link = page.getByTestId('image-library').getByRole('link', { name: image }).first(); // newest first
   const href = (await link.getAttribute('href'))!;
   await page.goto(href + query);
   return waitDrawn(page);
@@ -111,7 +111,7 @@ test('Phase 4b evidence: WebGL2 viewer, measurement and versions', async ({ page
   const maya = /Open record for Maya Hassan/;
 
   // Which GPU the browser used (reported by the browser; for reading the numbers, not a requirement).
-  await openImage(page, maya, /^Open Bitewing X-ray/);
+  await openImage(page, maya, /^Open Bitewing X-ray, teeth 14–17/);
   perf.gpu = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
     const ext = gl?.getExtension('WEBGL_debug_renderer_info');
@@ -121,8 +121,8 @@ test('Phase 4b evidence: WebGL2 viewer, measurement and versions', async ({ page
   // Seeded 1025 × 775 bitewing, both renderers.
   perf.seededBitewing = {
     size: '1025 × 775, 12-bit',
-    webgl2: await measureRenderer(page, maya, /^Open Bitewing X-ray/, '', 30),
-    canvas2d: await measureRenderer(page, maya, /^Open Bitewing X-ray/, '?renderer=canvas2d', 30),
+    webgl2: await measureRenderer(page, maya, /^Open Bitewing X-ray, teeth 14–17/, '', 30),
+    canvas2d: await measureRenderer(page, maya, /^Open Bitewing X-ray, teeth 14–17/, '?renderer=canvas2d', 30),
   };
 
   // Large synthetic image on a new synthetic patient.

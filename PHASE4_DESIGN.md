@@ -7,7 +7,7 @@ Status: design note written before implementation (2026-12-14), under the owner'
 |---|---|---|
 | 4a | Encrypted file vault; images and documents in the record (X-rays, photos, PDFs, DICOM) linked to visit and teeth; server checks per format; DICOM header reading with a wrong-patient check; photo location data removed; thumbnails; timeline; synthetic demo radiographs; a first viewer (contrast, zoom, pan, rotate, mirror, negative, scale bar, filmstrip) | Done `d74df63` |
 | 4b | Viewer upgrade: WebGL2 rendering, gamma and sharpen; calibrated measurement (length, angle, bone level); annotations saved in versions | Done (`791a2df`) |
-| 4c | Comparison (side by side with linked zoom, overlay with opacity and swipe); full-mouth series mount; images of a tooth from the dental chart | Planned |
+| 4c | Comparison (side by side with linked zoom, overlay with opacity and swipe, difference); lining up by two landmarks; full-mouth series mount; images of a tooth from the dental chart | Done (Phase 4c commit, see git log) |
 | 4d | Sharing chosen images with the patient portal, with a plain-language note; audited | Planned |
 
 ## What 4a delivered, and where it differs from the plan
@@ -67,6 +67,41 @@ Status: design note written before implementation (2026-12-14), under the owner'
 - A save names the version it was based on. If someone saved in between, the save is refused with the latest version number, so two dentists cannot silently overwrite each other.
 - Earlier versions can be opened read-only.
 - The server re-serialises a typed model (unknown fields dropped), checks that points lie on the image, and limits counts and text length.
+
+## What 4c delivered (2026-12-16)
+- **Comparison page** (`/doctor/patients/:id/images/compare?before=…&after=…`): side by side with one shared zoom, pan and rotation, overlay with an opacity slider, swipe with a divider (drag or arrow keys), and the difference of two radiographs. Each film keeps its own contrast. The pair is always shown earlier → later whatever the order in the link. Mode and alignment live in the address, so a comparison can be reopened as it was.
+- **Lining up by two landmarks, as designed.** Four clicks (earlier, later, earlier, later) give scale, rotation and shift exactly. Points closer than 20 px and scale changes beyond 1.6 × are refused with a reason. The result is stated in words ("scale 1.03 × · turned −2.2° · moved 1.0 mm") and can be undone.
+  - Measured on the synthetic pair, whose true geometry is known by construction (−2.2°, 1.03 ×, (−0.9, +0.5) mm): two landmarks recovered it with every film corner within 0.01 px (`docs/perf/phase4c-compare.json`). E2E 21 checks it within 2 px.
+- **Difference:** one WebGL2 pass resamples the later film into the earlier film's pixels (bilinear), takes a 3 × 3 mean of both, matches brightness and colours changes above a threshold: orange (#F28C29) for lighter in the later film, blue (#2E7DE0) for darker, over the earlier film in grey (the pair stays apart for colour-blind readers: ΔE 29.0 protan, 29.7 tritan, 35.5 normal vision in OKLab, checked with a palette validator; a legend names both); the earlier film is dimmed where the later one does not reach. The Canvas 2D fallback does the same arithmetic (E2E 21 compares them pixel by pixel: mean difference under 1.5 levels).
+  - Measured: the redraw median was 3.3 ms with WebGL2 against 420 ms on Canvas 2D for a 1025 × 775 pair. On the seeded pair the coloured share fell from 30.3 % before lining up to 2.7 % after, leaving the synthetic caries on 46 and 47.
+- **Deviation: brightness by matching mean and spread, not a least-squares fit.** A regression of one film on the other shrinks its gain towards zero whenever the films are not yet lined up (gain 0.51 on the unaligned pair), which would hide real change. Matching the mean and standard deviation over the shared area does not depend on alignment. The gain is bounded to 0.5–2, and the correction can be switched off.
+- **Full-mouth mount, as designed.** 16 regions (7 upper periapical, right and left bitewings with up to two films each, 7 lower periapical) and a panoramic band, derived from each film's kind and teeth. Primary teeth are placed by their successors. Views: "Newest of each region" or one series by date. Each slot links to its film and, when it holds earlier films, to the comparison. Films without teeth are listed under the board.
+- **Images of a tooth** in the visit's chart step (opening in a new tab) and in the record's dental chart: the radiographs and photos of the selected tooth, newest first, with "Compare the newest two X-rays" and any panoramic. The viewer and each library tile have a Compare link to the best candidate (same kind, most teeth in common, the nearest earlier film).
+- **Seed:** two more synthetic bitewings for Maya Hassan (left side; an earlier right bitewing "from the previous dentist", generated from the same scene, turned, scaled and moved), so the comparison and the mount can be demonstrated. No new tables or endpoints.
+- **Touch:** two-finger pinch zooms both films (E2E 21 drives it through the browser's touch input on a phone viewport).
+
+## 4c design: comparison, full-mouth mount, tooth → images (2026-12-15)
+
+### Lining two films up
+Two radiographs of the same teeth taken on different days never sit in the same place: the sensor is rotated, shifted and a little closer or further. Overlaying them without correcting that shows differences everywhere.
+1. **No alignment, same pixel grid.** Works only for films taken with the same holder and device. Misleading otherwise. Rejected as the only option.
+2. **Dragging the second film by hand** (move, turn, scale). Slow and imprecise with three degrees of freedom plus scale.
+3. **Automatic registration** (intensity-based search, as subtraction-radiography software does). Best when it works. It can lock onto the wrong teeth when the films overlap only partly, and it needs a confidence measure to be safe. Backlog.
+4. **Two landmarks.** The dentist clicks the same two points on each film (a cusp tip, a crown margin, an apex). Two point pairs define scale, rotation and shift exactly. It is explainable, takes four clicks and cannot silently go wrong: the result is shown with its scale, angle and shift, and implausible results are refused. **Chosen.** Until aligned, the films are matched by their pixel spacing (or by height) and centred, and the screen says so.
+
+### Showing the difference
+- **Side by side** with one shared zoom, pan and rotation: after alignment the same anatomy sits at the same place in both panes. Each film keeps its own contrast. Saved measurements of each film can be shown (read-only).
+- **Overlay** with an opacity slider and **swipe** with a draggable divider: CSS layers over the earlier film, so they cost nothing to redraw.
+- **Difference** (as in digital subtraction radiography): the later film is resampled into the earlier film's pixels on the GPU, brightness is matched by a least-squares fit over the shared area (exposure differs between days), and only changes above a chosen size are coloured. Colours are a colour-blind-safe pair: orange "lighter in the later film", blue "darker in the later film", over the earlier film in grey. The words describe pixels, not disease: the dentist interprets them. Greyscale radiographs only; Canvas 2D does the same arithmetic as the fallback.
+
+### Full-mouth mount
+1. **A mount the doctor arranges and saves** (a new table of slot assignments). Flexible, but it duplicates what the record already knows and goes stale when an image is corrected.
+2. **A mount derived from each image's kind and teeth.** **Chosen.** An 18-film template (7 upper periapicals, 4 bitewings, 7 lower periapicals) in the usual labial mounting (patient's right on the viewer's left) and a panoramic band. Each intra-oral radiograph goes to the slot whose teeth it overlaps most (Jaccard). Changing an image's teeth or kind (already versioned and audited) moves it. Two views: "Newest of each region" (each slot shows its date, older films of the slot are counted and one click compares them) and one series by date. Radiographs without teeth are listed with a link to add them.
+
+### Images of a tooth
+- The visit's chart step and the record's chart show the radiographs and photos that include the selected tooth (and any panoramic), newest first. They open in a new tab, so the visit stays open, with "Compare the newest two" when there are two radiographs.
+- The viewer has "Compare with…": the newest other image of the same kind and teeth.
+- No new data or endpoints: everything comes from the image list, which is already audited per file opened.
 
 ## Goal
 Every image of a patient is stored safely in one place, found quickly by visit, tooth and type, viewed with the tools a dentist uses every day, and compared over time. It is never altered, and is shared with the patient only by choice.

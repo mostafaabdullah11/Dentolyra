@@ -880,17 +880,23 @@ public sealed class ImageTests(ClinicApiFactory f)
 public sealed class SeedImageTests(ClinicApiFactory f)
 {
     [Fact]
-    public async Task Seeded_patient_has_three_synthetic_radiographs_matching_her_chart()
+    public async Task Seeded_patient_has_five_synthetic_radiographs_matching_her_chart()
     {
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
         var maya = await db.Patients.AsNoTracking().FirstAsync(p => p.Code == "P-1001");
         var doctor = await f.Doctor();
         var images = (await doctor.Json($"/api/doctor/patients/{maya.Id}/images")).GetProperty("images").Items().ToList();
-        Assert.Equal(3, images.Count);
-        // Newest first: the November bitewing, then the two September periapicals.
-        Assert.Equal(["bitewing", "periapical", "periapical"], images.Select(i => i.Str("kind")));
-        Assert.Equal([17, 16, 15, 14, 47, 46, 45, 44], images[0].GetProperty("teeth").Items().Select(t => t.GetInt32()).OrderByDescending(t => t / 10 == 1 ? 100 + t : t));
+        Assert.Equal(5, images.Count);
+        // Newest first: the two November bitewings (left added last), the two September periapicals, then the right
+        // bitewing from a year before November, which has no visit here (brought from the previous dentist).
+        Assert.Equal(["bitewing", "bitewing", "periapical", "periapical", "bitewing"], images.Select(i => i.Str("kind")));
+        Assert.Equal([27, 26, 25, 24, 37, 36, 35, 34], Teeth(images[0]));
+        Assert.Equal([17, 16, 15, 14, 47, 46, 45, 44], Teeth(images[1]));
+        Assert.Equal(Teeth(images[1]), Teeth(images[4]));
+        Assert.Equal(DateOnly.Parse(images[1].Str("takenOn")).AddYears(-1), DateOnly.Parse(images[4].Str("takenOn")));
+        Assert.Equal(JsonValueKind.Null, images[4].GetProperty("visitId").ValueKind);
+        Assert.Contains("previous dentist", images[4].Str("note"));
         var syntaxes = new List<string>();
         foreach (var image in images)
         {
@@ -907,6 +913,10 @@ public sealed class SeedImageTests(ClinicApiFactory f)
             Assert.Equal(HttpStatusCode.OK, (await doctor.Get($"/api/doctor/images/{image.Id()}/thumb")).StatusCode);
         }
         // The seed covers three encodings, so the viewer's decoders meet each one.
-        Assert.Equal(["Explicit VR little endian", "Implicit VR little endian", "RLE lossless"], syntaxes.Order());
+        Assert.Equal(["Explicit VR little endian", "Explicit VR little endian", "Explicit VR little endian", "Implicit VR little endian", "RLE lossless"], syntaxes.Order());
     }
+
+    /// <summary>Teeth as written on a bitewing label: upper row then lower row, each from the back forwards.</summary>
+    static int[] Teeth(JsonElement image) =>
+        [.. image.GetProperty("teeth").Items().Select(t => t.GetInt32()).OrderByDescending(t => t / 10 is 1 or 2 ? 100 + t : t)];
 }

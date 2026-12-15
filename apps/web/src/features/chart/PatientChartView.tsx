@@ -11,6 +11,7 @@ import { Async, EmptyState, LoadingState } from '../../components/ui/States';
 import { webglAvailable } from '../odontogram/webgl';
 import { describe, diffCharts, replay, type ActiveCondition, type ChartEvent } from './chartModel';
 import { openWorkEvents } from './ChartStep';
+import { ToothImages } from '../imaging/ToothImages';
 
 const Odontogram3D = lazy(() => import('../odontogram/Odontogram3D'));
 
@@ -29,12 +30,12 @@ export function PatientChartView({ patientId }: { patientId: string }) {
   const state = useAsync(() => clinicalApi.chart(patientId), [patientId]);
   return (
     <Async state={state} loadingLabel="Loading dental chart" rows={3}>
-      {(data) => <ChartOverTime data={data} />}
+      {(data) => <ChartOverTime data={data} patientId={patientId} />}
     </Async>
   );
 }
 
-export function ChartOverTime({ data }: { data: PatientChart }) {
+export function ChartOverTime({ data, patientId }: { data: PatientChart; patientId?: string }) {
   // One step per signed visit (events arrive in signing order, so a visit's entries are contiguous); two visits on the same day stay apart.
   const dates = useMemo(() => {
     const out: { visitId: string; date: string; doctor?: string; end: number }[] = [];
@@ -160,9 +161,15 @@ export function ChartOverTime({ data }: { data: PatientChart }) {
         )}
         <figure className="chart-compare__item">
           {before && <figcaption>After · {dateLabel(at)}</figcaption>}
-          <ToothChart state={current} dentition={dentition} highlight={before ? changed : undefined} label={`Chart on ${formatDate(dates[at]!.date)}`} />
+          <ToothChart state={current} dentition={dentition} highlight={before ? changed : undefined} label={`Chart on ${formatDate(dates[at]!.date)}`} selected={patientId ? selected : undefined} onSelect={patientId ? setSelected : undefined} />
         </figure>
       </div>
+      )}
+      {patientId && (
+        <div className="chart-tooth-images">
+          <p className="field__hint">Select a tooth on the chart to see its X-rays and photos.</p>
+          <ToothImages patientId={patientId} tooth={selected} />
+        </div>
       )}
       {before && (
         <section aria-label="Changes between the two visits">

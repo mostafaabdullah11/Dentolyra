@@ -46,6 +46,13 @@ const imageViewer = (
     <ImageViewerPage />
   </Suspense>
 );
+// Comparison of two images (Phase 4c): the same decoder and renderer as the viewer, in its own chunk.
+const ImageComparePage = lazy(() => import('./features/imaging/ImageCompare'));
+const imageCompare = (
+  <Suspense fallback={<LoadingState label="Loading the comparison" rows={3} />}>
+    <ImageComparePage />
+  </Suspense>
+);
 const scanViewer = (
   <Suspense fallback={<LoadingState label="Loading the 3D viewer" rows={3} />}>
     <ScanViewerPage />
@@ -116,6 +123,7 @@ export const routes: RouteObject[] = [
         { path: 'patients', element: <DoctorPatientsPage /> },
         { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
         { path: 'patients/:patientId/scans/:scanId', element: scanViewer, handle: crumb('3D scan') },
+        { path: 'patients/:patientId/images/compare', element: imageCompare, handle: crumb('Compare images') },
         { path: 'patients/:patientId/images/:imageId', element: imageViewer, handle: crumb('Image') },
         { path: 'plans/:planId', element: <PlanPage />, handle: crumb('Treatment plan') },
         { path: 'schedule', element: <DoctorSchedulePage /> },

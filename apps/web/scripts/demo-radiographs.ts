@@ -679,10 +679,50 @@ const t46 = { tooth: 46, state: natural({ caries: 'MO' }) };
 const t47 = { tooth: 47, state: natural({ sealant: {} }) };
 const wave = (base: number, amp: number, period: number, phase = 0) => (x: number) => base + amp * Math.sin((x / period) * 2 * Math.PI + phase);
 
+/**
+ * Moves the whole picture as a differently placed sensor would (Phase 4c demo: a film taken on another day): rotation
+ * in degrees and scale about the image centre, then a shift in millimetres. Bilinear, edges clamped.
+ */
+function reposition(sig: Float32Array, { degrees, dxMm, dyMm, scale }: { degrees: number; dxMm: number; dyMm: number; scale: number }) {
+  const out = new Float32Array(W * H);
+  const a = (degrees * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const cx = W / 2;
+  const cy = H / 2;
+  const dx = dxMm / SPACING;
+  const dy = dyMm / SPACING;
+  const at = (x: number, y: number) => sig[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))]!;
+  for (let py = 0; py < H; py++)
+    for (let px = 0; px < W; px++) {
+      // Output pixel → source pixel: undo the shift, then the rotation and scale.
+      const ux = (px + 0.5 - cx - dx) / scale;
+      const uy = (py + 0.5 - cy - dy) / scale;
+      const sx = cos * ux + sin * uy + cx - 0.5;
+      const sy = -sin * ux + cos * uy + cy - 0.5;
+      const x0 = Math.floor(sx);
+      const y0 = Math.floor(sy);
+      const fx = sx - x0;
+      const fy = sy - y0;
+      out[py * W + px] = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+    }
+  return out;
+}
+
 const outDir = path.resolve(process.argv[2] ?? path.join(process.cwd(), '../../src/Clinic.Infrastructure/SeedData/images'));
 fs.mkdirSync(outDir, { recursive: true });
+// ONLY=name,name generates just those files (the others are deterministic and already committed).
+const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
 
-const jobs: { name: string; description: string; syntax: keyof typeof SYNTAX; teeth: Placed[]; extras: Extras; seed: number }[] = [
+const jobs: {
+  name: string;
+  description: string;
+  syntax: keyof typeof SYNTAX;
+  teeth: Placed[];
+  extras: Extras;
+  seed: number;
+  move?: Parameters<typeof reposition>[1];
+}[] = [
   {
     // Upper right molar region: crowns at the bottom, mesial (towards 14) on the viewer's right.
     name: 'pa-16',
@@ -713,11 +753,41 @@ const jobs: { name: string; description: string; syntax: keyof typeof SYNTAX; te
     extras: { upperCrest: wave(8.3 - 1.7, 0.15, 9), lowerCrest: wave(22.7 + 1.7, 0.15, 10, 0.7) },
     seed: 46,
   },
+  {
+    // The same right bitewing a year earlier, from the previous dentist (4c comparison demo): 46 still sound and 47
+    // not yet sealed, as the chart says (both first recorded in November). The sensor sat a little differently:
+    // rotated, shifted and slightly magnified, so the two films need aligning before they can be overlaid.
+    name: 'bw-right-earlier',
+    description: 'Bitewing right, earlier (synthetic)',
+    syntax: 'explicit',
+    teeth: [
+      ...row([healthy(18), healthy(17), t16, healthy(15), healthy(14)], 1, 8.3, 16, 19.5),
+      ...row([healthy(48), healthy(47), healthy(46), healthy(45), healthy(44)], 1, 22.7, 46, 21.6),
+    ],
+    extras: { upperCrest: wave(8.3 - 1.7, 0.15, 9), lowerCrest: wave(22.7 + 1.7, 0.15, 10, 0.7) },
+    seed: 4625,
+    move: { degrees: -2.2, dxMm: -0.9, dyMm: 0.5, scale: 1.03 },
+  },
+  {
+    // Left bitewing: patient's left on the viewer's right, so mesial (towards 24 / 34) is on the viewer's left;
+    // the lower row half a cusp mesial, as on the right. Occlusal amalgam on 36; 28 is missing, as charted.
+    name: 'bw-left',
+    description: 'Bitewing left (synthetic)',
+    syntax: 'explicit',
+    teeth: [
+      ...row([healthy(24), healthy(25), healthy(26), healthy(27)], -1, 8.3, 26, 21.5), // 28 is charted missing
+      ...row([healthy(34), healthy(35), t36, healthy(37), healthy(38)], -1, 22.7, 36, 19.4),
+    ],
+    extras: { upperCrest: wave(8.3 - 1.7, 0.16, 9.5, 1.1), lowerCrest: wave(22.7 + 1.7, 0.15, 10, 2.1) },
+    seed: 26,
+  },
 ];
 
 for (const job of jobs) {
+  if (only && !only.has(job.name)) continue;
   const started = Date.now();
-  const sig = render(job.teeth, job.extras, job.seed);
+  const rendered = render(job.teeth, job.extras, job.seed);
+  const sig = job.move ? reposition(rendered, job.move) : rendered;
   const pix = toPixels(sig);
   const dcm = dicom(job.name, job.description, job.syntax, pix);
   fs.writeFileSync(path.join(outDir, `${job.name}.dcm`), dcm);

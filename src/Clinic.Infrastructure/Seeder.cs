@@ -224,6 +224,12 @@ public static class Seeder
                 "Occlusal amalgam on 36.");
             SeedImages.Add(db, vault, maya, v1.Id, "bw-right", "bitewing", [17, 16, 15, 14, 47, 46, 45, 44], novemberDay, nada.Id, pastMaya1.EndsAt.AddMinutes(-15),
                 "Mesio-occlusal decay on 46; sealant on 47.");
+            SeedImages.Add(db, vault, maya, v1.Id, "bw-left", "bitewing", [27, 26, 25, 24, 37, 36, 35, 34], novemberDay, nada.Id, pastMaya1.EndsAt.AddMinutes(-14),
+                "Occlusal amalgam on 36.");
+            // Phase 4c: the same right bitewing a year earlier, brought from the previous dentist to the first
+            // consultation (no visit here). 46 is sound and 47 unsealed; the film sits differently, as real repeats do.
+            SeedImages.Add(db, vault, maya, null, "bw-right-earlier", "bitewing", [17, 16, 15, 14, 47, 46, 45, 44], novemberDay.AddYears(-1), omar.Id, pastMaya2.EndsAt.AddMinutes(-22),
+                "From the patient's previous dentist, brought to the first consultation.");
         }
 
         db.Audit.Add(new AuditEntry { ActorType = "System", Action = "DemoSeeded", Entity = "Database", Detail = "Synthetic demo data" });

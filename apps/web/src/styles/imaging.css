@@ -198,6 +198,80 @@
   .image-toolbar__end { margin-left: 0; }
 }
 
+/* ---- Comparison of two images (Phase 4c) ---- */
+.compare-dates { margin: 2px 0 0; font-size: var(--fs-sm); }
+.compare-panes .image-stage { height: clamp(320px, calc(100vh - 380px), 600px); }
+.compare-panes { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; background: #1d2b33; }
+.compare-stage.is-landmark { cursor: crosshair; }
+.compare-stage.is-next { box-shadow: inset 0 0 0 2px #ffb703; }
+.compare-chip { position: absolute; left: 10px; top: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: rgba(7, 12, 15, 0.82); color: #e3eef2; font-size: var(--fs-xs); font-weight: 600; pointer-events: none; }
+.compare-chip.is-right { left: auto; right: 10px; }
+.compare-chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #9fb3bc; }
+.compare-chip--after::before { background: #3fb8b0; }
+.compare-top { position: absolute; inset: 0; pointer-events: none; }
+.compare-divider { position: absolute; top: 0; bottom: 0; z-index: 3; width: 2px; margin-left: -1px; background: #f2f7f9; box-shadow: 0 0 0 1px rgba(7, 12, 15, 0.6); cursor: ew-resize; touch-action: none; outline: none; }
+.compare-divider span { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid #f2f7f9; border-radius: 50%; background: #0f1a20; color: #f2f7f9; font-size: 13px; font-weight: 700; letter-spacing: 1px; transform: translate(-50%, -50%); }
+.compare-divider:focus-visible span { box-shadow: 0 0 0 3px var(--c-focus); }
+.compare-landmarks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.compare-landmark circle { fill: #ffb703; stroke: #0b1318; stroke-width: 2; }
+.compare-landmark text { fill: #0b1318; font-size: 11px; font-weight: 800; }
+.compare-hint { top: auto; bottom: 12px; z-index: 3; }
+.compare-side { gap: var(--sp-3); padding: var(--sp-4); }
+.compare-films { display: grid; gap: var(--sp-2); }
+.compare-open { gap: var(--sp-1); }
+.compare-section { display: grid; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--c-border); }
+.compare-section h3 { margin: 0; font-size: var(--fs-sm); }
+.compare-align { margin: 0; padding: 8px 10px; border-radius: 8px; line-height: 1.45; }
+.compare-align.is-aligned { background: #e6f4ef; color: var(--c-success); }
+.compare-align.is-rough { background: var(--c-warning-soft); color: var(--c-warning); }
+.compare-legend { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.compare-legend li { display: flex; align-items: center; gap: 8px; }
+.compare-swatch { flex: none; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.compare-swatch--dim { background: repeating-linear-gradient(135deg, #3d4548 0 3px, #596266 3px 6px); }
+
+/* ---- Full-mouth mount (Phase 4c) ---- */
+.mount { display: grid; gap: var(--sp-3); }
+.mount__head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-4); }
+.mount__head .field { min-width: 240px; margin: 0; }
+.mount__summary { margin: 0 0 6px; font-size: var(--fs-sm); }
+.mount__scroll { overflow-x: auto; border-radius: var(--r-card); }
+.mount__board { display: grid; gap: 10px; min-width: 640px; padding: 12px 14px 16px; border: 1px solid #1d2b33; border-radius: var(--r-card); background: #0b1318; }
+.mount__sides { display: flex; justify-content: space-between; color: #8fa6b0; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.mount__row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.mount__slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; }
+.mount__slot--bw-right { grid-column: 1 / span 3; }
+.mount__slot--bw-left { grid-column: 5 / span 3; }
+.mount__films { display: flex; gap: 4px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 6px; background: #050a0d; box-shadow: 0 0 0 1px #1d2b33; }
+.mount__slot.is-bitewing .mount__films { aspect-ratio: 3.2 / 1; }
+.mount__slot.is-empty .mount__films { align-items: center; justify-content: center; background: transparent; box-shadow: none; outline: 1px dashed #2c3e47; outline-offset: -1px; }
+.mount__none { color: #5f7682; font-size: var(--fs-xs); }
+.mount__film { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
+.mount__thumb { display: grid; flex: 1; place-items: center; min-height: 0; color: #8fa6b0; }
+.mount__thumb:focus-visible { outline: 3px solid var(--c-focus); outline-offset: -3px; }
+.mount__thumb img { width: 100%; height: 100%; object-fit: contain; transition: filter 0.15s; }
+.mount__thumb:hover img { filter: brightness(1.12); }
+.mount__meta { position: absolute; right: 0; bottom: 0; left: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; padding: 2px 6px; background: rgba(7, 12, 15, 0.78); color: #dbe7ec; font-size: 11px; line-height: 1.5; pointer-events: none; }
+.mount__meta a { color: #7fd8d2; pointer-events: auto; }
+.mount__slot figcaption { color: #8fa6b0; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
+.mount__pano { display: flex; justify-content: center; }
+.mount__pano .mount__film { flex: none; width: min(560px, 70%); aspect-ratio: 2.3 / 1; overflow: hidden; border-radius: 6px; background: #050a0d; }
+
+/* ---- Images of a tooth (Phase 4c) ---- */
+.tooth-images { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--c-border); }
+.tooth-images h4 { margin: 0 0 6px; font-size: var(--fs-sm); }
+.tooth-images p { margin: 0; font-size: var(--fs-sm); }
+.tooth-images__list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tooth-images__list a { display: grid; gap: 1px; width: 96px; color: inherit; font-size: var(--fs-xs); text-decoration: none; }
+.tooth-images__list a:hover span { text-decoration: underline; }
+.tooth-images__list img, .tooth-images__none { display: block; width: 96px; height: 72px; border-radius: 6px; background: #0b1318; object-fit: cover; }
+.tooth-images__list small { opacity: 0.75; }
+.tooth-images__links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: var(--fs-sm); }
+.tooth-images__links:empty { display: none; }
+.chart-tooth-images { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-surface); }
+.chart-tooth-images .tooth-images { margin-top: 0; border-top: 0; }
+.chart-tooth-images > .field__hint { margin: 0 0 4px; }
+.image-tile__compare { gap: 4px; }
+
 @media (min-width: 1101px) {
   .image-side { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; overscroll-behavior: contain; }
 }
@@ -207,6 +281,10 @@
 @media (max-width: 700px) {
   .upload-row__fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .upload-row__fields > :first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .compare-panes { grid-template-columns: minmax(0, 1fr); }
+  .compare-panes .image-stage { height: 38vh; }
 }
 @media (max-width: 600px) {
   .image-stage { height: 58vh; }

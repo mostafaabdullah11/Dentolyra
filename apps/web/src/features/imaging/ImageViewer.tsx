@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { PatientIdentity } from '../../components/domain/Clinical';
 import { Button, cx } from '../../components/ui/Button';
@@ -15,7 +15,10 @@ import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { AnnotationLayer, draftHint, type Draft, type DraftTool, type PointRef } from './AnnotationLayer';
 import { EMPTY_CONTENT, mergeOnto, newId, POINTS, resolveScale, sameContent, type AnnotationContent, type AnnotationItem } from './annotations';
-import { autoWindow, decodeDicom, DicomError, parseDicom, type DecodedImage } from './dicom';
+import { decodeFile } from './decode';
+import { compareCandidate, compareUrl } from './mount';
+import { ORIENTATION, useStageSize } from './stage';
+import { autoWindow, DicomError, type DecodedImage } from './dicom';
 import { FormatGlyph, PatientCheckBadge } from './ImageLibrary';
 import { AdjustPanel, MeasurePanel, type SaveState } from './ImagePanels';
 import { formatBytes, imageFileUrl, imageThumbUrl, imagingApi, teethLabel, type AnnotationVersion, type PatientImage } from './imagingApi';
@@ -46,17 +49,6 @@ interface View {
 /** A finished shape that still needs words (a note) or a true length (calibration). */
 type Prompt = { tool: 'arrow' | 'note' | 'calibrate'; points: Pt[] };
 
-/** EXIF orientation → rotation (clockwise) and mirroring applied before it. */
-const ORIENTATION: Record<number, { rotation: View['rotation']; flip: boolean }> = {
-  1: { rotation: 0, flip: false },
-  2: { rotation: 0, flip: true },
-  3: { rotation: 180, flip: false },
-  4: { rotation: 180, flip: true },
-  5: { rotation: 90, flip: true },
-  6: { rotation: 90, flip: false },
-  7: { rotation: 270, flip: true },
-  8: { rotation: 270, flip: false },
-};
 /** A moment (UTC from the server) in the reader's locale, like the scan viewer. */
 const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 const MIN_ZOOM = 0.05;
@@ -106,39 +98,6 @@ export default function ImageViewerPage() {
       </Async>
     </>
   );
-}
-
-async function decodeFile(image: PatientImage, buffer: ArrayBuffer): Promise<DecodedImage> {
-  if (image.format === 'dicom') return decodeDicom(buffer, parseDicom(buffer));
-  if (typeof createImageBitmap !== 'function') throw new Error('This browser cannot show images.');
-  const bitmap = await createImageBitmap(new Blob([buffer], { type: image.mediaType }));
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('This browser cannot draw the image.');
-    ctx.drawImage(bitmap, 0, 0);
-    const rgba = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
-    return { width: bitmap.width, height: bitmap.height, grey: null, rgba, min: 0, max: 255, window: { center: 127.5, width: 256 }, fullWindow: { center: 127.5, width: 256 }, invert: false };
-  } finally {
-    bitmap.close();
-  }
-}
-
-function useStageSize<T extends HTMLElement>() {
-  const [node, setNode] = useState<T | null>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useLayoutEffect(() => {
-    if (!node) return;
-    const measure = () => setSize({ width: node.clientWidth, height: node.clientHeight });
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(node);
-    return () => ro.disconnect();
-  }, [node]);
-  return { ref: setNode, node, ...size };
 }
 
 /** The measurements of an image: the newest saved version, the working copy and an earlier version being looked at. */
@@ -562,6 +521,7 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
   const transform = view ? cssTransform(view) : undefined;
   const measurable = image.format !== 'pdf' && phase.step !== 'error';
   const roundMs = renderMs === null ? null : Math.round(renderMs);
+  const compareWith = useMemo(() => compareCandidate(image, images), [image, images]);
 
   return (
     <div className="image-workbench">
@@ -649,7 +609,17 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
               >
                 Reset
               </Button>
-              <a className="btn btn--ghost btn--sm image-toolbar__end" href={imageFileUrl(image.id, true)} aria-label={`Download ${image.fileName}`}>
+              {compareWith && (
+                <Link
+                  className="btn btn--ghost btn--sm image-toolbar__end"
+                  to={compareUrl(patientId, image, compareWith)}
+                  aria-label={`Compare with the ${compareWith.kindLabel.toLowerCase()} of ${formatDate(compareWith.takenOn)}`}
+                  title={`Compare with ${formatDate(compareWith.takenOn)}`}
+                >
+                  <Icon name="compare" size={16} /> <span className="image-toolbar__label">Compare</span>
+                </Link>
+              )}
+              <a className={cx('btn btn--ghost btn--sm', !compareWith && 'image-toolbar__end')} href={imageFileUrl(image.id, true)} aria-label={`Download ${image.fileName}`}>
                 <Icon name="download" size={16} /> <span className="image-toolbar__label">Download</span>
               </a>
             </div>

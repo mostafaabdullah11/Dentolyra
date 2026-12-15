@@ -1,0 +1,37 @@
+import { SYNTAX } from '../features/imaging/dicom';
+import { kindGroup, type PatientImage } from '../features/imaging/imagingApi';
+
+/** A synthetic image record as the API lists it (no real patient data). */
+export const radiograph = (id: string, kind: PatientImage['kind'], kindLabel: string, takenOn: string, extra: Partial<PatientImage> = {}): PatientImage => ({
+  id,
+  kind,
+  kindLabel,
+  radiograph: kindGroup(kind) === 'xray',
+  teeth: [],
+  takenOn,
+  note: null,
+  fileName: `${id}.dcm`,
+  format: 'dicom',
+  mediaType: 'application/dicom',
+  sizeBytes: 1_590_000,
+  width: 3,
+  height: 2,
+  orientation: 1,
+  metadataRemoved: false,
+  dicom: { modality: 'IO', transferSyntax: SYNTAX.explicitLE, syntaxName: 'Explicit VR little endian', photometric: 'MONOCHROME2', bitsStored: 12, frames: 1, pixelSpacing: [0.04, 0.04] },
+  viewable: true,
+  patientCheck: 'match',
+  mismatchReason: null,
+  hasThumb: true,
+  visitId: null,
+  visitLabel: null,
+  sha256: 'ab'.repeat(32),
+  uploadedBy: 'Dr. Omar Ibrahim',
+  uploadedAt: `${takenOn}T09:00:00Z`,
+  version: 1,
+  corrections: 0,
+  annotationVersion: 0,
+  measurements: 0,
+  canRemove: true,
+  ...extra,
+});
