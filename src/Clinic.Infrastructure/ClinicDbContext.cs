@@ -64,6 +64,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<PatientImage> Images => Set<PatientImage>();
     public DbSet<ImageCorrection> ImageCorrections => Set<ImageCorrection>();
     public DbSet<ImageAnnotationSet> ImageAnnotations => Set<ImageAnnotationSet>();
+    public DbSet<ImageShare> ImageShares => Set<ImageShare>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -261,6 +262,21 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.HasOne<PatientImage>().WithMany().HasForeignKey(x => x.ImageId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.Content).HasColumnType("jsonb");
             e.ToTable(t => t.HasCheckConstraint("ck_annotation_number", "\"Number\" >= 1"));
+        });
+        b.Entity<ImageShare>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.HasIndex(x => x.ImageId);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PatientImage>().WithMany().HasForeignKey(x => x.ImageId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PatientImage>().WithMany().HasForeignKey(x => x.CompareImageId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Note).HasMaxLength(Clinic.Domain.ImageShares.NoteMax);
+            e.Property(x => x.WithdrawnReason).HasMaxLength(Clinic.Domain.ImageShares.ReasonMax);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_share_withdrawal", "(\"WithdrawnAt\" IS NULL) = (\"WithdrawnBy\" IS NULL) AND (\"WithdrawnAt\" IS NULL) = (\"WithdrawnReason\" IS NULL)");
+                t.HasCheckConstraint("ck_share_pair", "\"CompareImageId\" IS NULL OR \"CompareImageId\" <> \"ImageId\"");
+            });
         });
         b.Entity<IssuedDocument>(e =>
         {

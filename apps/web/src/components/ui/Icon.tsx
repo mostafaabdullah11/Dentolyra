@@ -46,6 +46,8 @@ const paths = {
   trash: 'M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6',
   image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
   compare: 'M8 3H4v18h4M16 3h4v18h-4M12 2v20',
+  share: 'M4 13v7h16v-7M12 3v12M7 8l5-5 5 5',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z',
 } as const;
 
 export type IconName = keyof typeof paths;

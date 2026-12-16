@@ -580,6 +580,64 @@ namespace Clinic.Infrastructure.Migrations
                     b.ToTable("ImageCorrections", "clinic");
                 });
 
+            modelBuilder.Entity("Clinic.Domain.ImageShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("AnnotationNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("CompareImageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("FirstViewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ImageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SharedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SharedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("WithdrawnBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("WithdrawnReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompareImageId");
+
+                    b.HasIndex("ImageId");
+
+                    b.HasIndex("PatientId");
+
+                    b.ToTable("ImageShares", "clinic", t =>
+                        {
+                            t.HasCheckConstraint("ck_share_pair", "\"CompareImageId\" IS NULL OR \"CompareImageId\" <> \"ImageId\"");
+
+                            t.HasCheckConstraint("ck_share_withdrawal", "(\"WithdrawnAt\" IS NULL) = (\"WithdrawnBy\" IS NULL) AND (\"WithdrawnAt\" IS NULL) = (\"WithdrawnReason\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Clinic.Domain.IssuedDocument", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2053,6 +2111,26 @@ namespace Clinic.Infrastructure.Migrations
                     b.HasOne("Clinic.Domain.PatientImage", null)
                         .WithMany()
                         .HasForeignKey("ImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clinic.Domain.ImageShare", b =>
+                {
+                    b.HasOne("Clinic.Domain.PatientImage", null)
+                        .WithMany()
+                        .HasForeignKey("CompareImageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Clinic.Domain.PatientImage", null)
+                        .WithMany()
+                        .HasForeignKey("ImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Clinic.Domain.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

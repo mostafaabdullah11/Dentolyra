@@ -47,6 +47,7 @@ export const NAVIGATION: Record<Role, WorkspaceNav> = {
       { to: '/patient', end: true, label: 'Overview', icon: 'home' },
       { to: '/patient/appointments', label: 'Appointments', icon: 'calendar' },
       { to: '/patient/care-plan', label: 'Care plan', icon: 'clipboard' },
+      { to: '/patient/images', label: 'My images', icon: 'image' },
       { to: '/patient/prescriptions', label: 'Prescriptions', icon: 'file' },
       { to: '/patient/profile', label: 'Profile', icon: 'user' },
     ],

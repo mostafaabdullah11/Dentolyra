@@ -27,8 +27,10 @@ import {
 import { useDecodedImage, type LoadPhase } from './decode';
 import type { DecodedImage } from './dicom';
 import { imagingApi, teethLabel, type PatientImage } from './imagingApi';
+import { ShareDialog } from './ImageShare';
+import { useLayer } from './useLayer';
 import { comparable, compareUrl, inOrder } from './mount';
-import { createDifferenceRenderer, createRenderer, DIFF_DARKER, DIFF_LIGHTER, type DifferenceRenderer, type Renderer, type RendererKind } from './renderer';
+import { createDifferenceRenderer, DIFF_DARKER, DIFF_LIGHTER, type DifferenceRenderer, type RendererKind } from './renderer';
 import { ORIENTATION, useStageSize } from './stage';
 import { cssTransform, imageToScreen, screenToImage, type Pt, type ViewGeometry } from './viewTransform';
 
@@ -108,47 +110,6 @@ export default function ImageComparePage() {
   );
 }
 
-/** One image on its own canvas, drawn by WebGL2 when possible; adjustments redraw, the view is CSS. */
-function useLayer(img: DecodedImage | null, win: WindowSetting | null, forceCpu: boolean) {
-  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
-  const [prefer, setPrefer] = useState<RendererKind>(forceCpu ? 'canvas2d' : 'webgl2');
-  const [key, setKey] = useState(0);
-  const renderer = useRef<Renderer | null>(null);
-  const [kind, setKind] = useState<RendererKind | null>(null);
-  useEffect(() => {
-    if (!canvas || !img) return;
-    const r = createRenderer(canvas, img, prefer);
-    if (!r) {
-      if (prefer === 'webgl2') {
-        setPrefer('canvas2d');
-        setKey((k) => k + 1);
-      }
-      return;
-    }
-    renderer.current = r;
-    setKind(r.kind);
-    const lost = (e: Event) => {
-      e.preventDefault();
-      renderer.current = null;
-      setPrefer('canvas2d');
-      setKey((k) => k + 1);
-    };
-    canvas.addEventListener('webglcontextlost', lost);
-    return () => {
-      canvas.removeEventListener('webglcontextlost', lost);
-      r.dispose();
-      if (renderer.current === r) renderer.current = null;
-    };
-  }, [canvas, img, prefer]);
-  useEffect(() => {
-    const r = renderer.current;
-    if (!r || !win || !img) return;
-    const frame = requestAnimationFrame(() => r.draw({ center: win.center, width: win.width, invert: false, sharpen: 0, gamma: 1 }));
-    return () => cancelAnimationFrame(frame);
-  }, [kind, canvas, win?.center, win?.width, img]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { ref: setCanvas, key, kind };
-}
-
 function CompareWorkbench({ before, after, images, patientId }: { before: PatientImage; after: PatientImage; images: PatientImage[]; patientId: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -174,6 +135,7 @@ function CompareWorkbench({ before, after, images, patientId }: { before: Patien
   const [threshold, setThreshold] = useState(0.1);
   const [matchExposure, setMatchExposure] = useState(true);
   const [showMarks, setShowMarks] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [diffMs, setDiffMs] = useState<number | null>(null);
   const [diffKind, setDiffKind] = useState<RendererKind | null>(null);
 
@@ -801,10 +763,24 @@ function CompareWorkbench({ before, after, images, patientId }: { before: Patien
         >
           Reset contrast and view
         </Button>
+        {before.shareable && after.shareable && (
+          <Button size="sm" variant="secondary" icon={<Icon name="share" size={16} />} onClick={() => setSharing(true)}>
+            Share this comparison with the patient
+          </Button>
+        )}
         <p className="field__hint">
           Differences between two films also come from the angle of the beam, the position of the sensor and the exposure, not only from the teeth. The comparison is for the dentist’s review alongside the examination; it is not a diagnosis.
         </p>
       </aside>
+      <ShareDialog
+        open={sharing}
+        onClose={() => setSharing(false)}
+        image={after}
+        images={images}
+        compareWith={before}
+        measurementVersion={after.annotationVersion}
+        onShared={() => setSharing(false)}
+      />
     </div>
   );
 }

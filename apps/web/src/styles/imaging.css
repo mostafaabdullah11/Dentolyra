@@ -302,3 +302,83 @@
   .ann-line, .ann-tick, .ann-arc, .ann-crest { stroke: CanvasText; }
   .measure-tool[aria-pressed='true'], .image-tab.is-active { border-color: Highlight; }
 }
+
+/* ---- Phase 4d: sharing chosen images with the patient ---- */
+.share-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.share-form__what { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: var(--r-control); background: var(--c-canvas); color: var(--c-text); font-weight: 600; }
+.share-form .textarea { min-height: 108px; }
+.share-hints { padding: 10px 12px; border: 1px solid #ecdcb6; border-radius: var(--r-control); background: var(--c-warning-soft); font-size: var(--fs-sm); }
+.share-hints__title { margin: 0 0 4px; color: var(--c-muted); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.share-hints ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.share-hints li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 32px; }
+
+.image-shares { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 var(--sp-4) var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--c-border); }
+.image-shares__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.image-shares__head h3 { margin: 0; color: var(--c-muted); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.image-shares__list { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.image-shares__list > li { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: #f0f8f8; }
+.image-shares__list > li.is-withdrawn { background: var(--c-canvas); color: var(--c-muted); }
+.image-shares__list .field__hint { margin: 0; }
+.image-shares__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--sp-2); min-height: 32px; }
+.image-shares__row .btn { margin-left: auto; }
+.image-shares__note { margin: 0; padding-left: 10px; border-left: 3px solid var(--c-teal); white-space: pre-line; line-height: 1.45; }
+.is-withdrawn .image-shares__note { border-left-color: var(--c-border); text-decoration: line-through; text-decoration-color: rgba(102, 127, 141, 0.5); }
+
+/* Patient portal: the list */
+.portal-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.portal-image { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-4); border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-surface); box-shadow: var(--shadow-card); }
+.portal-image__preview { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-self: start; overflow: hidden; border-radius: 12px; background: #0b1419; aspect-ratio: 4 / 3; }
+.portal-image__thumb { position: relative; display: grid; place-items: center; min-width: 0; color: #9fb6c2; background: #e9f1f4; }
+.portal-image__thumb.is-xray { background: #0b1419; }
+.portal-image__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.portal-image__thumb.is-xray img { object-fit: contain; }
+.portal-image__tag { position: absolute; left: 4px; bottom: 4px; padding: 2px 6px; border-radius: 6px; background: rgba(7, 12, 15, 0.78); color: #f2f7f9; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.portal-image__body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.portal-image__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.portal-image__title h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.25; }
+.portal-image__meta { margin: 0; color: var(--c-muted); font-size: var(--fs-sm); }
+.portal-image__explain { margin: 0; font-size: var(--fs-sm); line-height: 1.5; }
+.portal-image__note { margin: 2px 0 4px; padding: 10px 12px; border-left: 3px solid var(--c-teal); border-radius: 0 10px 10px 0; background: var(--c-mint); }
+.portal-image__note p { margin: 0; white-space: pre-line; line-height: 1.5; }
+.portal-image__note footer { margin-top: 6px; color: var(--c-muted); font-size: var(--fs-xs); font-weight: 600; }
+
+/* Patient portal: the viewer */
+.portal-viewer { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--sp-4); align-items: start; }
+.portal-viewer__main { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.portal-viewer__title { margin: 0; font-size: var(--fs-xl); line-height: 1.2; }
+.portal-viewer__sub { margin: 0; color: var(--c-muted); }
+.portal-viewer__tools { flex-wrap: wrap; }
+.portal-stage { border-radius: var(--r-card); cursor: grab; }
+.portal-stage:active { cursor: grabbing; }
+.portal-stage:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 2px; }
+.portal-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); }
+.portal-chip { position: absolute; top: 10px; z-index: 2; padding: 4px 10px; border-radius: var(--r-pill); background: rgba(7, 12, 15, 0.78); color: #f2f7f9; font-size: var(--fs-xs); font-weight: 700; pointer-events: none; }
+.portal-chip--left { left: 10px; }
+.portal-chip--right { right: 10px; }
+.portal-viewer__side { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4); border: 1px solid var(--c-border); border-radius: var(--r-card); background: var(--c-surface); font-size: var(--fs-sm); }
+.portal-viewer__side section { display: flex; flex-direction: column; gap: 6px; }
+.portal-viewer__side h2 { margin: 0; font-size: var(--fs-md); }
+.portal-viewer__side p { margin: 0; line-height: 1.5; }
+.portal-viewer__note { margin: 0; }
+.portal-viewer__adjust { gap: var(--sp-3) !important; }
+.portal-viewer__ask { padding: var(--sp-3); border-radius: 12px; background: var(--c-sky); align-items: flex-start; }
+@media (min-width: 1101px) {
+  .portal-viewer__side { position: sticky; top: 84px; }
+}
+@media (max-width: 1100px) {
+  .portal-viewer { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .portal-image { grid-template-columns: minmax(0, 1fr); }
+  .portal-image__preview { aspect-ratio: 16 / 9; }
+  .portal-panes { grid-template-columns: minmax(0, 1fr); }
+  .portal-panes .image-stage { height: 38vh; }
+}
+@media (max-width: 600px) {
+  /* Films are landscape: a phone-height stage would be mostly empty. */
+  .portal-stage { height: clamp(260px, 88vw, 58vh); }
+}
+@media (forced-colors: active) {
+  .image-shares__note, .portal-image__note { border-left-color: CanvasText; }
+  .portal-chip, .portal-image__tag { border: 1px solid CanvasText; }
+}

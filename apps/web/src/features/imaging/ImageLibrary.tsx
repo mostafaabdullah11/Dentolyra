@@ -244,6 +244,13 @@ function ImageTile({
               </Badge>
             </span>
           )}
+          {image.sharedWithPatient > 0 && (
+            <span title="Shown in the patient portal with a note from the dentist">
+              <Badge tone="sky" dot={false}>
+                Shared with patient
+              </Badge>
+            </span>
+          )}
           {image.format === 'dicom' && !image.viewable && (
             <Badge tone="neutral" dot={false}>
               Download to view

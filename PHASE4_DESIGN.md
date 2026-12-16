@@ -8,7 +8,7 @@ Status: design note written before implementation (2026-12-14), under the owner'
 | 4a | Encrypted file vault; images and documents in the record (X-rays, photos, PDFs, DICOM) linked to visit and teeth; server checks per format; DICOM header reading with a wrong-patient check; photo location data removed; thumbnails; timeline; synthetic demo radiographs; a first viewer (contrast, zoom, pan, rotate, mirror, negative, scale bar, filmstrip) | Done `d74df63` |
 | 4b | Viewer upgrade: WebGL2 rendering, gamma and sharpen; calibrated measurement (length, angle, bone level); annotations saved in versions | Done (`791a2df`) |
 | 4c | Comparison (side by side with linked zoom, overlay with opacity and swipe, difference); lining up by two landmarks; full-mouth series mount; images of a tooth from the dental chart | Done `673a7c1` |
-| 4d | Sharing chosen images with the patient portal, with a plain-language note; audited | Planned |
+| 4d | Sharing chosen images with the patient portal, with a plain-language note; audited | Done (Phase 4d commit, see git log) |
 
 ## What 4a delivered, and where it differs from the plan
 - **Vault, checks, record, timeline:** as designed below. New 3D scans are stored in the vault too; older scans still stream from their plain chunks.
@@ -79,6 +79,38 @@ Status: design note written before implementation (2026-12-14), under the owner'
 - **Images of a tooth** in the visit's chart step (opening in a new tab) and in the record's dental chart: the radiographs and photos of the selected tooth, newest first, with "Compare the newest two X-rays" and any panoramic. The viewer and each library tile have a Compare link to the best candidate (same kind, most teeth in common, the nearest earlier film).
 - **Seed:** two more synthetic bitewings for Maya Hassan (left side; an earlier right bitewing "from the previous dentist", generated from the same scene, turned, scaled and moved), so the comparison and the mount can be demonstrated. No new tables or endpoints.
 - **Touch:** two-finger pinch zooms both films (E2E 21 drives it through the browser's touch input on a phone viewport).
+
+## What 4d delivered (2026-12-16)
+- **Share records, as designed.** `ImageShares` (migration `ImageShares`) holds the image, an optional "before" image, an optional measurement version, the note, who and when, and later the withdrawal and the first opening. The trigger `fn_image_share_guard` refuses deletes, any change except filling the withdrawal (all three fields together, once) and the first opening (once), and inserts whose images belong to another patient, are removed, or whose measurement version does not exist. A partial unique index allows one active share per image, or per pair (an image shown alone and the same image with a "before" are two different shares).
+- **Two races found while writing the tests and closed.** Two withdrawals, or two first openings, at the same moment both passed the read and the second then hit the trigger as a 500. Both are now one conditional update (`WHERE WithdrawnAt IS NULL`, `WHERE FirstViewedAt IS NULL`); the loser of a withdrawal gets 409. Tested with four requests at once.
+- **Dentist side.** A "Share" action in the viewer's toolbar and in a "Shared with the patient" section of the Details panel; "Share this comparison with the patient" on the comparison page, with the earlier film preselected as "before". The dialog takes the note (10–600 characters), an optional "before" (only another X-ray for an X-ray, another photo for a photo) and, when saved measurements exist, "Include the saved measurements (version N)". Each share shows its state: "In the portal · not opened yet", "Opened Dec 16, 2026", "Withdrawn" (with who, when and the reason) or "Not shown (image removed)". Withdrawing asks for a reason. Library tiles show "Shared with patient". The record's timeline shows the sharing (with a link to the image), the opening and the withdrawal.
+- **Wording check, labelled "a fixed word list, not AI".** About 30 dental terms (caries, radiolucency, periapical, restoration, mesial, distal, BW/PA/OPG and others) with everyday wording; each suggestion has a "Use" button that replaces the word, and sentences over 28 words are flagged. It never changes the note on its own.
+- **Patient side.** "My images" in the portal menu: one card per active share with its preview (two for a pair, labelled Before and Now), a plain title ("Close-up X-ray of your lower left first molar" for one tooth), what that kind of image is in everyday words, the teeth by name or by side of the mouth, the dentist's note and name, and "New" until it is opened. The viewer draws the files in the browser with the same decoder and renderer as the clinic (shared `useLayer` hook): drag and wheel or pinch to zoom, keys, brightness and contrast, the dentist's measurements on or off (read-only), and for a pair a divider or side by side. A box at the side says questions belong at the next visit, with "Book a visit". No download button in the portal view.
+- **Measured** (`docs/perf/phase4d-share.json`, Edge, synthetic data): the portal list from page load in 171 ms median; the before-and-now viewer with both 1025 × 775 DICOM films downloaded, decoded and drawn in 939 ms median (p95 1.43 s); `GET /api/portal/images` 8 ms median; Share to confirmation 154 ms.
+- **Deviation: the opening is shown as "Opened <date>"** rather than "Seen on …", and a removed image hides its share instead of withdrawing it (the share keeps no withdrawal reason it was not given; the dentist's list says "Not shown (image removed)" and the timeline entry stays without a link).
+
+## 4d design: sharing chosen images with the patient (2026-12-16)
+
+### What is shared, and how it is recorded
+1. **A flag on the image** ("shared with patient", like prescriptions). Simple, but it cannot say who shared what, when, with which explanation, or that it was later withdrawn, and the note would be overwritten.
+2. **A share record per decision.** **Chosen.** `ImageShares` holds the image, an optional second image to show it against (before/after), an optional saved measurement version frozen at sharing, the dentist's plain-language note, who and when, and later a withdrawal (who, when, why) and the time the patient first opened it. Rows are never deleted. A trigger lets only the withdrawal (once) and the first-opened time (once) be filled in. Sharing again after a withdrawal is a new row. One active share per image (or pair) at a time.
+3. **Copying the file into a portal area.** Rejected: two copies to protect, and a removed or corrected image would stay out of date.
+
+### Rules
+- Only a doctor with access to the patient shares. Radiographs and photos that the browser can draw; documents and files it cannot show are not offered.
+- The note is required (10–600 characters). It is written for the patient, and the screen helps: a rule-based plain-language check (labelled as such, not AI) flags common dental terms with everyday words and long sentences. It never rewrites the note.
+- Measurements are shared only if the dentist ticks them, and then as the version saved at that moment: later edits do not change what the patient sees.
+- Withdrawing needs a reason (5–300 characters) and removes the image from the portal at once. An image removed from the record disappears from the portal too.
+- The patient (or a linked parent or carer account) sees only active shares, reads files through share-specific URLs, and every listing and opening is audited. The first opening is shown to the dentist ("Seen on …").
+- The DICOM file is the patient's own record and is served unchanged; the portal draws it in the browser like the clinic viewer (no download button is offered in the portal view; the file is the patient's to request formally).
+
+### Patient view
+- A portal page "X-rays and photos": each shared item with its picture, what the image is in plain words ("A bitewing X-ray shows the back teeth from the side, to check between them"), the date, the dentist and their note.
+- Opening one: the image with zoom, move and brightness; the dentist's measurements on or off; a before/after divider when a second image was shared with it. A line under it says this is for information shared by their dentist, and questions belong at the next visit (with a link to book).
+
+### Timeline and record
+- The record's timeline gains "Image shared with the patient", "Share withdrawn" and "Opened by the patient", derived from the share rows.
+- The viewer lists the image's shares with their state; library tiles show "Shared".
 
 ## 4c design: comparison, full-mouth mount, tooth → images (2026-12-15)
 

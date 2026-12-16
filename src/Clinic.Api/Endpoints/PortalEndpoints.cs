@@ -209,7 +209,7 @@ public static class PortalEndpoints
     private static IQueryable<PortalIdentityLink> LinkedPatients(ClinicDbContext db, Guid accountId) =>
         db.PortalLinks.AsNoTracking().Include(l => l.Patient).Where(l => l.PortalAccountId == accountId && l.RevokedAt == null);
 
-    private static Task<bool> IsLinked(ClinicDbContext db, Guid accountId, Guid patientId) =>
+    internal static Task<bool> IsLinked(ClinicDbContext db, Guid accountId, Guid patientId) =>
         db.PortalLinks.AnyAsync(l => l.PortalAccountId == accountId && l.PatientId == patientId && l.RevokedAt == null);
 
     /// <summary>An appointment the patient may manage: linked chart, or booked with their verified email.</summary>

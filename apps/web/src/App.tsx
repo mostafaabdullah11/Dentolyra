@@ -23,6 +23,7 @@ import {
   PatientPrescriptionsPage,
   PatientProfilePage,
 } from './pages/patient/PatientPages';
+import { PatientImagesPage } from './pages/patient/PatientImages';
 import { BookPage } from './pages/public/BookPage';
 import { LandingPage } from './pages/public/LandingPage';
 import {
@@ -51,6 +52,13 @@ const ImageComparePage = lazy(() => import('./features/imaging/ImageCompare'));
 const imageCompare = (
   <Suspense fallback={<LoadingState label="Loading the comparison" rows={3} />}>
     <ImageComparePage />
+  </Suspense>
+);
+// The patient's image viewer (Phase 4d): the same decoder and renderer, in its own chunk.
+const PortalImageViewerPage = lazy(() => import('./features/imaging/PortalImageViewer'));
+const portalImageViewer = (
+  <Suspense fallback={<LoadingState label="Loading the image" rows={3} />}>
+    <PortalImageViewerPage />
   </Suspense>
 );
 const scanViewer = (
@@ -149,6 +157,8 @@ export const routes: RouteObject[] = [
         { path: 'appointments', element: <PatientAppointmentsPage /> },
         { path: 'care-plan', element: <PatientCarePlanPage /> },
         { path: 'prescriptions', element: <PatientPrescriptionsPage /> },
+        { path: 'images', element: <PatientImagesPage /> },
+        { path: 'images/:shareId', element: portalImageViewer, handle: crumb('Image') },
         { path: 'profile', element: <PatientProfilePage /> },
         { path: 'book', element: <PatientBookPage />, handle: crumb('Book a visit') },
       ]),

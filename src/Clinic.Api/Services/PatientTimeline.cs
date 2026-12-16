@@ -240,6 +240,30 @@ public static class PatientTimeline
                 $"Version {a.Number} · {Annotations.Describe(Annotations.Parse(a.Content))}", Name(a.AuthorId), img.VisitId, rank: 6));
         }
 
+        // ---- Images shared with the patient (Phase 4d): shared, withdrawn (with the reason), first opened. ----
+        var shares = await db.ImageShares.AsNoTracking().Where(s => s.PatientId == patientId).ToListAsync();
+        foreach (var s in shares)
+        {
+            var img = images.FirstOrDefault(i => i.Id == s.ImageId);
+            if (img is null) continue;
+            var what = Imaging.KindLabel(img.Kind);
+            var open = img.RemovedAt is null;
+            var detail = s.Note.Length > 160 ? s.Note[..157] + "…" : s.Note;
+            var lines = new List<string>();
+            if (s.CompareImageId is { } c && images.FirstOrDefault(i => i.Id == c) is { } before)
+                lines.Add($"Shown with the {Imaging.KindLabel(before.Kind).ToLowerInvariant()} of {before.TakenOn.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)}");
+            if (s.AnnotationNumber is { } n) lines.Add($"Measurements included (version {n})");
+            // "imageshare-<image>.<share>" opens the image; after removal the entry stays without a link.
+            events.Add(E($"{(open ? "imageshare" : "imagesharex")}-{s.ImageId}.{s.Id}", s.SharedAt, TimelineTypes.Imaging, $"Image shared with the patient: {what}",
+                $"Note: {detail}", Name(s.SharedBy), img.VisitId, null, lines, rank: 6));
+            if (s.WithdrawnAt is { } w)
+                events.Add(E($"imagesharew-{s.Id}", w, TimelineTypes.Imaging, $"Share withdrawn: {what}",
+                    $"Reason: {s.WithdrawnReason}", Name(s.WithdrawnBy), null, "warning", rank: 6));
+            if (s.FirstViewedAt is { } v)
+                events.Add(E($"imageshareo-{s.Id}", v, TimelineTypes.Imaging, $"Opened by the patient: {what}",
+                    "First opened in the patient portal", null, null, rank: 6));
+        }
+
         var ordered = events.OrderByDescending(e => e.At).ThenBy(e => e.Rank).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();
         return ordered.Count > MaxEvents ? (ordered.Take(MaxEvents).ToList(), true) : (ordered, false);
     }

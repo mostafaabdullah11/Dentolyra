@@ -21,6 +21,7 @@ import { ORIENTATION, useStageSize } from './stage';
 import { autoWindow, DicomError, type DecodedImage } from './dicom';
 import { FormatGlyph, PatientCheckBadge } from './ImageLibrary';
 import { AdjustPanel, MeasurePanel, type SaveState } from './ImagePanels';
+import { ImageShares, ShareDialog } from './ImageShare';
 import { formatBytes, imageFileUrl, imageThumbUrl, imagingApi, teethLabel, type AnnotationVersion, type PatientImage } from './imagingApi';
 import { createRenderer, type Renderer, type RendererKind } from './renderer';
 import { cssTransform, insideImage, screenToImage, type Pt } from './viewTransform';
@@ -210,6 +211,9 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
   const [renderMs, setRenderMs] = useState<number | null>(null);
   const detail = useAsync(() => imagingApi.detail(image.id), [image.id, image.version]);
   const ann = useAnnotations(image);
+  // Shares of this patient's images with the portal (Phase 4d), refreshed after sharing or withdrawing.
+  const shares = useAsync(() => imagingApi.shares(patientId), [patientId], { keepPrevious: true });
+  const [sharing, setSharing] = useState(false);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<{ x: number; y: number; mode: Tool; pinch?: number } | null>(null);
   const dragPoint = useRef<PointRef | null>(null);
@@ -609,9 +613,14 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
               >
                 Reset
               </Button>
+              {image.shareable && (
+                <Button size="sm" variant="ghost" className="image-toolbar__end" icon={<Icon name="share" size={16} />} onClick={() => setSharing(true)} aria-label="Share with the patient" title="Share with the patient">
+                  <span className="image-toolbar__label">Share</span>
+                </Button>
+              )}
               {compareWith && (
                 <Link
-                  className="btn btn--ghost btn--sm image-toolbar__end"
+                  className={cx('btn btn--ghost btn--sm', !image.shareable && 'image-toolbar__end')}
                   to={compareUrl(patientId, image, compareWith)}
                   aria-label={`Compare with the ${compareWith.kindLabel.toLowerCase()} of ${formatDate(compareWith.takenOn)}`}
                   title={`Compare with ${formatDate(compareWith.takenOn)}`}
@@ -619,7 +628,7 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
                   <Icon name="compare" size={16} /> <span className="image-toolbar__label">Compare</span>
                 </Link>
               )}
-              <a className={cx('btn btn--ghost btn--sm', !compareWith && 'image-toolbar__end')} href={imageFileUrl(image.id, true)} aria-label={`Download ${image.fileName}`}>
+              <a className={cx('btn btn--ghost btn--sm', !compareWith && !image.shareable && 'image-toolbar__end')} href={imageFileUrl(image.id, true)} aria-label={`Download ${image.fileName}`}>
                 <Icon name="download" size={16} /> <span className="image-toolbar__label">Download</span>
               </a>
             </div>
@@ -763,10 +772,26 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
               colour={!decoded?.grey}
             />
           ) : (
-            <ImageInfo image={image} detail={detail.status === 'success' ? detail.data : null} phase={phase} renderMs={roundMs} decoded={decoded} />
+            <>
+              <ImageInfo image={image} detail={detail.status === 'success' ? detail.data : null} phase={phase} renderMs={roundMs} decoded={decoded} />
+              <ImageShares image={image} images={images} shares={shares.status === 'success' ? shares.data : null} canShare={image.shareable} onShare={() => setSharing(true)} onChanged={shares.reload} />
+            </>
           )}
         </div>
       </aside>
+      <ShareDialog
+        open={sharing}
+        onClose={() => setSharing(false)}
+        image={image}
+        images={images}
+        measurementVersion={ann.base?.version ?? 0}
+        unsavedMeasurements={ann.dirty}
+        onShared={() => {
+          setSharing(false);
+          setPanel('details');
+          shares.reload();
+        }}
+      />
       <ShapePrompt
         prompt={prompt}
         onCancel={() => setPrompt(null)}

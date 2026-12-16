@@ -50,6 +50,8 @@ Legend: ●●● high · ●● medium · ● low.
 | Two radiographs lined up by four clicks, with a measurable result | Phase 4c | Two landmarks per film give scale, rotation and shift exactly; the result is stated in words and implausible ones are refused. On the synthetic pair with known geometry it recovers −2.2° and 1.03 × with corners within 0.01 px |
 | A difference image that does not depend on how well the films are lined up to set its brightness | Phase 4c | Brightness is matched by mean and spread over the shared area, not by a regression (which shrank the gain to 0.51 on an unaligned pair). Orange/blue over the earlier film in grey; 3.3 ms per redraw on WebGL2 |
 | A full-mouth mount nobody has to arrange | Phase 4c | Derived from each film's kind and teeth, so correcting a film moves it; newest of each region or one day's series; every region one click from comparing with its earlier film |
+| Images shared with the patient with the dentist's own words, before/now and frozen measurements | Phase 4d | One share per decision (never edited; withdrawal with a reason); a fixed word list suggests everyday words while the dentist writes (labelled not AI, replaces only on "Use"); the patient drags a divider between the earlier and the current film; measurements appear as the version saved when sharing; the dentist sees when it was first opened |
+| Race-safe "first opening" and withdrawal | Phase 4d | Both are one conditional update, so four simultaneous requests leave one result and no error (found while writing the concurrency test: the first version returned a 500 to the loser) |
 | From a tooth on the chart to its X-rays in one click | Phase 4c | In the visit's chart step and the record's chart, newest first, with "Compare the newest two X-rays" |
 | Scans in the record, not in a separate tool | Phase 3e | Upload checked on the server before storage, content unchangeable in the database, removal only with a reason; cards with "Compare with" the earlier scan of the same jaw; scan events in the patient timeline with an "Open 3D scan" link |
 
@@ -58,6 +60,10 @@ Legend: ●●● high · ●● medium · ● low.
 | Idea | Benefit | Complexity | Safety | Feasibility | Target |
 |---|---|---|---|---|---|
 | Fees, insurance share and payment plan per option in the comparison | ●●● | ●● | Prices set by the Manager role; never shown as a clinical recommendation | Needs Phase 8 finance rules | 8 |
+| Email the patient when an image is shared (a link to sign in, never the image) | ●● | ● | No clinical content in the email; respects the clinic-updates preference | Mail sender and preferences exist | 6 |
+| Save the 4c alignment with a shared pair, so the patient's divider shows the films lined up | ●● | ● | The alignment is the dentist's, shown as is | Alignment is a 4-number value in the address (4c) | 6 |
+| Patient wording for measurements ("bone level: about a fifth of the root") chosen by the dentist when sharing | ●● | ●● | The dentist picks or edits the wording; no automatic interpretation | Bone level and length are computed (4b) | 6 |
+| Wording check graded by a local model (reading level, missing next step), shown as suggestions | ●● | ●● | Research feature, labelled AI, never rewrites the note | Local model integration exists (2a assistant) | 5 |
 | Remote consent from the patient portal (read, ask questions, sign) | ●● | ●● | Needs stronger identity assurance than an email code, and a cooling-off option | Portal plan view exists (2e) | 6 |
 | "Convert open planned steps into a plan" in one click | ●● | ● | Clinician confirms each item | Avoid double tracking of steps and items | 3 |
 | Voice charting ("tooth 36, mesial caries, composite planned") with local speech-to-text (whisper.cpp) and confirmation before anything is written | ●●● | ●●● | Doctor confirms every parsed entry | Local CPU model; Arabic + English | 5 |

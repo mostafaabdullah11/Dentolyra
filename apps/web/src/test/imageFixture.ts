@@ -33,5 +33,7 @@ export const radiograph = (id: string, kind: PatientImage['kind'], kindLabel: st
   annotationVersion: 0,
   measurements: 0,
   canRemove: true,
+  sharedWithPatient: 0,
+  shareable: kindGroup(kind) !== 'document',
   ...extra,
 });

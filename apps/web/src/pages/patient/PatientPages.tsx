@@ -18,12 +18,12 @@ import { BookingWizard } from '../../features/booking/BookingWizard';
 import { SlotPicker } from '../../features/booking/SlotPicker';
 import { PortalPlans } from '../../features/plans/PortalPlans';
 
-type Me = Awaited<ReturnType<typeof portalApi.me>>;
+export type Me = Awaited<ReturnType<typeof portalApi.me>>;
 type PortalAppointment = Awaited<ReturnType<typeof portalApi.appointments>>[number];
 
 const isUpcoming = (a: PortalAppointment) => a.date >= todayIso() && a.status === 'Confirmed';
 
-function BookButton() {
+export function BookButton() {
   return (
     <Link className={buttonClass('primary')} to="/patient/book">
       <Icon name="plus" size={18} /> Book a visit
@@ -32,7 +32,7 @@ function BookButton() {
 }
 
 /** The linked chart being viewed (?patient=…), defaulting to the first verified link. */
-function useLinkedPatient(me: Me | undefined) {
+export function useLinkedPatient(me: Me | undefined) {
   const [params, setParams] = useSearchParams();
   const requested = params.get('patient');
   const link = me?.links.find((l) => l.patientId === requested) ?? me?.links[0];
@@ -40,7 +40,7 @@ function useLinkedPatient(me: Me | undefined) {
   return { link, choose };
 }
 
-function PatientSwitcher({ me, value, onChange }: { me: Me; value?: string; onChange: (id: string) => void }) {
+export function PatientSwitcher({ me, value, onChange }: { me: Me; value?: string; onChange: (id: string) => void }) {
   if (me.links.length < 2) return null;
   return (
     <SelectField
@@ -53,7 +53,7 @@ function PatientSwitcher({ me, value, onChange }: { me: Me; value?: string; onCh
   );
 }
 
-function NotLinked({ children }: { children?: ReactNode }) {
+export function NotLinked({ children }: { children?: ReactNode }) {
   return (
     <EmptyState
       icon="shield"

@@ -4,7 +4,7 @@ import { decodeDicom, DicomError, parseDicom, type DecodedImage } from './dicom'
 import { imagingApi, type PatientImage } from './imagingApi';
 
 /** Turns a downloaded file into pixels: DICOM by our own decoder, photos by the browser (shared by the viewer and comparison). */
-export async function decodeFile(image: PatientImage, buffer: ArrayBuffer): Promise<DecodedImage> {
+export async function decodeFile(image: Pick<PatientImage, 'format' | 'mediaType'>, buffer: ArrayBuffer): Promise<DecodedImage> {
   if (image.format === 'dicom') return decodeDicom(buffer, parseDicom(buffer));
   if (typeof createImageBitmap !== 'function') throw new Error('This browser cannot show images.');
   const bitmap = await createImageBitmap(new Blob([buffer], { type: image.mediaType }));

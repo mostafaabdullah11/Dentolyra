@@ -195,7 +195,7 @@ public static class ImageEndpoints
                 logs.CreateLogger("Clinic.Imaging").LogWarning("Image {ImageId} stored after the doctor confirmed a DICOM patient mismatch", image.Id);
 
             var name = await db.StaffUsers.Where(u => u.Id == me).Select(u => u.FullName).FirstOrDefaultAsync(ct);
-            return Results.Created($"/api/doctor/images/{image.Id}", Dto(image, name, null, 0, default, http.User));
+            return Results.Created($"/api/doctor/images/{image.Id}", Dto(image, name, null, 0, default, 0, http.User));
         })
         .DisableAntiforgery()
         .WithMetadata(new RequestSizeLimitAttribute(Imaging.MaxBytes + 2 * 1024 * 1024))
@@ -216,12 +216,13 @@ public static class ImageEndpoints
             var corrections = await db.ImageCorrections.AsNoTracking().Where(c => ids.Contains(c.ImageId))
                 .GroupBy(c => c.ImageId).Select(gr => new { gr.Key, Count = gr.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count);
             var marks = await LatestAnnotations(db, ids);
+            var shared = await ActiveShares(db, ids);
             AuditLog.Add(db, http.User, "PatientImagesViewed", "Patient", id);
             await db.SaveChangesAsync();
             return Results.Ok(new
             {
                 patient = new { id = patient.Id, code = patient.Code, fullName = patient.FullName, dateOfBirth = patient.DateOfBirth?.ToString("yyyy-MM-dd"), phone = (string?)null, email = (string?)null },
-                images = rows.Where(r => r.RemovedAt is null).Select(r => Dto(r, names.GetValueOrDefault(r.UploadedBy), r.VisitId is { } v ? visits.GetValueOrDefault(v) : null, corrections.GetValueOrDefault(r.Id), marks.GetValueOrDefault(r.Id), http.User)),
+                images = rows.Where(r => r.RemovedAt is null).Select(r => Dto(r, names.GetValueOrDefault(r.UploadedBy), r.VisitId is { } v ? visits.GetValueOrDefault(v) : null, corrections.GetValueOrDefault(r.Id), marks.GetValueOrDefault(r.Id), shared.GetValueOrDefault(r.Id), http.User)),
                 removed = rows.Count(r => r.RemovedAt is not null),
             });
         });
@@ -235,9 +236,10 @@ public static class ImageEndpoints
             var names = await Names(db, history.Select(h => h.ChangedBy).Append(image.UploadedBy));
             var visit = image.VisitId is { } v ? (await VisitLabels(db, [v], time)).GetValueOrDefault(v) : null;
             var mark = (await LatestAnnotations(db, [imageId])).GetValueOrDefault(imageId);
+            var sharedNow = (await ActiveShares(db, [imageId])).GetValueOrDefault(imageId);
             return Results.Ok(new
             {
-                image = Dto(image, names.GetValueOrDefault(image.UploadedBy), visit, history.Count, mark, http.User),
+                image = Dto(image, names.GetValueOrDefault(image.UploadedBy), visit, history.Count, mark, sharedNow, http.User),
                 corrections = history.Select(h => new
                 {
                     h.Id,
@@ -457,13 +459,20 @@ public static class ImageEndpoints
     }
 
     /// <summary>The newest measurement version of each image and how many items it holds.</summary>
+    /// <summary>How many active portal shares show each image (as the image or as its "before").</summary>
+    static async Task<Dictionary<Guid, int>> ActiveShares(ClinicDbContext db, List<Guid> ids) =>
+        (await db.ImageShares.AsNoTracking().Where(s => s.WithdrawnAt == null && (ids.Contains(s.ImageId) || (s.CompareImageId != null && ids.Contains(s.CompareImageId.Value))))
+            .Select(s => new { s.ImageId, s.CompareImageId }).ToListAsync())
+        .SelectMany(s => s.CompareImageId is { } c ? new[] { s.ImageId, c } : [s.ImageId])
+        .Where(ids.Contains).GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+
     static async Task<Dictionary<Guid, (int Version, int Items)>> LatestAnnotations(ClinicDbContext db, List<Guid> ids) =>
         (await db.ImageAnnotations.AsNoTracking().Where(a => ids.Contains(a.ImageId))
             .GroupBy(a => a.ImageId)
             .Select(gr => gr.OrderByDescending(a => a.Number).Select(a => new { a.ImageId, a.Number, a.ItemCount }).First())
             .ToListAsync()).ToDictionary(x => x.ImageId, x => (x.Number, x.ItemCount));
 
-    static object Dto(PatientImage x, string? uploadedByName, string? visitLabel, int corrections, (int Version, int Items) marks, System.Security.Claims.ClaimsPrincipal user) => new
+    static object Dto(PatientImage x, string? uploadedByName, string? visitLabel, int corrections, (int Version, int Items) marks, int sharedNow, System.Security.Claims.ClaimsPrincipal user) => new
     {
         x.Id,
         x.Kind,
@@ -503,6 +512,9 @@ public static class ImageEndpoints
         corrections,
         annotationVersion = marks.Version,
         measurements = marks.Items,
+        // Active shares with the patient portal (Phase 4d).
+        sharedWithPatient = sharedNow,
+        shareable = ImageShares.Shareable(x),
         canRemove = x.UploadedBy == user.SubjectId() || Clinical.IsClinicalLead(user),
     };
 }

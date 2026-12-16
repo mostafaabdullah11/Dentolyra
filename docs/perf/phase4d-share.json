@@ -1,0 +1,40 @@
+{
+  "capturedAt": "2026-12-16T00:08:18.030Z",
+  "browser": "Microsoft Edge (Playwright), 1440 × 900 at 1.5×",
+  "portalList": {
+    "what": "page load to the list of shared images shown (wall clock)",
+    "ms": {
+      "n": 5,
+      "median": 152,
+      "p95": 172,
+      "max": 172
+    }
+  },
+  "portalViewerPair": {
+    "what": "page load to both 1025 × 775 films downloaded, decoded and drawn (wall clock)",
+    "ms": {
+      "n": 5,
+      "median": 958,
+      "p95": 1261,
+      "max": 1261
+    }
+  },
+  "portalListApi": {
+    "what": "GET /api/portal/images (2 shares, audited), from the test runner",
+    "ms": {
+      "n": 10,
+      "median": 8,
+      "p95": 47.73,
+      "max": 47.73
+    }
+  },
+  "shareFromDialog": {
+    "what": "click Share to the confirmation shown (wall clock)",
+    "ms": {
+      "n": 2,
+      "median": 155,
+      "p95": 155,
+      "max": 155
+    }
+  }
+}

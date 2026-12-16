@@ -48,7 +48,37 @@ export interface PatientImage {
   annotationVersion: number;
   measurements: number;
   canRemove: boolean;
+  /** Active shares with the patient that show this image (as the image or as its "before"), Phase 4d. */
+  sharedWithPatient: number;
+  /** An X-ray or photo the browser can show: it can be shared with the patient. */
+  shareable: boolean;
 }
+
+/** A dentist's decision to show an image in the patient portal (Phase 4d); kept after withdrawal. */
+export interface ImageShareRecord {
+  id: string;
+  imageId: string;
+  compareImageId: string | null;
+  annotationVersion: number | null;
+  note: string;
+  sharedBy: string;
+  sharedAt: string;
+  withdrawnAt: string | null;
+  withdrawnBy: string | null;
+  withdrawnReason: string | null;
+  firstViewedAt: string | null;
+  /** Shown in the portal now: not withdrawn and both images still in the record. */
+  visible: boolean;
+}
+
+export interface ShareRequest {
+  note: string;
+  compareWithId: string | null;
+  annotationVersion: number | null;
+}
+
+export const SHARE_NOTE_MIN = 10;
+export const SHARE_NOTE_MAX = 600;
 
 /** One saved version of the measurements over an image (Phase 4b). */
 export interface AnnotationVersion {
@@ -140,6 +170,9 @@ export const imagingApi = {
   annotationVersion: (id: string, version: number) => api.get<AnnotationVersion>(`/api/doctor/images/${id}/annotations/${version}`),
   saveAnnotations: (id: string, baseVersion: number, content: AnnotationContent) =>
     api.post<AnnotationVersion>(`/api/doctor/images/${id}/annotations`, { baseVersion, content: toRequest(content) }),
+  shares: (patientId: string) => api.get<ImageShareRecord[]>(`/api/doctor/patients/${patientId}/image-shares`),
+  share: (imageId: string, body: ShareRequest) => api.post<{ id: string }>(`/api/doctor/images/${imageId}/shares`, body),
+  withdrawShare: (shareId: string, reason: string) => api.post<void>(`/api/doctor/image-shares/${shareId}/withdraw`, { reason }),
   download: (id: string, onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal) => downloadFile(imageFileUrl(id), 'image', onProgress, signal),
 };
 

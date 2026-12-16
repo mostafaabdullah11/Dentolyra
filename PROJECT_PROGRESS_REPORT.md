@@ -1,7 +1,7 @@
 # Dental Clinic: Project Progress Report
 
 **Purpose:** a self-contained status report for an independent technical review.
-**Report date:** 2026-12-16 · **Branch:** `platform-upgrade` · **Latest commit:** `673a7c1` Phase 4c (comparison with landmark alignment and a difference image, full-mouth mount, images of a tooth), after `791a2df` Phase 4b, `2472560` tooling, `d74df63` Phase 4a, `87789e3` Phase 3e, `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
+**Report date:** 2026-12-16 · **Branch:** `platform-upgrade` · **Latest commit:** (Phase 4d commit, see git log) Phase 4d (sharing chosen images with the patient portal; Phase 4 complete), after `673a7c1` Phase 4c, `791a2df` Phase 4b, `2472560` tooling, `d74df63` Phase 4a, `87789e3` Phase 3e, `4ff8204` Phase 3d, `20a4d2d` Phase 3c, `184e681` Phase 3b and `c863a23` Phase 3a · **Deployment:** none (local only).
 **Update rule:** this file is updated at the end of every major development session (see `CLAUDE.md`).
 
 ## How to read this report
@@ -34,7 +34,7 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 2 | Clinical information system (slices 2a–2f) | **Completed** | `24a77ff`, `08b2bf6`, `f59aefc`, `995ad99`, `965f6eb`, `086d92c` |
 | Review | Fixes for the independent review (§2a below) | **Completed** | `4817723` |
 | 3 | Charting and visualization (surfaces, states, perio chart, scan viewer) | **Completed:** 3a unified dental chart, 3b 3D anatomy, 3c six-site perio chart, 3d cross-section and education mode, 3e 3D scans with viewer and comparison (`PHASE3_DESIGN.md`, approved) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3` |
-| 4 | Imaging centre | **In progress:** 4a encrypted file vault, X-rays / photos / documents in the record with upload safety checks, browser DICOM decoding and a first viewer (`PHASE4_DESIGN.md`); 4b WebGL2 viewer with sharpen and gamma, calibrated measurement, radiographic bone level and versioned annotations; 4c comparison with landmark alignment and a difference image, full-mouth mount, images of a tooth from the chart; 4d portal sharing next | `d74df63`, `791a2df`, Phase 4c (see git log) |
+| 4 | Imaging centre | **Completed:** 4a encrypted file vault, X-rays / photos / documents in the record with upload safety checks, browser DICOM decoding and a first viewer (`PHASE4_DESIGN.md`); 4b WebGL2 viewer with sharpen and gamma, calibrated measurement, radiographic bone level and versioned annotations; 4c comparison with landmark alignment and a difference image, full-mouth mount, images of a tooth from the chart; 4d sharing chosen images with the patient portal (note with a word-list check, before/now, frozen measurements, withdrawal, audited first opening) | 4a `d74df63`, 4b `791a2df`, 4c `673a7c1`, 4d (Phase 4d commit, see git log) |
 | 5 | Advanced AI | Planned | — |
 | 6 | Patients and reception (durations, chairs, recalls, forms) | Planned | — |
 | 7 | Specialties | Planned | — |
@@ -42,10 +42,10 @@ Dental Clinic began as a university dental-clinic system: public booking, recept
 | 9 | UI/UX, Arabic/RTL | Planned | — |
 | 10 | Production engineering (CI, MFA, monitoring, FHIR) | Planned | — |
 
-**Size (tracked files, 2026-12-15):**
-- 507 files at the Phase 4b count (including screenshots, performance records, three synthetic demo scans and, since 4c, five synthetic demo radiographs).
-- About 67,600 lines of C#, TypeScript and CSS, including generated EF Core migration files.
-- 112 mapped API routes, 39 database tables in the EF model and 13 migrations.
+**Size (files in the repository at the Phase 4d commit, 2026-12-16):**
+- 593 files (including screenshots, performance records, three synthetic demo scans and five synthetic demo radiographs).
+- About 62,400 lines of hand-written C#, TypeScript and CSS, plus about 28,300 lines of generated EF Core migration designer and snapshot files (the earlier figure of 67,600 mixed the two and is replaced by this split).
+- 122 mapped API routes, 41 database tables in the EF model and 15 migrations.
 
 ---
 
@@ -270,6 +270,22 @@ Found and fixed during the slice:
 - Brightness matching first used a least-squares fit, which shrank the gain to 0.51 on unaligned films and would hide real change; it now matches mean and spread.
 - The comparison advertised pinch zoom without handling two fingers; implemented and tested with real touch input.
 
+### Phase 4d: sharing chosen images with the patient (session of 2026-12-16)
+
+The dentist can now show a patient their own X-ray or photo in the portal, with a note in everyday words, an earlier film as "before" and, if wanted, the measurements. The patient sees only what was shared, and the dentist sees when it was first opened. This completes Phase 4.
+
+| Capability | What it does | Status | Evidence |
+|---|---|---|---|
+| Share records | One row per decision: image, optional "before", optional measurement version (frozen), note, who and when; withdrawal (who, when, reason) and the first opening are filled in once each. The database refuses deletes and other changes, images of another patient or removed images, and a measurement version that does not exist; one active share per image or pair | Completed | `ImageShares.cs`, migration `20261215233717_ImageShares`; `ImageShareTests.The_database_keeps_shares_as_they_were_made` |
+| Sharing (dentist) | "Share" in the viewer and "Share this comparison with the patient" on the comparison page. Note of 10–600 characters; a wording check from a fixed list of about 30 dental terms suggests everyday words with a "Use" button and flags long sentences (labelled "a fixed word list, not AI"); "Show it with" offers only images of the same group; measurements optional. Each share shows its state; withdrawal asks for a reason; library tiles say "Shared with patient"; the timeline records sharing, opening and withdrawal | Completed | `ImageShare.tsx`, `ImageShareEndpoints.cs`; `share.test.tsx`; E2E `22-share`; screenshots `docs/screenshots/phase-4d/01–06, 15–17` |
+| My images (patient) | A portal page with each shared image: preview (Before and Now for a pair), a plain title ("Close-up X-ray of your lower left first molar"), what that kind of image is, the teeth by name or side, the dentist's note and name, "New" until opened. Files are reachable only through an active share of a linked patient; no file names or uploader shown; every listing and opening audited | Completed | `PatientImages.tsx`, `portalImages.ts`; `ImageShareTests.The_portal_shows_shares_only_to_accounts_linked_to_that_patient`; screenshots 07, 12 |
+| Patient viewer | Decoded in the browser like the clinic viewer: drag, wheel, pinch and keys to zoom and move, brightness and contrast, the dentist's measurements on or off, a before/now divider or side by side; "Book a visit" for questions; "This image is no longer shared" after withdrawal | Completed | `PortalImageViewer.tsx`, `useLayer.ts`; screenshots 08–11, 13–14 |
+| Performance | Portal list 171 ms median from page load; before-and-now viewer 939 ms median to both 1025 × 775 DICOM films drawn (p95 1.43 s); portal list API 8 ms median | Completed (measured) | `docs/perf/phase4d-share.json`; `presentation/phase4d-share.spec.ts` |
+
+Found and fixed during the slice:
+- Two withdrawals or two first openings at the same moment: the second hit the database guard and returned 500. Both are now one conditional update (the losing withdrawal gets 409); tested with four parallel requests.
+- From the screenshot review: Before/Now date tags were clipped on paired previews (now "Before"/"Now"; the dates are in the text), teeth were listed unsorted after a doubled "Teeth:" (now grouped by side: "upper right 14–17 · lower right 44–47"), the phone viewer was mostly empty around a landscape film (stage height now follows the width), and the Withdraw button was cramped (the row wraps).
+
 ---
 
 ## 3. End-to-end workflows by role
@@ -299,7 +315,7 @@ Every workflow below is **Completed** and is exercised by at least one browser E
 8. Print a prescription, visit summary or plan with a QR verification code. *(E2E `14`)*
 9. Open the patient record: unified timeline, plans and history. Use reasoned emergency access when there is no care relationship. *(E2E `09`, `10`)*
 10. Add a patient's 3D scan (STL, PLY or OBJ), open it in 3D, measure, cut through it, and compare it with an earlier scan of the same jaw side by side or as a change map; remove a wrong upload with a reason. *(E2E `18`)*
-11. Open a radiograph, adjust contrast, sharpen and gamma, calibrate it, measure lengths, angles and bone levels, add notes and save them as a version that appears in the timeline. *(E2E `19`, `20`)*
+11. Open a radiograph, adjust contrast, sharpen and gamma, calibrate it, measure lengths, angles and bone levels, add notes and save them as a version that appears in the timeline. *(E2E `19`, `20`)* Compare two films over time, lined up by two landmarks, with a difference image; see the full-mouth mount. *(E2E `21`)* Share an image or a before/after pair with the patient with a note, see when it was opened, withdraw it with a reason. *(E2E `22`)*
 12. **Clinical lead only:**
     - staff accounts and resets *(E2E `09`)*
     - the audit log and emergency-access review
@@ -310,6 +326,7 @@ Every workflow below is **Completed** and is exercised by at least one browser E
 1. See appointments, shared care-plan items, shared prescriptions, presented or accepted treatment plans with progress, and the profile. Book a new visit. *(E2E `01`, `02`)*
 2. A brand-new email sees no clinical history; only charts that reception verified become visible. *(E2E `02`)*
 3. Sign-in is protected: wrong codes fail generically and too many attempts lock the code. *(E2E `05`)*
+4. See the X-rays and photos the dentist shared under "My images", with the dentist's note and plain explanations, and open them: zoom, brightness, a before/now divider, the dentist's measurements on or off. *(E2E `22`)*
 
 ### Cross-cutting
 All three role areas work at a 390 px mobile width without horizontal overflow. *(E2E `06`)*
@@ -356,6 +373,7 @@ These were not in the roadmap's wording. They were added because they make the s
 | Cut through the patient's real scan with a profile in millimetres, both visits overlaid | The 3d section idea applied to real anatomy; change is visible in a single line | 3e |
 | Two scans lined up automatically and shown side by side or as a change map, labelled as a visual comparison | Before/after on the same surface without a separate scanner tool; no diagnostic claim | 3e |
 | Large scans in a Web Worker, measured | A 0.9 M-triangle scan opens in 1.4 s and turns at 144 Hz; numbers recorded, not asserted | 3e |
+| Images shared with the dentist's own words, before/now and frozen measurements | The patient sees their own films explained, with an earlier film behind a divider; a fixed word list (labelled not AI) helps the dentist avoid jargon; the dentist sees when it was opened | 4d |
 
 ---
 
@@ -425,8 +443,9 @@ The system is a modular monolith:
 | Treatment-plan lifecycle | `PlanIntegrityTriggers`: items are editable only in Draft, decided plans can only be superseded, Superseded and Withdrawn are final |
 | One visit per plan item; a step completed once | Unique (filtered) indexes |
 | Scan content unchangeable; a scan removed only once, with a reason, never restored | `ScanChunks` append-only; `fn_protect_scan` on `Scans` |
+| Image shares never edited or deleted; withdrawal and first opening filled in once; only the patient's own, present images; one active share per image or pair | `fn_image_share_guard` on `ImageShares`, check constraints, partial unique index `ux_image_share_active` |
 
-### Migrations (14)
+### Migrations (15)
 
 | Migration | Phase |
 |---|---|
@@ -444,8 +463,9 @@ The system is a modular monolith:
 | `PatientScans` | 3e |
 | `ImagingVault` | 4a |
 | `ImageAnnotations` | 4b |
+| `ImageShares` | 4d |
 
-### Tables (40)
+### Tables (41)
 
 | Area | Tables |
 |---|---|
@@ -455,7 +475,7 @@ The system is a modular monolith:
 | Visits | `Visits`, `ToothFindings`, `TreatmentSteps`, `TreatmentCompletions`, `Prescriptions`, `Referrals`, `Amendments`, `AssistantNotes` |
 | Configuration | `Catalog`, `VisitTemplates` |
 | Treatment plans | `TreatmentPlans`, `TreatmentPlanOptions`, `TreatmentPlanItems`, `TreatmentConsents`, `TreatmentConsentWithdrawals` |
-| Imaging | `Scans`, `ScanChunks`, `StoredFiles`, `StoredFileChunks`, `Images`, `ImageCorrections`, `ImageAnnotations` |
+| Imaging | `Scans`, `ScanChunks`, `StoredFiles`, `StoredFileChunks`, `Images`, `ImageCorrections`, `ImageAnnotations`, `ImageShares` |
 | Documents and audit | `IssuedDocuments`, `Audit`, `DataProtectionKeys` |
 
 ### API changes since the baseline
@@ -473,6 +493,7 @@ All routes require authentication by default. Public routes are explicitly anony
 | 3D scans | `GET` and `POST /api/doctor/patients/{id}/scans` (list with the patient header; checked upload), `GET /api/doctor/scans/{id}/file` (streamed, `no-store`, `?download=1`), `POST /api/doctor/scans/{id}/remove` (reason required); clinical access policy, audited |
 | Images | `GET` and `POST /api/doctor/patients/{id}/images` (library; checked, encrypted upload with the wrong-patient check), `GET /api/doctor/images/{id}` (with `annotationVersion` and `measurements`), `/file` and `/thumb` (decrypted stream, `no-store`), `PUT /api/doctor/images/{id}` (versioned correction), `POST /api/doctor/images/{id}/remove` (reason required); clinical access policy, audited |
 | Image measurements | `GET /api/doctor/images/{id}/annotations` (newest version and the version list), `GET …/annotations/{n}`, `POST …/annotations` with `baseVersion` (201 new version, 200 when unchanged, 409 with `latestVersion` when outdated); clinical access policy, audited |
+| Image sharing | Doctor: `GET /api/doctor/patients/{id}/image-shares`, `POST /api/doctor/images/{id}/shares` (201; 404 missing or removed; 409 not shareable or already shared), `POST /api/doctor/image-shares/{id}/withdraw` (reason; 409 if already withdrawn). Portal (verified link only): `GET /api/portal/images?patientId=`, `GET /api/portal/images/{shareId}/file` and `/thumb` with `which=image|compare`, `GET /api/portal/images/{shareId}/measurements`. Audited. The image list gains `sharedWithPatient` and `shareable` |
 | Templates | `/api/templates`, `/api/templates/manage`, `POST /api/visits/{id}/templates/{tid}/applied` |
 | Treatment plans | `/api/doctor/patients/{pid}/plans`, `/api/doctor/plans/{id}`, plus `/present`, `/return-to-draft`, `/decision`, `/revise`, `/withdraw` and `/withdraw-consent` |
 | Documents | `POST /api/documents/issue` (Doctor), `GET /api/public/verify/{code}` and `POST /api/public/verify/{code}/confirm` (anonymous, rate-limited, audited; confirm limited to 10 per code per hour) |
@@ -485,14 +506,14 @@ All routes require authentication by default. Public routes are explicitly anony
 
 Commands are run from the repository root unless noted. The backend tests use a real PostgreSQL database (`dental_clinic_test`). The E2E tests run against an isolated stack: API on 5180, web on 5373, database `dental_clinic_e2e`, real local AI model.
 
-| Suite | Command | Result (run 2026-12-16, Phase 4c working tree, before the Phase 4c commit) |
+| Suite | Command | Result (run 2026-12-16, Phase 4d working tree, before the Phase 4d commit) |
 |---|---|---|
-| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **244 passed, 0 failed** (build 0 warnings, 0 errors; the seed test now checks five radiographs) |
-| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **280 passed, 0 failed** (24 files, with 4 workers) |
+| Backend (xUnit, real PostgreSQL) | `dotnet test DentalClinic.slnx` | **251 passed, 0 failed** (build 0 warnings, 0 errors; new `ImageShareTests` 7) |
+| Web (Vitest + Testing Library) | `cd apps/web && npx vitest run` | **289 passed, 0 failed** (25 files, with 4 workers; new `share.test.tsx` 8) |
 | Web typecheck | `cd apps/web && npm run typecheck` | **clean** |
-| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **44 passed, 0 failed** (2.8 min). The run before had 43/44: spec 06's 3D surface click could land on tooth 11's number label, which picks the tooth without a surface; it failed 3 times in 14 alone. The test now probes the crown for a point where hovering names a surface twice in a row (same assertions; 11/11 alone), then the full run passed. Real local AI model included. Phase 4c evidence run `presentation/phase4c-compare.spec.ts` **1 passed** |
+| Browser E2E (Playwright, Microsoft Edge) | `cd apps/web && npx playwright test` (after `dotnet build src/Clinic.Api`) | **45 passed, 0 failed** (3.1 min; new spec `22-share`). Phase 4c's run before had 44/44 after the spec 06 fix (a 3D click could land on tooth 11's number label) |
 
-**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 244):
+**Backend tests by file** (counts are `[Fact]`/`[Theory]` attributes; theories expand to more cases, so the run total is 251):
 
 | File | Attributes | File | Attributes |
 |---|---|---|---|
@@ -505,10 +526,11 @@ Commands are run from the repository root unless noted. The backend tests use a 
 | `DocumentTests` | 3 | `MonitoringTests` | 2 |
 | `PerioTests` | 8 | `ScanTests` | 11 |
 | `ImagingTests` (formats, vault, images, seed) | 22 | `ImageAnnotationTests` | 5 |
+| `ImageShareTests` | 7 | | |
 
 The tests cover normal paths, validation, permissions (403 for the wrong role or doctor), concurrency (parallel bookings, registrations and decisions), and database tamper attempts (direct SQL updates rejected with `immutable:`).
 
-**E2E scenarios (44):**
+**E2E scenarios (45):**
 - **Specs 01–07** (original scope):
   - golden path across all roles
   - privacy and role boundaries
@@ -531,6 +553,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 - **Spec 19:** imaging: the seeded radiographs in the timeline and the library (server previews loaded), the viewer's decode and draw times, contrast by dragging and the negative proven on the drawn pixels, wheel zoom, rotation, presets, Page Down to the next image; a new patient gets a photo with location text, a DICOM naming someone else (reason required) and a refused text file, a duplicate is refused with the existing image named, the DICOM opens with its reason shown, the photo is corrected and removed with a reason; phone layout.
 - **Spec 20:** viewer and measurements (3 tests): WebGL2 draws the radiograph and the Canvas 2D fallback gives the same pixels (within one level), with gamma and sharpening proven on the drawn pixels; on a seeded radiograph, calibration (an out-of-range length refused), a length checked in mm, a bone level on tooth 36 (30 %, coronal third), Escape abandoning a half-drawn angle, an arrow note, a handle dragged (10 → 15 mm), saved as version 1, marks following a rotation, reloaded; a second tab saves version 2, this tab's outdated save is merged (the colleague's removal stands, its own note is kept) and saved as version 3; version 1 viewed read-only; the timeline entry with its summary and link; the tools on a phone.
 - **Spec 21:** comparison (3 tests): the full-mouth mount and its series, opening a comparison from the mount, lining up by four clicks at known anatomy of the synthetic pair (scale, angle and every corner checked against the construction), the difference before and after lining up (coloured share at least halved), WebGL2 vs Canvas 2D pixel by pixel; overlay, swipe by keyboard, the viewer's Compare button and tooth 46 on the record's chart leading to the same comparison; the phone layout with a real two-finger pinch.
+- **Spec 22:** sharing with the patient: the dentist shares the seeded bitewing pair from the comparison page through the wording check; Maya, in her own browser session, sees only that share with the note, opens it, drags the divider and zooms; phone layout without sideways scrolling; the dentist sees "Opened" and withdraws with a reason; the timeline keeps sharing, opening and withdrawal; Maya's list empties and the old link says the image is no longer shared.
 
 **Trend:**
 
@@ -548,6 +571,7 @@ The tests cover normal paths, validation, permissions (403 for the wrong role or
 | Phase 4a | 239 | 234 | 38 |
 | Phase 4b | 244 | 248 | 41 (40 per full run under load; see above) |
 | Phase 4c | 244 | 280 | 44 |
+| Phase 4d | 251 | 289 | 45 |
 
 The full history is in `TEST_REPORT.md`.
 
@@ -558,11 +582,11 @@ The full history is in `TEST_REPORT.md`.
 ## 9. Known bugs, incomplete features and external blockers
 
 ### Known issues and limits (honest)
-- **Imaging (4a, 4b, 4c):**
+- **Imaging (4a, 4b, 4c, 4d):**
   - Without WebGL2 (or with a texture larger than the GPU allows) the viewer falls back to Canvas 2D, where a 3000 × 1500 image redraws in a median 67–189 ms, and 339–960 ms with sharpen and gamma on.
   - Measurements are only as accurate as the calibration: DICOM pixel spacing is the detector spacing (no magnification correction), and a drawn calibration depends on the known length the doctor enters. The bone level is a radiographic measurement for the dentist to interpret, not a diagnosis or a stage. Measurements on photos and PDFs are not offered.
   - Two doctors saving at the same moment do not lose work, but the second must check the merged result and save again; there is no live co-editing.
-  - Nothing is shared with the portal yet (4d).
+  - Sharing (4d): the wording check is a fixed list of about 30 terms, not a reading-level check; measurement labels reach the patient as the dentist's tool draws them (for example "19% bone loss"), explained only by the note; the "before" film is not lined up in the portal (the 4c alignment is not saved with a share); no email tells the patient a share arrived.
   - Comparison (4c): lining up uses two landmarks only (no automatic registration), and two points cannot undo a different projection angle, so films taken at different angles keep differences that are geometry, not change. The difference compares pixel values after a bounded brightness match; different sensors, processing or large exposure differences show as change. It is not validated subtraction radiography, and the dentist interprets it. Without WebGL2 the difference redraws in about 0.4 s. Comparisons are not saved (the address keeps the state).
   - The mount places films by their recorded teeth; a film with wrong teeth sits in the wrong region until corrected.
   - The full E2E suite showed one load-related failure per run in older tests (13, 18); both pass alone. Under a 37-minute run the scan upload in spec 18 got a browser network error with nothing logged by the server or proxy; it was not reproduced in 9 later runs.
@@ -572,7 +596,7 @@ The full history is in `TEST_REPORT.md`.
   - Key rotation re-wraps nothing: older files keep their old key, which must stay configured. Losing the master key loses the files (by design).
   - The demo radiographs are synthetic and stylised.
   - The staging compose and Caddy changes have not been run (no Docker or Caddy here).
-- **No confirmed open bug.** Phase 4c, 4b, 4a, 3e, 3d, 3c and 3b fixes are listed in §2. Found and fixed before the Phase 3a commit:
+- **No confirmed open bug.** Phase 4d, 4c, 4b, 4a, 3e, 3d, 3c and 3b fixes are listed in §2. Found and fixed before the Phase 3a commit:
   - Entries of one visit could lose the doctor's order (timestamps ordered by ticks finer than PostgreSQL's microsecond precision; pre-existing).
   - Two signed visits on the same day merged into one point of the chart comparison.
   - From the screenshot review: demo seed history in the wrong order, noisy dashed highlights (now a tint), teeth too small, a duplicated legend, and the midline padding squeezing tooth 21.
@@ -693,8 +717,8 @@ These are ordered by value relative to risk. They are the author's own assessmen
 | Item | Value |
 |---|---|
 | Current branch | `platform-upgrade` |
-| Latest commit | `673a7c1` Phase 4c: comparison with landmark alignment and a difference image, full-mouth mount, images of a tooth from the chart |
-| Previous commits | `2472560` tooling · `95cb433` docs · `d74df63` 4a · `b3a5762` docs · `87789e3` 3e · `d09af09` docs · `4ff8204` 3d · `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
+| Latest commit | (Phase 4d commit, see git log) Phase 4d: sharing chosen images with the patient portal |
+| Previous commits | `05d2da1` docs · `673a7c1` 4c · `5235ed6` docs · `791a2df` 4b · `2472560` tooling · `95cb433` docs · `d74df63` 4a · `b3a5762` docs · `87789e3` 3e · `d09af09` docs · `4ff8204` 3d · `1de325d` docs · `20a4d2d` 3c · `9cc8d5a` docs · `184e681` 3b · `500003e` docs · `c863a23` 3a · `02ff455` docs · `4817723` review fixes · `086d92c` 2f · `965f6eb` 2e · `995ad99` 2d · `f59aefc` 2c · `08b2bf6` 2b · `24a77ff` 2a · `489c64e` Phase 1 · `87dc26c` audit |
 | `master` | `e98a202`: the original university demo (unchanged) |
 | Remote | **None** (local repository only) |
 | Deployment | **Not deployed.** Local demo only (web `localhost:5273`, API `localhost:5080`). No server, container image, domain or HTTPS in use |
