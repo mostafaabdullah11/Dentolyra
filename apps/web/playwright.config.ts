@@ -3,14 +3,19 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Browser end-to-end tests against the REAL system: ASP.NET Core API + PostgreSQL + React.
  * Isolated stack: API :5180, web :5373, database dental_clinic_e2e (reset + seeded each run),
+ * or with E2E_STACK=1 a second one (:5181, :5374, dental_clinic_1_e2e) to run two halves of the suite side by side,
  * clinic clock starting 09:05 so same-day slots exist whatever time the suite runs.
  * Uses the locally installed Microsoft Edge (no browser download).
  */
-const API = 'http://localhost:5180';
-const WEB = 'http://localhost:5373';
+const STACK = Number(process.env.E2E_STACK ?? 0);
+const suffix = (separator: string) => (STACK ? `${separator}${STACK}` : '');
+const API = `http://localhost:${5180 + STACK}`;
+const WEB = `http://localhost:${5373 + STACK}`;
+const DIST = `dist-e2e${suffix('-')}`;
 
 export default defineConfig({
   testDir: './e2e',
+  outputDir: `test-results${suffix('-')}`,
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -33,9 +38,10 @@ export default defineConfig({
       env: {
         ASPNETCORE_ENVIRONMENT: 'Development',
         ASPNETCORE_URLS: API,
-        ConnectionStrings__Clinic: 'Host=localhost;Port=5432;Database=dental_clinic_e2e;Username=dental_clinic;Password=dental_clinic_dev_only',
+        ConnectionStrings__Clinic: `Host=localhost;Port=5432;Database=dental_clinic${suffix('_')}_e2e;Username=dental_clinic;Password=dental_clinic_dev_only`,
         Database__ResetOnStartup: 'true',
         Dev__ClockStartsAt: '09:05',
+        Notices__IntervalSeconds: '2',
         RateLimits__AuthPerMinute: '200',
         RateLimits__OtpPerMinute: '200',
         // Every simulated user shares 127.0.0.1, so the per-IP public limit (production default 120/min) would
@@ -46,11 +52,11 @@ export default defineConfig({
     {
       // Production build: realistic, and no dev-server dependency re-optimisation reloads mid-test.
       // Own output folder + lock bypass so a running demo (port 5273, dist/) is never touched.
-      command: 'npx vite build --logLevel error --outDir dist-e2e && npx vite preview --outDir dist-e2e --bypass-lock',
+      command: `npx vite build --logLevel error --outDir ${DIST} && npx vite preview --outDir ${DIST} --bypass-lock`,
       url: WEB,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { WEB_PORT: '5373', API_URL: API },
+      env: { WEB_PORT: String(5373 + STACK), API_URL: API },
     },
   ],
 });

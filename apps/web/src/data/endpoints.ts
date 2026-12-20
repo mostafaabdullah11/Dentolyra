@@ -18,6 +18,7 @@ import type {
   PortalLink,
   ReceptionFollowUps,
   Service,
+  TimeOff,
 } from './model';
 
 const q = (params: Record<string, string | undefined>) => {
@@ -29,7 +30,9 @@ export const publicApi = {
   clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; devMailbox?: boolean; demo?: boolean; environment?: string; emailEnabled?: boolean }>('/api/public/clinic'),
   doctors: () => api.get<Doctor[]>('/api/public/doctors'),
   services: () => api.get<Service[]>('/api/public/services'),
-  slots: (doctorId: string, date: IsoDate, ignore?: string) => api.get<{ date: IsoDate; times: ClockTime[] }>(`/api/public/slots${q({ doctorId, date, ignore })}`),
+  /** `next` is filled only when the day has no free time left. */
+  slots: (doctorId: string, date: IsoDate, minutes?: number, ignore?: string) =>
+    api.get<{ date: IsoDate; times: ClockTime[]; next?: { date: IsoDate; time: ClockTime }[] }>(`/api/public/slots${q({ doctorId, date, minutes: minutes?.toString(), ignore })}`),
   startBooking: (body: { doctorId: string; serviceId: string; date: IsoDate; time: ClockTime; fullName: string; phone: string; email: string; reason?: string }) =>
     api.post<{ bookingRequestId: string; retryAfterSeconds: number | null; expiresAt: string }>('/api/public/booking/start', body),
   resend: (bookingRequestId: string) => api.post<{ retryAfterSeconds: number | null }>('/api/public/booking/resend', { bookingRequestId }),
@@ -42,11 +45,20 @@ export const receptionApi = {
   appointment: (id: string) => api.get<{ appointment: Appointment; events: AppointmentEvent[] }>(`/api/appointments/${id}`),
   identityCandidates: (id: string) => api.get<PatientSummary[]>(`/api/appointments/${id}/identity-candidates`),
   book: (body: { patientId: string; doctorId: string; serviceId: string; date: IsoDate; time: ClockTime; reason?: string }) => api.post<Appointment>('/api/appointments', body),
-  reschedule: (id: string, body: { date: IsoDate; time: ClockTime; reason: string; version: number }) => api.post<Appointment>(`/api/appointments/${id}/reschedule`, body),
+  reschedule: (id: string, body: { date: IsoDate; time: ClockTime; reason: string; version: number; doctorId?: string }) => api.post<Appointment>(`/api/appointments/${id}/reschedule`, body),
   cancel: (id: string, reason: string, version: number) => api.post<Appointment>(`/api/appointments/${id}/cancel`, { reason, version }),
   checkIn: (id: string, version: number, patientId?: string) => api.post<Appointment>(`/api/appointments/${id}/check-in`, { version, patientId }),
   sendToDoctor: (id: string, version: number) => api.post<Appointment>(`/api/appointments/${id}/send-to-doctor`, { version }),
   noShow: (id: string, version: number) => api.post<Appointment>(`/api/appointments/${id}/no-show`, { version }),
+  undoCheckIn: (id: string, version: number) => api.post<Appointment>(`/api/appointments/${id}/undo-check-in`, { version }),
+  backToWaiting: (id: string, version: number) => api.post<Appointment>(`/api/appointments/${id}/back-to-waiting`, { version }),
+  setUrgent: (id: string, urgent: boolean, version: number) => api.post<Appointment>(`/api/appointments/${id}/urgent`, { urgent, version }),
+  checkOut: (id: string, version: number) => api.post<Appointment>(`/api/appointments/${id}/check-out`, { version }),
+  /** Today's finished visits whose patient has not left yet. */
+  departures: () => api.get<{ appointment: Appointment; next: { date: IsoDate; time: ClockTime } | null }[]>('/api/reception/departures'),
+  addToWaitlist: (body: { patientId: string; serviceId: string; doctorId?: string; appointmentId?: string; note?: string }) => api.post<{ id: string }>('/api/reception/waitlist', body),
+  bookFromWaitlist: (id: string, offer: { doctorId: string; date: IsoDate; time: ClockTime }) => api.post<Appointment>(`/api/reception/waitlist/${id}/book`, offer),
+  removeFromWaitlist: (id: string) => api.del<void>(`/api/reception/waitlist/${id}`),
   patients: (search = '') => api.get<{ patient: PatientSummary; lastBooking: string | null }[]>(`/api/patients${q({ q: search })}`),
   patient: (id: string) => api.get<{ patient: PatientSummary; appointments: Appointment[]; portalLinks: PortalLink[] }>(`/api/patients/${id}`),
   register: (body: { fullName: string; phone: string; email?: string; dateOfBirth?: string; confirmDistinct: boolean }) => api.post<PatientSummary>('/api/patients', body),
@@ -60,12 +72,22 @@ export const receptionApi = {
   markFollowUp: (kind: 'Appointment' | 'Referral', targetId: string, note?: string) => api.post<void>('/api/reception/follow-ups', { kind, targetId, note }),
 };
 
+/** Time off and clinic closures. A doctor sees and changes their own; Reception everyone's. */
+export const timeOffApi = {
+  list: () => api.get<TimeOff[]>('/api/time-off'),
+  add: (body: { doctorId?: string; wholeClinic: boolean; from: IsoDate; to: IsoDate; fromTime?: ClockTime; toTime?: ClockTime; reason?: string }) =>
+    api.post<{ timeOff: TimeOff; needMoving: number }>('/api/time-off', body),
+  remove: (id: string) => api.del<void>(`/api/time-off/${id}`),
+};
+
 export const doctorApi = {
   availability: () => api.get<Availability>('/api/doctor/availability'),
   saveAvailability: (a: Availability) => api.put<Availability>('/api/doctor/availability', a),
   queue: (date?: IsoDate) =>
     api.get<{ date: IsoDate; appointments: Appointment[]; safety: Record<string, MedicalHistory> }>(`/api/doctor/queue${q({ date })}`),
-  schedule: (date: IsoDate) => api.get<Appointment[]>(`/api/appointments${q({ date })}`),
+  schedule: (from: IsoDate, to: IsoDate) => api.get<Appointment[]>(`/api/appointments${q({ from, to })}`),
+  /** Clinical lead only: how long a new booking of this service takes. */
+  setServiceLength: (serviceId: string, durationMinutes: number) => api.put<Service>(`/api/services/${serviceId}`, { durationMinutes }),
 };
 
 export interface StaffAccount {
@@ -181,12 +203,16 @@ export const portalApi = {
         patientId: string | null;
         patientName: string | null;
         linked: boolean;
+        durationMinutes: number;
+        arrivalReported: boolean;
+        canReportArrival: boolean;
       }[]
     >('/api/portal/appointments'),
   book: (body: { patientId?: string; doctorId: string; serviceId: string; date: IsoDate; time: ClockTime; reason?: string; contactName?: string; contactPhone?: string }) =>
     api.post<BookingConfirmation>('/api/portal/appointments', body),
   reschedule: (id: string, date: IsoDate, time: ClockTime) => api.post<unknown>(`/api/portal/appointments/${id}/reschedule`, { date, time }),
   cancel: (id: string, reason: string) => api.post<void>(`/api/portal/appointments/${id}/cancel`, { reason }),
+  arrived: (id: string) => api.post<void>(`/api/portal/appointments/${id}/arrived`),
   care: (patientId: string) =>
     api.get<{
       steps: { id: string; procedure: string; tooth: number | null; status: 'Planned' | 'Completed'; date: IsoDate | null; doctorName: string }[];
@@ -487,8 +513,8 @@ export const clinicalApi = {
   saveDraft: (id: string, version: number, draft: DraftPayload) =>
     api.put<{ version: number; updatedAt: string; alerts?: SafetyAlert[] }>(`/api/visits/${id}/draft`, { version, draft: toServerDraft(draft) }),
   alerts: (id: string) => api.get<SafetyAlert[]>(`/api/visits/${id}/alerts`),
-  sign: (id: string, version: number, acknowledgements: { code: string; reason: string }[] = []) =>
-    api.post<{ status: string; signedAt: string }>(`/api/visits/${id}/sign`, { version, confirmed: true, acknowledgements }),
+  sign: (id: string, version: number, acknowledgements: { code: string; reason: string }[] = [], nextVisitDays?: number) =>
+    api.post<{ status: string; signedAt: string }>(`/api/visits/${id}/sign`, { version, confirmed: true, acknowledgements, nextVisitDays }),
   amend: (id: string, reason: string, text: string) => api.post<{ id: string }>(`/api/visits/${id}/amendments`, { reason, text }),
 };
 

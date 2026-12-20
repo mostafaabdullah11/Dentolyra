@@ -40,6 +40,9 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AppointmentEvent> AppointmentEvents => Set<AppointmentEvent>();
     public DbSet<FollowUpContact> FollowUpContacts => Set<FollowUpContact>();
+    public DbSet<TimeOff> TimeOff => Set<TimeOff>();
+    public DbSet<WaitlistEntry> Waitlist => Set<WaitlistEntry>();
+    public DbSet<AppointmentNotice> AppointmentNotices => Set<AppointmentNotice>();
     public DbSet<MedicalHistoryEntry> MedicalHistory => Set<MedicalHistoryEntry>();
     public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<ToothFinding> ToothFindings => Set<ToothFinding>();
@@ -112,7 +115,43 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Email).HasMaxLength(200);
         });
 
-        b.Entity<Service>(e => e.Property(x => x.Name).HasMaxLength(80));
+        b.Entity<Service>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.DurationMinutes).HasDefaultValue(AppointmentRules.SlotMinutes);
+            e.ToTable(t => t.HasCheckConstraint("ck_service_duration", "\"DurationMinutes\" BETWEEN 30 AND 240 AND \"DurationMinutes\" % 30 = 0"));
+        });
+        b.Entity<DoctorProfile>(e => e.Property(x => x.Room).HasMaxLength(40));
+        b.Entity<TimeOff>(e =>
+        {
+            e.HasIndex(x => x.EndsAt);
+            e.Property(x => x.Reason).HasMaxLength(120);
+            e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId);
+            e.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t => t.HasCheckConstraint("ck_time_off_range", "\"EndsAt\" > \"StartsAt\""));
+        });
+        b.Entity<WaitlistEntry>(e =>
+        {
+            // One open request per patient and service: pressing the button twice does not add them twice.
+            e.HasIndex(x => new { x.PatientId, x.ServiceId }).IsUnique().HasDatabaseName("ux_waitlist_open").HasFilter("\"ClosedAt\" IS NULL");
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.Property(x => x.ClosedReason).HasMaxLength(20);
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Service).WithMany().HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Appointment).WithMany().HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DoctorProfile>().WithMany().HasForeignKey(x => x.DoctorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<AppointmentNotice>(e =>
+        {
+            e.HasIndex(x => new { x.AppointmentId, x.Kind, x.StartsAt }).IsUnique().HasDatabaseName("ux_notice_once")
+                .HasFilter("\"Kind\" IN ('Reminder','Recall')"); // a patient can be moved to the same time twice, but is reminded once
+            e.HasIndex(x => x.DueAt).HasFilter("\"SentAt\" IS NULL AND \"SkippedReason\" IS NULL");
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.SkippedReason).HasMaxLength(60);
+            e.HasOne<Appointment>().WithMany().HasForeignKey(x => x.AppointmentId);
+        });
 
         b.Entity<Patient>(e =>
         {
@@ -124,21 +163,32 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Email).HasMaxLength(200);
         });
 
-        b.Entity<BookingRequest>(e => e.Property(x => x.Email).HasMaxLength(200));
+        b.Entity<BookingRequest>(e =>
+        {
+            e.Property(x => x.Email).HasMaxLength(200);
+            e.Property(x => x.AppointmentId).IsConcurrencyToken(); // one request becomes one appointment
+        });
 
         b.Entity<Appointment>(e =>
         {
             e.HasIndex(x => x.Reference).IsUnique();
             e.HasIndex(x => x.PatientId);
             e.HasIndex(x => x.ContactEmail);
-            // The double-booking guard: at most ONE active appointment per doctor per start time.
-            // All slots are aligned to 30 minutes, so equal start == overlap.
+            // The double-booking guards. Equal start times: this index. Any overlap (visits have different lengths), per doctor
+            // and per patient: exclusion constraints ex_appointments_doctor_overlap / ex_appointments_patient_overlap, created
+            // with raw SQL in the Scheduling migration.
             e.HasIndex(x => new { x.DoctorId, x.StartsAt })
                 .IsUnique()
                 .HasDatabaseName("ux_appointments_active_slot")
                 .HasFilter("\"Status\" IN ('Confirmed','CheckedIn','WithDoctor')");
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Version).IsRowVersion();
+            e.Ignore(x => x.Minutes);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_appointment_range", "\"EndsAt\" > \"StartsAt\"");
+                t.HasCheckConstraint("ck_appointment_next_visit", "\"NextVisitDays\" IS NULL OR \"NextVisitDays\" BETWEEN 1 AND 365");
+            });
             e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId);
             e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId);
             e.HasOne(x => x.Service).WithMany().HasForeignKey(x => x.ServiceId);

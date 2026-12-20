@@ -4,7 +4,7 @@ namespace Clinic.Api.Endpoints;
 
 public sealed record DoctorDto(Guid Id, string Name, string Specialty, string Bio);
 
-public sealed record ServiceDto(Guid Id, string Name, string Description);
+public sealed record ServiceDto(Guid Id, string Name, string Description, int DurationMinutes);
 
 /// <summary>
 /// Appointment as seen by staff. Contact fields are filled for Reception only; the doctor never
@@ -15,7 +15,10 @@ public sealed record AppointmentDto(
     Guid DoctorId, string DoctorName, Guid ServiceId, string ServiceName,
     Guid? PatientId, string? PatientName, string? PatientCode, string? Reason, string? CancelReason, string Source,
     string? ContactName, string? ContactPhone, string? ContactEmail, uint Version,
-    Guid? VisitId, string? VisitStatus);
+    Guid? VisitId, string? VisitStatus,
+    DateTimeOffset StartsAt, int DurationMinutes, string EndTime, string? Room,
+    DateTimeOffset? ArrivalReportedAt, DateTimeOffset? CheckedInAt, DateTimeOffset? WithDoctorAt, DateTimeOffset? CompletedAt, DateTimeOffset? CheckedOutAt,
+    bool Urgent, int? NextVisitDays);
 
 public sealed record PatientSummaryDto(Guid Id, string Code, string FullName, string? DateOfBirth, string? Phone, string? Email);
 
@@ -29,7 +32,9 @@ public static class DtoMapping
         a.DoctorId, a.Doctor.User.FullName, a.ServiceId, a.Service.Name,
         a.PatientId, a.Patient?.FullName, a.Patient?.Code, a.Reason, a.CancelReason, a.Source,
         includeContact ? a.ContactName : null, includeContact ? a.ContactPhone : null, includeContact ? a.ContactEmail : null,
-        a.Version, visit?.Id, visit?.Status.ToString());
+        a.Version, visit?.Id, visit?.Status.ToString(),
+        a.StartsAt, a.Minutes, t.Time(a.EndsAt), a.Doctor.Room,
+        a.ArrivalReportedAt, a.CheckedInAt, a.WithDoctorAt, a.CompletedAt, a.CheckedOutAt, a.Urgent, a.NextVisitDays);
 
     /// <summary>Contact details only for Reception (administrative role).</summary>
     public static PatientSummaryDto ToDto(this Patient p, bool includeContact) => new(

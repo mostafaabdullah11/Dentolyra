@@ -11,10 +11,12 @@ public sealed record RegisterPatientRequest(string? FullName, string? Phone, str
 public sealed record IdentityCorrectionRequest(string? FullName, string? DateOfBirth, string? Reason);
 public sealed record PortalLinkRequest(string? Email, string? Relationship, bool IdentityConfirmed);
 public sealed record CreateAppointmentRequest(Guid PatientId, Guid DoctorId, Guid ServiceId, string? Date, string? Time, string? Reason);
-public sealed record RescheduleRequest(string? Date, string? Time, string? Reason, uint Version);
+/// <summary>DoctorId moves the booking to another doctor; null keeps the current one.</summary>
+public sealed record RescheduleRequest(string? Date, string? Time, string? Reason, uint Version, Guid? DoctorId = null);
 public sealed record ReasonRequest(string? Reason, uint Version);
 public sealed record CheckInRequest(Guid? PatientId, uint Version);
 public sealed record VersionRequest(uint Version);
+public sealed record UrgentRequest(bool Urgent, uint Version);
 public sealed record FollowUpRequest(string? Kind, Guid TargetId, string? Note);
 
 public static class PatientEndpoints
@@ -173,7 +175,7 @@ public static class PatientEndpoints
 
 public static class AppointmentEndpoints
 {
-    private static IQueryable<Appointment> Full(ClinicDbContext db) =>
+    internal static IQueryable<Appointment> Full(ClinicDbContext db) =>
         db.Appointments.Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Service).Include(a => a.Patient);
 
     public static IEndpointRouteBuilder MapAppointmentEndpoints(this IEndpointRouteBuilder app)
@@ -181,7 +183,8 @@ public static class AppointmentEndpoints
         var staff = app.MapGroup("/api/appointments").RequireAuthorization(Policies.Staff);
 
         // Reception: whole clinic. Doctor: own schedule only (query-scoped on the server).
-        staff.MapGet("/", async (string? date, Guid? doctorId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        // One day (date), or a range of up to six weeks (from, to).
+        staff.MapGet("/", async (string? date, string? from, string? to, Guid? doctorId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
             var q = Full(db).AsNoTracking();
             if (http.User.IsDoctor()) q = q.Where(a => a.DoctorId == http.User.DoctorId());
@@ -192,6 +195,13 @@ public static class AppointmentEndpoints
                 q = q.Where(a => a.StartsAt >= s && a.StartsAt < e);
             }
             else if (date is not null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["date"] = ["Use yyyy-MM-dd."] });
+            else if (from is not null || to is not null)
+            {
+                if (!Validation.TryDate(from, out var first) || !Validation.TryDate(to, out var last) || last < first || last.DayNumber - first.DayNumber > 41)
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["from"] = ["Use two dates (yyyy-MM-dd), at most six weeks apart."] });
+                var (s, e) = (time.DayRange(first).Start, time.DayRange(last).End);
+                q = q.Where(a => a.StartsAt >= s && a.StartsAt < e);
+            }
             var list = await q.OrderBy(a => a.StartsAt).Take(500).ToListAsync();
             var visits = await VisitsFor(db, list);
             return Results.Ok(list.Select(a => a.ToDto(time, http.User.IsReception(), visits.GetValueOrDefault(a.Id))));
@@ -230,27 +240,11 @@ public static class AppointmentEndpoints
             if (!Validation.TryDate(body.Date, out var date) || !Validation.TryTime(body.Time, out var t))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = ["Choose a date and time."] });
             if (!await db.Patients.AnyAsync(p => p.Id == body.PatientId)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["patientId"] = ["Select a patient."] });
-            if (!await db.Services.AnyAsync(s => s.Id == body.ServiceId)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["serviceId"] = ["Select a service."] });
+            var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == body.ServiceId && s.Active);
+            if (service is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["serviceId"] = ["Select a service."] });
             var doctor = await db.Doctors.FirstOrDefaultAsync(d => d.Id == body.DoctorId && d.Active);
             if (doctor is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["doctorId"] = ["Select a doctor."] });
-            if (scheduling.ValidateSlot(doctor, date, t, reception: true) is { } err)
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = [err] });
-
-            var a = new Appointment
-            {
-                Reference = Codes.AppointmentReference(), PatientId = body.PatientId, DoctorId = doctor.Id, ServiceId = body.ServiceId,
-                StartsAt = time.ToUtc(date, t), Status = AppointmentStatus.Confirmed, Source = "Reception", Reason = PublicEndpoints.Trim(body.Reason, 200), CreatedAt = time.UtcNow,
-            };
-            a.EndsAt = a.StartsAt.AddMinutes(AppointmentRules.SlotMinutes);
-            db.Appointments.Add(a);
-            db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Reception, ActorId = http.User.SubjectId(), Action = "Created", ToStatus = "Confirmed", ToStart = a.StartsAt });
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException ex) when (Scheduling.IsSlotConflict(ex))
-            {
-                db.ChangeTracker.Clear();
-                return PublicEndpoints.Conflict(await scheduling.AlternativesAsync(doctor, date, true));
-            }
-            return Results.Created($"/api/appointments/{a.Id}", (await Full(db).AsNoTracking().FirstAsync(x => x.Id == a.Id)).ToDto(time, true));
+            return await Booked(db, scheduling, time, http.User, body.PatientId, doctor, service, date, t, body.Reason);
         });
 
         rec.MapPost("/{id:guid}/reschedule", async (Guid id, RescheduleRequest body, HttpContext http, ClinicDbContext db, ClinicTime time, Scheduling scheduling) =>
@@ -262,9 +256,15 @@ public static class AppointmentEndpoints
             if (string.IsNullOrWhiteSpace(body.Reason)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["Give a reason for rescheduling."] });
             if (!Validation.TryDate(body.Date, out var date) || !Validation.TryTime(body.Time, out var t))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = ["Choose a date and time."] });
-            if (scheduling.ValidateSlot(a.Doctor, date, t, reception: true) is { } err)
+            var doctor = a.Doctor;
+            if (body.DoctorId is { } other && other != a.DoctorId)
+            {
+                doctor = await db.Doctors.Include(d => d.User).FirstOrDefaultAsync(d => d.Id == other && d.Active);
+                if (doctor is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["doctorId"] = ["Select a doctor."] });
+            }
+            if (await scheduling.SlotProblemAsync(doctor, date, t, a.Minutes, reception: true) is { } err)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = [err] });
-            return await Rescheduled(db, scheduling, time, http.User, a, date, t, body.Reason!, body.Version, includeContact: true);
+            return await Rescheduled(db, scheduling, time, http.User, a, date, t, body.Reason!, body.Version, includeContact: true, doctor);
         });
 
         rec.MapPost("/{id:guid}/cancel", async (Guid id, ReasonRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
@@ -274,7 +274,8 @@ public static class AppointmentEndpoints
         });
 
         // Check-in confirms identity: an online booking must be attached to a verified chart first.
-        rec.MapPost("/{id:guid}/check-in", async (Guid id, CheckInRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        // Also for a patient marked "no-show" who arrives after all, as long as their time was not given away.
+        rec.MapPost("/{id:guid}/check-in", async (Guid id, CheckInRequest body, HttpContext http, ClinicDbContext db, ClinicTime time, Scheduling scheduling) =>
         {
             Guid? attach = null;
             if (body.PatientId is { } pid)
@@ -284,11 +285,73 @@ public static class AppointmentEndpoints
             }
             return await Transition(db, time, http.User, id, body.Version, AppointmentStatus.CheckedIn, a =>
             {
+                if (a.Status == AppointmentStatus.WithDoctor) throw new NotInThisStatus(a.Status, AppointmentStatus.CheckedIn); // that is "back to waiting"
+                var day = time.LocalDate(a.StartsAt);
+                if (day != time.Today)
+                    throw new ValidationFailure("date", day > time.Today ? "This appointment is on another day. Reschedule it to today first." : "This appointment was on an earlier day. Book a new one for today.");
                 if (a.PatientId is null && attach is null) throw new ValidationFailure("patientId", "Confirm the patient's identity before check-in.");
                 if (a.PatientId is not null && attach is not null && a.PatientId != attach) throw new ValidationFailure("patientId", "This appointment already belongs to another patient.");
-                a.PatientId ??= attach;
-            });
+                if (a.PatientId is null)
+                {
+                    a.PatientId = attach;
+                    db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Reception, ActorId = http.User.SubjectId(), Action = IdentityConfirmed });
+                }
+            }, scheduling: scheduling);
         });
+
+        // Checked in by mistake. When this check-in also chose the patient record of an online booking, that choice is undone too.
+        rec.MapPost("/{id:guid}/undo-check-in", async (Guid id, VersionRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var visit = await db.Visits.AnyAsync(v => v.AppointmentId == id);
+            var chosenHere = await db.AppointmentEvents.AnyAsync(e => e.AppointmentId == id && e.Action == IdentityConfirmed);
+            return await Transition(db, time, http.User, id, body.Version, AppointmentStatus.Confirmed, a =>
+            {
+                if (visit) throw new ValidationFailure("status", "The doctor has already opened this visit.");
+                if (!chosenHere) return;
+                a.PatientId = null;
+                db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Reception, ActorId = http.User.SubjectId(), Action = "IdentityCleared" });
+            }, "Check-in undone");
+        });
+
+        // Sent to the doctor too early. Possible until the visit has any content; an opened but untouched draft is removed.
+        rec.MapPost("/{id:guid}/back-to-waiting", async (Guid id, VersionRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await LockRow(db, id); // the doctor may be opening the visit at this moment
+            var a = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (a is null) return Results.NotFound();
+            if (a.Status != AppointmentStatus.WithDoctor) return NotAllowed(a.Status, AppointmentStatus.CheckedIn);
+            var visit = await db.Visits.FirstOrDefaultAsync(v => v.AppointmentId == id);
+            if (visit is not null)
+            {
+                var used = visit.Status != VisitStatus.Draft || visit.UpdatedAt != visit.OpenedAt
+                    || await db.Images.AnyAsync(i => i.VisitId == visit.Id) || await db.Scans.AnyAsync(s => s.VisitId == visit.Id) || await db.AssistantNotes.AnyAsync(n => n.VisitId == visit.Id);
+                if (used) return Results.Problem("The doctor has started writing this visit, so it must be finished and signed by the doctor.", statusCode: 409, title: "Visit in progress");
+                db.Visits.Remove(visit);
+                AuditLog.Add(db, http.User, "EmptyVisitRemoved", "Visit", visit.Id);
+            }
+            var result = await Transition(db, time, http.User, id, body.Version, AppointmentStatus.CheckedIn, reason: "Back to the waiting room");
+            if (result is IStatusCodeHttpResult { StatusCode: 200 }) await tx.CommitAsync();
+            return result;
+        });
+
+        rec.MapPost("/{id:guid}/urgent", async (Guid id, UrgentRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+            await Change(db, time, http.User, id, body.Version, "AppointmentPriorityChanged", a =>
+            {
+                if (a.Status != AppointmentStatus.CheckedIn) throw new ValidationFailure("status", "Only a waiting patient can be moved to the front.");
+                a.Urgent = body.Urgent;
+                db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Reception, ActorId = http.User.SubjectId(), Action = body.Urgent ? "MovedToFront" : "MovedBack" });
+            }));
+
+        // Closes the handoff after a signed visit: the next visit is booked or not needed, and the patient leaves.
+        rec.MapPost("/{id:guid}/check-out", async (Guid id, VersionRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+            await Change(db, time, http.User, id, body.Version, "AppointmentCheckedOut", a =>
+            {
+                if (a.Status != AppointmentStatus.Completed) throw new ValidationFailure("status", "The doctor has not finished this visit yet.");
+                if (a.CheckedOutAt is not null) return;
+                a.CheckedOutAt = time.UtcNow;
+                db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Reception, ActorId = http.User.SubjectId(), Action = "CheckedOut" });
+            }));
 
         rec.MapPost("/{id:guid}/send-to-doctor", async (Guid id, VersionRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
             await Transition(db, time, http.User, id, body.Version, AppointmentStatus.WithDoctor));
@@ -300,11 +363,12 @@ public static class AppointmentEndpoints
             }));
 
         // ---- Reception operational follow-ups (no clinical content) ----
-        app.MapGet("/api/reception/follow-ups", async (ClinicDbContext db, ClinicTime time) =>
+        app.MapGet("/api/reception/follow-ups", async (ClinicDbContext db, ClinicTime time, Scheduling scheduling) =>
         {
             var now = time.UtcNow;
             var handled = await db.FollowUpContacts.AsNoTracking().Select(f => f.TargetId).ToListAsync();
-            var unlinked = await Full(db).AsNoTracking().Where(a => a.PatientId == null && a.Status == AppointmentStatus.Confirmed).OrderBy(a => a.StartsAt).ToListAsync();
+            var today = time.DayRange(time.Today).Start; // earlier days are listed under "not closed"
+            var unlinked = await Full(db).AsNoTracking().Where(a => a.PatientId == null && a.Status == AppointmentStatus.Confirmed && a.StartsAt >= today).OrderBy(a => a.StartsAt).ToListAsync();
             var lapsed = await Full(db).AsNoTracking()
                 .Where(a => a.PatientId != null && (a.Status == AppointmentStatus.Cancelled || a.Status == AppointmentStatus.NoShow) && a.StartsAt > now.AddDays(-30) && !handled.Contains(a.Id))
                 .Where(a => !db.Appointments.Any(o => o.PatientId == a.PatientId && o.StartsAt > now && o.Status == AppointmentStatus.Confirmed))
@@ -319,6 +383,7 @@ public static class AppointmentEndpoints
                 unlinkedBookings = unlinked.Select(a => a.ToDto(time, true)),
                 rebook = lapsed.Select(a => new { appointment = a.ToDto(time, true), phone = a.Patient!.Phone }),
                 referrals,
+                schedule = await SchedulingEndpoints.WorkList(db, time, scheduling),
             });
         }).RequireAuthorization(Policies.ReceptionOnly);
 
@@ -347,48 +412,107 @@ public static class AppointmentEndpoints
         return await db.Visits.AsNoTracking().Where(v => ids.Contains(v.AppointmentId)).ToDictionaryAsync(v => v.AppointmentId);
     }
 
-    private static async Task<IResult> Transition(ClinicDbContext db, ClinicTime time, ClaimsPrincipal user, Guid id, uint version, AppointmentStatus to, Action<Appointment>? before = null, string? reason = null)
+    private const string IdentityConfirmed = "IdentityConfirmed";
+
+    private static Task<IResult> Transition(ClinicDbContext db, ClinicTime time, ClaimsPrincipal user, Guid id, uint version, AppointmentStatus to, Action<Appointment>? before = null, string? reason = null, Scheduling? scheduling = null) =>
+        Change(db, time, user, id, version, $"Appointment{to}", a =>
+        {
+            if (!AppointmentTransitions.Allowed(a.Status, to)) throw new NotInThisStatus(a.Status, to);
+            before?.Invoke(a);
+            AppointmentTransitions.Apply(db, a, to, user, time.UtcNow, reason);
+        }, scheduling);
+
+    /// <summary>One audited change to an appointment, made on the version the user was looking at. Every refusal is a clear answer, never a 500.</summary>
+    private static async Task<IResult> Change(ClinicDbContext db, ClinicTime time, ClaimsPrincipal user, Guid id, uint version, string audit, Action<Appointment> change, Scheduling? scheduling = null)
     {
         var a = await Full(db).FirstOrDefaultAsync(x => x.Id == id);
         if (a is null) return Results.NotFound();
-        if (!AppointmentTransitions.Allowed(a.Status, to))
-            return Results.Problem($"This appointment is {a.Status} and cannot become {to}.", statusCode: 409, title: "Not allowed in this status");
         db.Entry(a).Property(x => x.Version).OriginalValue = version;
         try
         {
-            before?.Invoke(a);
-            AppointmentTransitions.Apply(db, a, to, user, time.UtcNow, reason);
-            AuditLog.Add(db, user, $"Appointment{to}", "Appointment", a.Id);
-            await db.SaveChangesAsync();
+            change(a);
+            AuditLog.Add(db, user, audit, "Appointment", a.Id);
+            if (scheduling is null) await db.SaveChangesAsync();
+            else if (await scheduling.SaveAsync(a, respectTimeOff: false) is { } conflict)
+                return conflict == SlotConflict.PatientBusy
+                    ? Results.Problem("This patient already has another appointment at this time. Check the record you chose.", statusCode: 409, title: "Already booked at this time")
+                    : Results.Problem("This time was given to another patient. Book a new time for this patient.", statusCode: 409, title: "Time no longer free");
         }
+        catch (NotInThisStatus s) { return NotAllowed(s.From, s.To); }
         catch (ValidationFailure v) { return Results.ValidationProblem(new Dictionary<string, string[]> { [v.Field] = [v.Message] }); }
         catch (DbUpdateConcurrencyException) { return StaleResult(); }
         return Results.Ok((await Full(db).AsNoTracking().FirstAsync(x => x.Id == id)).ToDto(time, user.IsReception()));
     }
 
-    public static async Task<IResult> Rescheduled(ClinicDbContext db, Scheduling scheduling, ClinicTime time, ClaimsPrincipal user, Appointment a, DateOnly date, TimeOnly t, string reason, uint? version, bool includeContact)
+    private static IResult NotAllowed(AppointmentStatus from, AppointmentStatus to) =>
+        Results.Problem($"This appointment is {from} and cannot become {to}.", statusCode: 409, title: "Not allowed in this status");
+
+    /// <summary>Opening a visit and taking the patient back to the waiting room wait for each other on the appointment's row.</summary>
+    internal static Task LockRow(ClinicDbContext db, Guid appointmentId) =>
+        db.Database.ExecuteSqlAsync($"SELECT 1 FROM clinic.\"Appointments\" WHERE \"Id\" = {appointmentId} FOR UPDATE");
+
+    /// <summary>Books a registered patient (Reception): 201, or 409 with other free times.</summary>
+    internal static async Task<IResult> Booked(ClinicDbContext db, Scheduling scheduling, ClinicTime time, ClaimsPrincipal user, Guid patientId, DoctorProfile doctor, Service service, DateOnly date, TimeOnly t, string? reason)
     {
+        if (await scheduling.SlotProblemAsync(doctor, date, t, service.DurationMinutes, reception: true) is { } err)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = [err] });
+        var a = new Appointment
+        {
+            Reference = Codes.AppointmentReference(), PatientId = patientId, DoctorId = doctor.Id, ServiceId = service.Id,
+            StartsAt = time.ToUtc(date, t), Status = AppointmentStatus.Confirmed, Source = "Reception", Reason = PublicEndpoints.Trim(reason, 200), CreatedAt = time.UtcNow,
+        };
+        a.EndsAt = a.StartsAt.AddMinutes(service.DurationMinutes);
+        db.Appointments.Add(a);
+        db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Reception, ActorId = user.SubjectId(), Action = "Created", ToStatus = "Confirmed", ToStart = a.StartsAt });
+        Notices.Queue(db, a, NoticeKind.Confirmed, time.UtcNow);
+        var id = a.Id;
+        if (await scheduling.SaveAsync(a) is { } conflict)
+        {
+            // Sent twice (double click, or a retry after a lost answer): say that the patient is booked, not that someone else took the time.
+            if (conflict == SlotConflict.DoctorBusy && await db.Appointments.AnyAsync(x => x.DoctorId == doctor.Id && x.StartsAt == a.StartsAt && x.PatientId == patientId && AppointmentRules.Active.Contains(x.Status)))
+                conflict = SlotConflict.PatientBusy;
+            return PublicEndpoints.Conflict(await scheduling.OffersAsync([doctor], date, true, service.DurationMinutes, patientId: patientId), kind: conflict);
+        }
+        return Results.Created($"/api/appointments/{id}", (await Full(db).AsNoTracking().FirstAsync(x => x.Id == id)).ToDto(time, true));
+    }
+
+    public static async Task<IResult> Rescheduled(ClinicDbContext db, Scheduling scheduling, ClinicTime time, ClaimsPrincipal user, Appointment a, DateOnly date, TimeOnly t, string reason, uint? version, bool includeContact, DoctorProfile? doctor = null)
+    {
+        doctor ??= a.Doctor;
         var from = a.StartsAt;
         var to = time.ToUtc(date, t);
-        if (from == to) return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = ["Choose a different time."] });
+        var minutes = a.Minutes; // a moved booking keeps its length
+        var doctorChange = doctor.Id == a.DoctorId ? "" : $"{a.Doctor.User.FullName} → {doctor.User.FullName}. ";
+        if (from == to && doctorChange == "") return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = ["Choose a different time."] });
         if (version is { } v) db.Entry(a).Property(x => x.Version).OriginalValue = v;
         a.StartsAt = to;
-        a.EndsAt = to.AddMinutes(AppointmentRules.SlotMinutes);
+        a.EndsAt = to.AddMinutes(minutes);
+        (a.DoctorId, a.Doctor) = (doctor.Id, doctor);
         // "Rescheduled" is an audit event, not a status.
-        db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = user.RoleName(), ActorId = user.SubjectId(), Action = "Rescheduled", FromStart = from, ToStart = to, Reason = reason.Trim() });
+        db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = user.RoleName(), ActorId = user.SubjectId(), Action = "Rescheduled", FromStart = from, ToStart = to, Reason = doctorChange + reason.Trim() });
+        // A waiting patient moved to another day is no longer in the building.
+        if (a.Status == AppointmentStatus.CheckedIn && date != time.Today) AppointmentTransitions.Apply(db, a, AppointmentStatus.Confirmed, user, time.UtcNow, "Moved to another day");
+        if (date != time.Today) a.ArrivalReportedAt = null;
         AuditLog.Add(db, user, "AppointmentRescheduled", "Appointment", a.Id);
-        try { await db.SaveChangesAsync(); }
-        catch (DbUpdateConcurrencyException) { return StaleResult(); }
-        catch (DbUpdateException ex) when (Scheduling.IsSlotConflict(ex))
+        Notices.Queue(db, a, NoticeKind.Moved, time.UtcNow);
+        try
         {
-            db.ChangeTracker.Clear();
-            return PublicEndpoints.Conflict(await scheduling.AlternativesAsync(a.Doctor, date, includeContact));
+            if (await scheduling.SaveAsync(a) is { } conflict)
+                return PublicEndpoints.Conflict(await scheduling.OffersAsync([doctor], date, includeContact, minutes, ignoreAppointmentId: a.Id, patientId: a.PatientId), kind: conflict);
         }
+        catch (DbUpdateConcurrencyException) { return StaleResult(); }
         return Results.Ok((await Full(db).AsNoTracking().FirstAsync(x => x.Id == a.Id)).ToDto(time, includeContact));
     }
 
     public static IResult StaleResult() =>
         Results.Problem("Someone else changed this appointment. Refresh and try again.", statusCode: 409, title: "Changed by someone else");
+}
+
+/// <summary>The appointment's current status does not allow the requested change (409).</summary>
+public sealed class NotInThisStatus(AppointmentStatus from, AppointmentStatus to) : Exception
+{
+    public AppointmentStatus From { get; } = from;
+    public AppointmentStatus To { get; } = to;
 }
 
 public sealed class ValidationFailure(string field, string message) : Exception(message)

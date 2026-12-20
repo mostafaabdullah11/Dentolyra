@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ageFrom, formatDate, formatTime, todayIso } from '../../data/dates';
-import { clinicalApi, doctorApi, type VisitSummary } from '../../data/endpoints';
-import type { Appointment, Availability } from '../../data/model';
+import { useAuth } from '../../auth/AuthContext';
+import { formatInstant } from '../../data/clinicClock';
+import { ageFrom, formatDate, formatDay, formatLongDate, formatTime, todayIso, weekOf } from '../../data/dates';
+import { clinicalApi, doctorApi, publicApi, timeOffApi, type VisitSummary } from '../../data/endpoints';
+import type { Appointment, Availability, IsoDate, TimeOff } from '../../data/model';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { AllergyBanner, PatientIdentity, SafetyAlerts } from '../../components/domain/Clinical';
-import { StatusBadge } from '../../components/domain/StatusBadge';
+import { AppointmentState } from '../../components/domain/AppointmentState';
+import { STATUS_LABEL, StatusBadge } from '../../components/domain/StatusBadge';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { ChipMultiSelect, Segmented } from '../../components/ui/Choice';
 import { Alert, Badge, Card, PageHeader, Person } from '../../components/ui/Display';
@@ -16,6 +19,7 @@ import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
+import { resetReferenceCache } from '../../data/useReference';
 import { PatientTimeline } from '../../features/timeline/PatientTimeline';
 import { AskRecord } from '../../features/records/AskRecord';
 import { PatientChartView } from '../../features/chart/PatientChartView';
@@ -23,6 +27,7 @@ import { PerioHistory } from '../../features/perio/PerioHistory';
 import { PatientPlans } from '../../features/plans/PatientPlans';
 import { ImageLibrary } from '../../features/imaging/ImageLibrary';
 import { ScanLibrary } from '../../features/scans/ScanLibrary';
+import { TimeOffPanel } from '../../features/reception/TimeOffPanel';
 import { DoctorAppointmentAction } from './doctorShared';
 
 /* ---------------- Patients directory ---------------- */
@@ -69,7 +74,7 @@ export function DoctorPatientsPage() {
                   },
                 },
                 { key: 'last', header: 'Last visit', render: (r) => (r.lastVisit ? formatDate(r.lastVisit.slice(0, 10)) : 'None') },
-                { key: 'next', header: 'Next appointment', render: (r) => (r.nextAppointment ? new Date(r.nextAppointment).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : 'None') },
+                { key: 'next', header: 'Next appointment', render: (r) => (r.nextAppointment ? formatInstant(r.nextAppointment) : 'None') },
                 {
                   key: 'open',
                   header: 'Open',
@@ -462,25 +467,46 @@ function VisitEntry({ v }: { v: VisitSummary }) {
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export function DoctorSchedulePage() {
+  const { session } = useAuth();
   const [date, setDate] = useState(todayIso());
-  const state = useAsync(() => doctorApi.schedule(date), [date]);
+  const [view, setView] = useState<'day' | 'week'>('day');
+  const week = weekOf(date);
+  const [from, to] = view === 'week' ? [week[0]!, week[6]!] : [date, date];
+  const state = useAsync(() => doctorApi.schedule(from, to), [from, to]);
+  const off = useAsync(() => timeOffApi.list(), [], { keepPrevious: true });
+  const hours = useAsync(() => doctorApi.availability(), [view]);
+  const openDay = (d: IsoDate) => {
+    setDate(d);
+    setView('day');
+  };
   return (
     <>
       <PageHeader eyebrow="Schedule" title="My appointments" subtitle="Prepare for each encounter and keep your working hours up to date." />
       <div className="stack">
-        <Card padded={false} title="Day view" actions={<DateNav value={date} onChange={setDate} />}>
+        <Card padded={false} title={view === 'week' ? 'Week view' : 'Day view'} actions={<DateNav value={date} onChange={setDate} by={view} />}>
+          <div className="card__body toolbar">
+            <Segmented
+              label="Show"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'day', label: 'Day' },
+                { value: 'week', label: 'Week' },
+              ]}
+            />
+          </div>
           <Async state={state} loadingLabel="Loading schedule">
-            {(appointments) => (
+            {(appointments) => view === 'week' ? <WeekBoard days={week} appointments={appointments} off={off.data ?? []} workDays={hours.data?.workDays} openDay={openDay} /> : (
               <DataTable<Appointment>
                 caption="Appointments for the selected day"
                 rows={appointments}
                 rowKey={(a) => a.id}
-                empty={<EmptyState compact bare icon="calendar" title="No appointments on this day" body="Choose another date." />}
+                empty={<EmptyState compact bare icon="calendar" title="No appointments on this day" body={(off.data ?? []).some((o) => o.from <= date && date <= o.to) ? 'This day has time off.' : 'Choose another date.'} />}
                 columns={[
-                  { key: 'time', header: 'Time', kind: 'time', render: (a) => formatTime(a.time) },
+                  { key: 'time', header: 'Time', kind: 'time', render: (a) => `${formatTime(a.time)}${a.durationMinutes > 30 ? ` (${a.durationMinutes} min)` : ''}` },
                   { key: 'patient', header: 'Patient', kind: 'primary', render: (a) => <Person name={a.patientName ?? 'Online booking (identity pending)'} meta={a.patientCode ?? a.reference} /> },
                   { key: 'service', header: 'Service', render: (a) => a.serviceName },
-                  { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
+                  { key: 'status', header: 'Status', render: (a) => <AppointmentState a={a} all={appointments} /> },
                   { key: 'action', header: 'Action', kind: 'actions', render: (a) => <DoctorAppointmentAction appointment={a} /> },
                 ]}
               />
@@ -488,8 +514,122 @@ export function DoctorSchedulePage() {
           </Async>
         </Card>
         <AvailabilityCard />
+        <Card title="My time off" subtitle="Holidays, courses or a few hours. Patients and Reception cannot book you then.">
+          <TimeOffPanel onChanged={off.reload} />
+        </Card>
+        {session?.user.canProvisionStaff && <VisitLengthsCard />}
       </div>
     </>
+  );
+}
+
+/** Seven days side by side. A day's heading opens that day; a patient opens their record (or the running visit). */
+function WeekBoard({ days, appointments, off, workDays = 127, openDay }: { days: IsoDate[]; appointments: Appointment[]; off: TimeOff[]; workDays?: number; openDay: (d: IsoDate) => void }) {
+  const shown = appointments.filter((a) => a.status !== 'Cancelled');
+  const times = [...new Set(shown.map((a) => a.time))].sort();
+  const count = (d: IsoDate) => shown.filter((a) => a.date === d).length;
+  const away = (d: IsoDate) => off.find((o) => o.from <= d && d <= o.to);
+  return (
+    <div className="board board--week" role="region" aria-label="My week" tabIndex={0}>
+      <table className="board__table">
+        <caption className="visually-hidden">
+          Appointments from {formatLongDate(days[0]!)} to {formatLongDate(days[6]!)}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Time</th>
+            {days.map((d, weekday) => {
+              const o = away(d);
+              const state = o
+                ? o.fromTime ? 'Away part of the day' : o.doctorId === null ? 'Clinic closed' : 'Away'
+                : count(d) ? `${count(d)} ${count(d) === 1 ? 'patient' : 'patients'}` : workDays & (1 << weekday) ? 'Free' : 'Day off';
+              return (
+                <th key={d} scope="col" aria-current={d === todayIso() ? 'date' : undefined}>
+                  <button type="button" className="board__day" onClick={() => openDay(d)} aria-label={`Open ${formatLongDate(d)}`}>
+                    {formatDay(d)}
+                  </button>
+                  <small>{state}</small>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {times.map((t) => (
+            <tr key={t}>
+              <th scope="row">{formatTime(t)}</th>
+              {days.map((d) => (
+                <td key={d}>
+                  {shown
+                    .filter((a) => a.date === d && a.time === t)
+                    .map((a) => {
+                      const body = (
+                        <>
+                          <strong>{a.patientName ?? 'Online booking'}</strong>
+                          <span>
+                            {a.serviceName}
+                            {a.durationMinutes > 30 ? ` · ${a.durationMinutes} min` : ''}
+                            {a.status !== 'Confirmed' ? ` · ${STATUS_LABEL[a.status]}` : ''}
+                          </span>
+                        </>
+                      );
+                      const cls = `board__event board__event--${a.status}`;
+                      const to = a.visitId ? `/doctor/visits/${a.visitId}` : a.patientId ? `/doctor/patients/${a.patientId}` : undefined;
+                      return to ? (
+                        <Link key={a.id} className={cls} to={to}>
+                          {body}
+                        </Link>
+                      ) : (
+                        <span key={a.id} className={cls}>
+                          {body}
+                        </span>
+                      );
+                    })}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {!times.length && (
+            <tr>
+              <td colSpan={8}>
+                <EmptyState compact bare icon="calendar" title="No appointments this week" />
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const LENGTHS = [30, 60, 90, 120, 150, 180, 210, 240];
+
+/** Clinical lead: how long each kind of visit takes. Used for every new booking, online too. */
+function VisitLengthsCard() {
+  const toast = useToast();
+  const services = useAsync(() => publicApi.services(), [], { keepPrevious: true });
+  async function change(id: string, minutes: number) {
+    try {
+      const s = await doctorApi.setServiceLength(id, minutes);
+      toast(`${s.name} now takes ${s.durationMinutes} minutes`);
+      resetReferenceCache();
+      services.reload();
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    }
+  }
+  return (
+    <Card title="Visit lengths" subtitle="For the whole clinic. New bookings use them at once; booked appointments keep their length.">
+      <Async state={services} rows={2}>
+        {(list) => (
+          <div className="form-grid">
+            {list.map((s) => (
+              <SelectField key={s.id} label={s.name} value={String(s.durationMinutes)} onChange={(e) => void change(s.id, Number(e.target.value))} options={LENGTHS.map((m) => ({ value: String(m), label: `${m} minutes` }))} />
+            ))}
+          </div>
+        )}
+      </Async>
+    </Card>
   );
 }
 
@@ -499,6 +639,7 @@ function AvailabilityCard() {
   const [form, setForm] = useState<Availability>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [moving, setMoving] = useState(0);
   useEffect(() => {
     if (state.data && !form) setForm(state.data);
   }, [state.data, form]);
@@ -512,7 +653,9 @@ function AvailabilityCard() {
     setBusy(true);
     setError(undefined);
     try {
-      setForm(await doctorApi.saveAvailability(form));
+      const saved = await doctorApi.saveAvailability(form);
+      setForm(saved);
+      setMoving(saved.needMoving ?? 0);
       toast('Working hours saved. New bookings use them immediately.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : errorMessage(err));
@@ -539,7 +682,15 @@ function AvailabilityCard() {
                 <SelectField label="Break starts" placeholder="No break" value={form.breakStart ?? ''} onChange={(e) => setForm({ ...form, breakStart: e.target.value || null, breakEnd: e.target.value ? form.breakEnd : null })} options={options} />
                 <SelectField label="Break ends" placeholder="No break" value={form.breakEnd ?? ''} onChange={(e) => setForm({ ...form, breakEnd: e.target.value || null })} options={options} />
               </div>
+              <div className="form-grid">
+                <TextField label="Room (optional)" hint="Reception tells patients where to go." maxLength={40} value={form.room ?? ''} onChange={(e) => setForm({ ...form, room: e.target.value })} />
+              </div>
               {error && <Alert tone="error">{error}</Alert>}
+              {moving > 0 && (
+                <Alert tone="warning" live title={`${moving} booked ${moving === 1 ? 'appointment is' : 'appointments are'} outside these hours`}>
+                  Nothing was moved. Reception sees them under Follow-ups and calls the patients.
+                </Alert>
+              )}
               <div>
                 <Button loading={busy} onClick={() => void save()}>
                   Save working hours
@@ -594,7 +745,7 @@ export function DoctorFollowUpsPage() {
                           {t.tooth ? ` (tooth ${t.tooth})` : ''}
                         </div>
                         <div className="list__meta">
-                          {t.nextAppointment ? `Next appointment ${new Date(t.nextAppointment).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}` : 'No follow-up booked — ask Reception to call'}
+                          {t.nextAppointment ? `Next appointment ${formatInstant(t.nextAppointment)}` : 'No follow-up booked — ask Reception to call'}
                         </div>
                       </div>
                       {t.nextAppointment ? <Badge tone="success">Booked</Badge> : <Badge tone="warning">Needs booking</Badge>}

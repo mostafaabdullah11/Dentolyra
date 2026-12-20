@@ -13,9 +13,12 @@
 ## Current mandate — "Global Product Upgrade" (phases 1–10)
 1 Foundation repair (audit findings F1–F12) · 2 Complete clinical system · 3 3D/visualization · 4 Imaging centre · 5 Advanced AI · 6 Patient & reception · 7 Specialties · 8 Business/finance with a **Manager** role (own rules — do not reuse DAWOOD's data or financial rules) · 9 UI/UX incl. Arabic/RTL · 10 Production engineering.
 
-Work sequentially: implement real UI → API → DB workflows (no fake buttons, charts, AI or placeholder modules), with authorization, validation, error handling and tests (normal, edge, concurrency, failure). At the end of each phase run every test suite, verify browser workflows, capture real screenshots, update the docs below, and **commit the phase separately**. Then continue with the next unblocked phase; report blockers honestly.
-
-Docs to keep in sync: `FEATURE_MATRIX.md`, `MASTER_ROADMAP.md`, `IMPLEMENTATION_STATUS.md`, `ARCHITECTURE.md`, `TEST_REPORT.md`, `DEPLOYMENT.md`, `INNOVATION_BACKLOG.md` (baseline audit: `CURRENT_SYSTEM_AUDIT.md`). `PROJECT_PROGRESS_REPORT.md` is the consolidated report for independent review: update it at the end of every major development session (status labels, exact test results, commit, blockers; no credentials or patient data).
+## Owner workflow rules (permanent; override any older instruction)
+- **Git needs explicit approval:** never run `git add`, `git commit`, `git push`, or create branches, tags, pull requests or remotes without the owner's explicit permission. Read-only inspection (`status`, `log`, `diff`) is allowed. Never commit automatically after a feature or phase.
+- **One feature at a time:** implement only the feature the owner requests, as real UI → API → DB workflows where applicable (no fake buttons, charts, AI or placeholder modules), with authorization, validation, error handling and tests. Fix directly related bugs, run the relevant suites, then **stop**: never start the next feature or phase without approval.
+- **Minimise tokens:** very short plans, explanations and chat replies; read only relevant code; no repeated research, long reports, unnecessary refactoring or large logs; screenshots and performance reports only when needed to verify the feature. Keep security checks, validation and regression tests.
+- **Autonomy within scope:** the owner sets goals and scope; choose the architecture, libraries, algorithms and UX yourself. Ask only when a decision needs approval or changes the scope.
+- **One report per phase:** `PHASE_5.md`, `PHASE_6.md`, … updated after each feature (features and workflows, decisions and reasons, important files, test results, bugs fixed, limits and blockers, remaining work), complete but concise, not duplicated in other docs. `MASTER_ROADMAP.md`, `IMPLEMENTATION_STATUS.md`, `PROJECT_PROGRESS_REPORT.md` and the other docs record the state up to Phase 4 and are not rewritten after each feature.
 
 ## Creativity and innovation principle (permanent)
 The roadmap is the minimum, not the limit. Work as a product architect, innovator, senior engineer and UX designer, not only as an executor of instructions:
@@ -32,7 +35,7 @@ The roadmap is the minimum, not the limit. Work as a product architect, innovato
 - Surprise the owner with genuinely useful innovations they did not ask for, always with simplicity, clinical safety, performance and fully working end-to-end workflows.
 - Review your own screenshots critically (clipping, overlap, hierarchy, wasted space, privacy) before calling a phase done.
 - For 3D and AI features, provide evidence of real interaction and measured performance (timings, frame rates, test traces), not screenshots alone.
-- Reporting after every major session: `PROJECT_PROGRESS_REPORT.md`, `FEATURE_MATRIX.md`, `IMPLEMENTATION_STATUS.md`, `INNOVATION_BACKLOG.md`, `TEST_REPORT.md` (actual screenshots, exact test results, innovations, limits, latest verified commit).
+- Reporting: only the current phase file (`PHASE_N.md`), as described in the owner workflow rules above.
 - Prepare CI and private-repository integration, but ask the owner before creating or publishing any remote repository.
 
 ## Stack and layout

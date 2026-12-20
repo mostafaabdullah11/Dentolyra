@@ -1,7 +1,7 @@
 # Dental Clinic — Master Roadmap
 
 **Goal:** a functional, AI-assisted dental practice platform of international quality, built on the existing codebase (baseline `e98a202`).
-**Approach:** finish each phase as working UI → API → database slices with tests. Verify, commit and update `IMPLEMENTATION_STATUS.md`, then continue.
+**Approach:** finish each phase as working UI → API → database slices with tests. One feature at a time, as the owner requests it: verify it, record it in that phase's `PHASE_N.md`, then stop. Commits only with the owner's explicit approval (see `CLAUDE.md`).
 **Rule:** quality over feature count. A feature counts as done only when it is real, authorized, validated, tested and documented.
 
 ## Guiding decisions

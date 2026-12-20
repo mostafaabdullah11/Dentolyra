@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { addDays, dayOfMonth, formatDate, formatLongDate, formatMonthShort, formatTime, greeting, todayIso } from '../../data/dates';
+import { formatInstant } from '../../data/clinicClock';
 import { portalApi } from '../../data/endpoints';
 import type { ConflictBody } from '../../data/model';
 import { ApiError, errorMessage } from '../../lib/api';
@@ -23,6 +24,33 @@ export type Me = Awaited<ReturnType<typeof portalApi.me>>;
 type PortalAppointment = Awaited<ReturnType<typeof portalApi.appointments>>[number];
 
 const isUpcoming = (a: PortalAppointment) => a.date >= todayIso() && a.status === 'Confirmed';
+
+/** "I'm here": shown from two hours before a visit of today. Reception sees it at once and still checks the patient in. */
+function ArrivalButton({ a, changed }: { a: PortalAppointment; changed: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!a.canReportArrival) return null;
+  async function arrived() {
+    setBusy(true);
+    try {
+      await portalApi.arrived(a.id);
+      toast('Thank you. Reception knows you are here.');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setBusy(false);
+      changed();
+    }
+  }
+  return (
+    <Button size="sm" loading={busy} onClick={() => void arrived()}>
+      I’m here
+    </Button>
+  );
+}
+
+const Arrived = ({ a }: { a: PortalAppointment }) =>
+  a.arrivalReported && a.status === 'Confirmed' ? <span className="appt-state__line">Reception knows you are here. Please take a seat.</span> : null;
 
 export function BookButton() {
   return (
@@ -71,7 +99,7 @@ export function NotLinked({ children }: { children?: ReactNode }) {
 /* ---------------- Overview ---------------- */
 export function PatientOverviewPage() {
   const me = useAsync(() => portalApi.me(), []);
-  const appts = useAsync(() => portalApi.appointments(), []);
+  const appts = useAsync(() => portalApi.appointments(), [], { keepPrevious: true });
   const { link } = useLinkedPatient(me.data);
   const care = useAsync(() => (link ? portalApi.care(link.patientId) : Promise.resolve(null)), [link?.patientId]);
 
@@ -129,6 +157,8 @@ export function PatientOverviewPage() {
                                   <span className="muted" style={{ fontSize: 'var(--fs-xs)' }}>
                                     Ref {next.reference}
                                   </span>
+                                  <ArrivalButton a={next} changed={appts.reload} />
+                                  <Arrived a={next} />
                                 </span>
                               </div>
                             </div>
@@ -238,12 +268,14 @@ export function PatientAppointmentsPage() {
                           {formatLongDate(a.date)} at {formatTime(a.time)} · Ref {a.reference}
                           {a.patientName ? ` · for ${a.patientName}` : ''}
                         </div>
-                        <div style={{ marginTop: 6 }}>
+                        <div className="row" style={{ marginTop: 6 }}>
                           <StatusBadge status={a.status} />
+                          <Arrived a={a} />
                         </div>
                       </div>
                       {isUpcoming(a) && (
                         <span className="actions">
+                          <ArrivalButton a={a} changed={changed} />
                           <Button variant="secondary" size="sm" onClick={() => setDialog({ kind: 'reschedule', appointment: a })}>
                             Reschedule
                           </Button>
@@ -326,7 +358,7 @@ function RescheduleDialog({ appointment: a, onClose, onDone }: { appointment: Po
         ]}
       />
       <TextField label="New date" type="date" min={todayIso()} max={addDays(todayIso(), 90)} value={date} onChange={(e) => { setDate(e.target.value); setTime(''); }} />
-      <SlotPicker doctorId={a.doctorId} date={date} value={time} onChange={onTime} error={error} refreshKey={refresh} />
+      <SlotPicker doctorId={a.doctorId} date={date} minutes={a.durationMinutes} value={time} onChange={onTime} onDate={setDate} error={error} refreshKey={refresh} />
       {conflict && (
         <Alert tone="warning" title={conflict.title}>
           <div className="row">
@@ -591,13 +623,13 @@ export function PatientProfilePage() {
             <Card title="Communication preferences">
               {prefs && (
                 <div className="stack">
-                  <CheckboxField label="Appointment reminders" checked={prefs.appointmentReminders} onChange={(v) => setPrefs({ ...prefs, appointmentReminders: v })} />
+                  <CheckboxField label="Appointment reminders by email" checked={prefs.appointmentReminders} onChange={(v) => setPrefs({ ...prefs, appointmentReminders: v })} />
                   <CheckboxField label="Optional clinic updates" checked={prefs.clinicUpdates} onChange={(v) => setPrefs({ ...prefs, clinicUpdates: v })} />
                   <p className="field__hint">
                     {account.preferences.consentUpdatedAt
-                      ? `Last changed ${new Date(account.preferences.consentUpdatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`
+                      ? `Last changed ${formatInstant(account.preferences.consentUpdatedAt)}.`
                       : 'Not set yet.'}{' '}
-                    No messages are sent automatically in this version.
+                    With reminders on, we email you when a visit is booked, moved or cancelled, the day before it, and when your next visit is due. Emails never contain medical details. Clinic updates are not sent yet.
                   </p>
                   <div>
                     <Button loading={busy} onClick={() => void save()}>

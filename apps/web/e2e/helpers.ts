@@ -1,6 +1,6 @@
 import { expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
 
-export const API = 'http://localhost:5180';
+export const API = `http://localhost:${5180 + Number(process.env.E2E_STACK ?? 0)}`;
 export const STAFF_PASSWORD = 'Demo#Clinic2026';
 export const LAYLA = 'layla.ahmed@dentalclinic.test';
 export const OMAR = 'omar.ali@dentalclinic.test';
@@ -14,13 +14,30 @@ export async function latestCode(request: APIRequestContext, email: string): Pro
       async () => {
         const res = await request.get(`${API}/api/dev/mailbox?to=${encodeURIComponent(email)}`);
         const messages = (await res.json()) as { body: string }[];
-        code = messages[0]?.body.match(/\b(\d{6})\b/)?.[1] ?? '';
+        // Appointment emails reach the same mailbox, so look for the newest message with a code.
+        code = messages.map((m) => m.body.match(/code is (\d{6})\b/)?.[1]).find(Boolean) ?? '';
         return code;
       },
       { timeout: 10_000 },
     )
     .toMatch(/^\d{6}$/);
   return code;
+}
+
+/** Waits for an email (newest first) whose subject matches. */
+export async function waitForEmail(request: APIRequestContext, email: string, subject: RegExp): Promise<{ subject: string; body: string }> {
+  let mail: { subject: string; body: string } | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await request.get(`${API}/api/dev/mailbox?to=${encodeURIComponent(email)}`);
+        mail = ((await res.json()) as { subject: string; body: string }[]).find((m) => subject.test(m.subject));
+        return !!mail;
+      },
+      { timeout: 15_000, message: `an email to ${email} with subject ${subject}` },
+    )
+    .toBe(true);
+  return mail!;
 }
 
 export async function staffSignIn(page: Page, email: string) {

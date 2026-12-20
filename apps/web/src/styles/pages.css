@@ -676,3 +676,25 @@ a.ask__cite:hover { background: #0b6b65; color: #fff; }
 .explain-saved summary .badge { margin-inline-start: var(--sp-2); }
 .explain-body { white-space: pre-wrap; line-height: 1.75; margin: var(--sp-2) 0; overflow-wrap: anywhere; }
 .explain-body[lang='ar'] { font-size: 1.08em; }
+
+/* ---------- Queue state, week board (Phase 6) ---------- */
+.appt-state { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.appt-state__line { font-size: var(--fs-xs); color: var(--c-muted); }
+td .appt-state__line { max-width: 22ch; }
+@media (min-width: 761px) {
+  /* A table beside another column: keep the action button inside the card when names are long. */
+  .grid-main .table th:not(:first-child, :last-child), .grid-main .table td:not(:first-child, :last-child) { padding-inline: var(--sp-3); }
+}
+@media (max-width: 760px) {
+  td .appt-state { align-items: flex-end; }
+  td .appt-state__line { max-width: none; }
+}
+.appt-state__line--attention { color: var(--c-warning); font-weight: 650; }
+.board__event--more { border-radius: 0 0 8px 8px; opacity: 0.75; cursor: default; }
+.board__table tr:has(> td) .board__event--more { margin-top: -6px; }
+.board--week .board__table { min-width: 980px; table-layout: fixed; }
+.board--week .board__table thead th:first-child { width: 84px; }
+.board--week .board__table thead th[aria-current='date'] { box-shadow: inset 0 3px 0 var(--c-teal); }
+.board--week .board__event { text-decoration: none; overflow-wrap: anywhere; }
+.board__day { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.board__day:hover { color: var(--c-teal); text-decoration: underline; }

@@ -42,7 +42,7 @@ public sealed class AssistantTests(ClinicApiFactory f)
                 if (res.StatusCode == HttpStatusCode.Created) { appt = await Api.Body(res); break; }
             }
         }
-        var ci = await Api.Body(await reception.Post($"/api/appointments/{appt.Id()}/check-in", new { version = appt.GetProperty("version").GetUInt32() }));
+        var ci = await Api.Body(await reception.Post($"/api/appointments/{appt.Id()}/check-in", new { version = await f.DayOfVisit(appt.Id()) }));
         await reception.Post($"/api/appointments/{appt.Id()}/send-to-doctor", new { version = ci.GetProperty("version").GetUInt32() });
         var doctor = await f.Doctor();
         var visitId = (await Api.Body(await doctor.Post("/api/visits", new { appointmentId = appt.Id() }))).Id("visitId");

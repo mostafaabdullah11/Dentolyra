@@ -1,5 +1,6 @@
 import { useMemo, useState, type Dispatch, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { formatInstant } from '../../data/clinicClock';
 import { formatDate } from '../../data/dates';
 import { clinicalApi, PLAN_PHASES, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
 import { labels } from '../../data/catalog';
@@ -37,6 +38,14 @@ const PERMANENT_OPTIONS = ALL_TEETH.map((n) => ({ value: String(n), label: tooth
 const PRIMARY_OPTIONS = ALL_PRIMARY_TEETH.map((n) => ({ value: String(n), label: toothName(n) }));
 /** Diagnosis/treatment selectors: permanent teeth first, then primary (child) teeth. */
 const TOOTH_OPTIONS = [...PERMANENT_OPTIONS, ...PRIMARY_OPTIONS];
+const NEXT_VISITS = [
+  { value: '', label: 'No next visit' },
+  { value: '7', label: 'In 1 week' },
+  { value: '14', label: 'In 2 weeks' },
+  { value: '30', label: 'In 1 month' },
+  { value: '90', label: 'In 3 months' },
+  { value: '180', label: 'In 6 months' },
+];
 
 export function StepIntro({ title, children, n }: { title: string; children: ReactNode; n: number }) {
   return (
@@ -611,7 +620,12 @@ export function ReviewStep({
   onSign,
   acks,
   setAck,
+  nextVisit,
+  setNextVisit,
 }: StepProps & {
+  /** Days until the next visit the doctor asks Reception to book; '' = none. */
+  nextVisit: string;
+  setNextVisit: (days: string) => void;
   confirmed: boolean;
   setConfirmed: (v: boolean) => void;
   signing: boolean;
@@ -725,7 +739,7 @@ export function ReviewStep({
       )}
       {readOnly ? (
         <Alert tone="success" title="Signed">
-          Signed by {visit.signedBy ?? 'the doctor'} on {visit.signedAt ? new Date(visit.signedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}.
+          Signed by {visit.signedBy ?? 'the doctor'} on {visit.signedAt ? formatInstant(visit.signedAt) : '—'}.
         </Alert>
       ) : (
         <>
@@ -755,6 +769,9 @@ export function ReviewStep({
           ) : (
             <Alert tone="success">Required documentation is complete.</Alert>
           )}
+          <div className="form-grid">
+            <SelectField label="Next visit" hint="Reception books it before the patient leaves." value={nextVisit} onChange={(e) => setNextVisit(e.target.value)} options={NEXT_VISITS} />
+          </div>
           <CheckboxField
             checked={confirmed}
             disabled={blockers.length > 0}

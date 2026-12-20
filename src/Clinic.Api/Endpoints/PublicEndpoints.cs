@@ -35,18 +35,28 @@ public static class PublicEndpoints
 
         pub.MapGet("/services", async (ClinicDbContext db) =>
             Results.Ok(await db.Services.AsNoTracking().Where(s => s.Active).OrderBy(s => s.SortOrder)
-                .Select(s => new ServiceDto(s.Id, s.Name, s.Description)).ToListAsync()));
+                .Select(s => new ServiceDto(s.Id, s.Name, s.Description, s.DurationMinutes)).ToListAsync()));
 
         // Public availability: free future times only. Reveals nothing about who is booked.
         // Reception (signed in) may also book the slot that is currently running (walk-ins).
-        pub.MapGet("/slots", async (Guid doctorId, string? date, Guid? ignore, HttpContext http, ClinicDbContext db, Scheduling scheduling) =>
+        // `minutes` is the length of the visit: only times where all of it fits are returned.
+        pub.MapGet("/slots", async (Guid doctorId, string? date, int? minutes, Guid? ignore, HttpContext http, ClinicDbContext db, ClinicTime time, Scheduling scheduling) =>
         {
             if (!Validation.TryDate(date, out var d)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["date"] = ["Use yyyy-MM-dd."] });
+            var length = minutes ?? AppointmentRules.SlotMinutes;
+            if (!AppointmentRules.IsValidLength(length)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["minutes"] = ["Choose a visit length of 30 to 240 minutes."] });
             var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(x => x.Id == doctorId && x.Active);
             if (doctor is null) return Results.NotFound();
             var reception = http.User.IsInRole(Roles.Reception);
-            var free = await scheduling.FreeSlotsAsync(doctor, d, reception, reception ? ignore : null);
-            return Results.Ok(new { date = d.ToString("yyyy-MM-dd"), times = free.Select(t => t.ToString("HH:mm")) });
+            var bookable = d >= time.Today && d <= time.Today.AddDays(Scheduling.MaxDaysAhead);
+            var free = bookable ? await scheduling.FreeSlotsAsync(doctor, d, reception, length, reception ? ignore : null) : [];
+            return Results.Ok(new
+            {
+                date = d.ToString("yyyy-MM-dd"),
+                times = free.Select(t => t.ToString("HH:mm")),
+                // A full or closed day offers the next free times instead of a dead end.
+                next = bookable && free.Count == 0 ? (await scheduling.OffersAsync([doctor], d.AddDays(1), reception, length, 3)).Select(o => new { o.Date, o.Time }) : [],
+            });
         });
 
         // Step 1: validate everything, create an expiring (unconfirmed) request and email a code.
@@ -64,12 +74,13 @@ public static class PublicEndpoints
             if (!Validation.TryDate(body.Date, out var date) || !Validation.TryTime(body.Time, out var t)) { errors["time"] = ["Choose a date and time."]; date = default; t = default; }
             var doctor = await db.Doctors.FirstOrDefaultAsync(d => d.Id == body.DoctorId && d.Active);
             if (doctor is null) errors["doctorId"] = ["Choose a dentist."];
-            if (!await db.Services.AnyAsync(s => s.Id == body.ServiceId && s.Active)) errors["serviceId"] = ["Choose a service."];
+            var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == body.ServiceId && s.Active);
+            if (service is null) errors["serviceId"] = ["Choose a service."];
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-            if (scheduling.ValidateSlot(doctor!, date, t, reception: false) is { } slotError)
+            if (await scheduling.SlotProblemAsync(doctor!, date, t, service!.DurationMinutes, reception: false) is { } slotError)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = [slotError] });
-            if (!(await scheduling.FreeSlotsAsync(doctor!, date, false)).Contains(t))
-                return Conflict(await scheduling.AlternativesAsync(doctor!, date, false));
+            if (!(await scheduling.FreeSlotsAsync(doctor!, date, false, service.DurationMinutes)).Contains(t))
+                return Conflict(await scheduling.OffersAsync([doctor!], date, false, service.DurationMinutes));
 
             var req = new BookingRequest
             {
@@ -91,7 +102,7 @@ public static class PublicEndpoints
             return Results.Ok(new { retryAfterSeconds = wait });
         }).RequireRateLimiting("otp");
 
-        // Step 2: idempotent, atomic confirmation. The unique index makes double booking impossible.
+        // Step 2: idempotent, atomic confirmation. The database constraints make double booking impossible.
         pub.MapPost("/booking/confirm", async (BookingConfirmRequest body, ClinicDbContext db, ClinicTime time, Scheduling scheduling, OtpService otp) =>
         {
             var req = await db.BookingRequests.FirstOrDefaultAsync(r => r.Id == body.BookingRequestId);
@@ -103,26 +114,40 @@ public static class PublicEndpoints
 
             if (req.VerifiedAt is null)
             {
-                var result = await otp.VerifyAsync(req.Email, OtpPurpose.Booking, body.Code ?? "", req.Id);
-                if (result != OtpResult.Ok) return Results.Problem(OtpService.Message(result), statusCode: 400, title: "Verification failed");
-                req.VerifiedAt = time.UtcNow;
-                await db.SaveChangesAsync();
+                // The same request sent twice (double click, or a retry after a lost answer) waits here for the first one,
+                // which uses up the code, instead of being told that the code is wrong.
+                await using var tx = await db.Database.BeginTransactionAsync();
+                await db.Database.ExecuteSqlAsync($"SELECT 1 FROM clinic.\"BookingRequests\" WHERE \"Id\" = {req.Id} FOR UPDATE");
+                await db.Entry(req).ReloadAsync();
+                if (req.AppointmentId is { } done) return Results.Ok(await Confirmation(db, time, done));
+                if (req.VerifiedAt is null)
+                {
+                    var result = await otp.VerifyAsync(req.Email, OtpPurpose.Booking, body.Code ?? "", req.Id);
+                    if (result == OtpResult.Ok) req.VerifiedAt = time.UtcNow;
+                    await db.SaveChangesAsync();
+                    await tx.CommitAsync(); // also when the code is wrong: failed attempts count
+                    if (result != OtpResult.Ok) return Results.Problem(OtpService.Message(result), statusCode: 400, title: "Verification failed");
+                }
             }
 
             var doctor = await db.Doctors.FirstAsync(d => d.Id == req.DoctorId);
+            var minutes = (await db.Services.AsNoTracking().FirstAsync(s => s.Id == req.ServiceId)).DurationMinutes;
             if (body.Date is not null || body.Time is not null)
             {
                 if (!Validation.TryDate(body.Date, out var nd) || !Validation.TryTime(body.Time, out var nt))
                     return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = ["Choose a date and time."] });
-                if (scheduling.ValidateSlot(doctor, nd, nt, false) is { } err)
+                if (await scheduling.SlotProblemAsync(doctor, nd, nt, minutes, reception: false) is { } err)
                     return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = [err] });
                 req.StartsAt = time.ToUtc(nd, nt);
             }
+            // The chosen time may have passed, or the doctor's hours changed, while the code was on its way.
+            else if (await scheduling.SlotProblemAsync(doctor, time.LocalDate(req.StartsAt), time.LocalTime(req.StartsAt), minutes, reception: false) is not null)
+                return Conflict(await scheduling.OffersAsync([doctor], time.LocalDate(req.StartsAt), false, minutes), verified: true, SlotConflict.DoctorAway);
 
             var appointment = new Appointment
             {
                 Reference = Codes.AppointmentReference(), DoctorId = req.DoctorId, ServiceId = req.ServiceId, StartsAt = req.StartsAt,
-                EndsAt = req.StartsAt.AddMinutes(AppointmentRules.SlotMinutes), Status = AppointmentStatus.Confirmed, Source = "Online",
+                EndsAt = req.StartsAt.AddMinutes(minutes), Status = AppointmentStatus.Confirmed, Source = "Online",
                 Reason = req.Reason, ContactName = req.FullName, ContactPhone = req.Phone, ContactEmail = req.Email, CreatedAt = time.UtcNow,
                 // PatientId stays null: an online booking never attaches itself to an existing chart.
             };
@@ -130,14 +155,18 @@ public static class PublicEndpoints
             db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = appointment.Id, ActorType = "Public", Action = "Created", ToStatus = "Confirmed", ToStart = appointment.StartsAt });
             req.AppointmentId = appointment.Id;
             AuditLog.Add(db, null, "OnlineBookingConfirmed", "Appointment", appointment.Id);
+            Notices.Queue(db, appointment, NoticeKind.Confirmed, time.UtcNow);
             try
             {
-                await db.SaveChangesAsync();
+                if (await scheduling.SaveAsync(appointment) is { } conflict)
+                    // The same request may have been confirmed a moment ago (double click, or a retry after a lost answer).
+                    return await Confirmed(db, time, req.Id) ?? Conflict(await scheduling.OffersAsync([doctor], time.LocalDate(req.StartsAt), false, minutes), verified: true, conflict);
             }
-            catch (DbUpdateException ex) when (Scheduling.IsSlotConflict(ex))
+            catch (DbUpdateConcurrencyException)
             {
                 db.ChangeTracker.Clear();
-                return Conflict(await scheduling.AlternativesAsync(doctor, time.LocalDate(req.StartsAt), false), verified: true);
+                if (await Confirmed(db, time, req.Id) is { } first) return first; // the same request, confirmed for another time
+                throw;
             }
             return Results.Ok(await Confirmation(db, time, appointment.Id));
         });
@@ -145,14 +174,27 @@ public static class PublicEndpoints
         return app;
     }
 
-    public static IResult Conflict(List<object> alternatives, bool verified = false) =>
+    public static IResult Conflict(IEnumerable<SlotOffer> alternatives, bool verified = false, SlotConflict kind = SlotConflict.DoctorBusy) =>
         Results.Json(new
         {
-            title = "This time is no longer available",
-            detail = "Someone else just booked this time. Please choose another time.",
-            alternatives,
+            title = kind == SlotConflict.PatientBusy ? "Already booked at this time" : "This time is no longer available",
+            detail = kind switch
+            {
+                SlotConflict.PatientBusy => "This patient already has an appointment at this time. Please choose another time if you need a second one.",
+                SlotConflict.DoctorAway => "The dentist is no longer available at this time. Please choose another time.",
+                _ => "Someone else just booked this time. Please choose another time.",
+            },
+            code = kind.ToString(),
+            alternatives = alternatives.Select(o => new { o.Date, o.Time }),
             verified,
         }, statusCode: StatusCodes.Status409Conflict);
+
+    /// <summary>The result of a booking request that is already confirmed; null when it is not.</summary>
+    private static async Task<IResult?> Confirmed(ClinicDbContext db, ClinicTime time, Guid requestId)
+    {
+        var id = await db.BookingRequests.AsNoTracking().Where(r => r.Id == requestId).Select(r => r.AppointmentId).FirstOrDefaultAsync();
+        return id is { } a ? Results.Ok(await Confirmation(db, time, a)) : null;
+    }
 
     /// <summary>Minimum necessary confirmation details (no patient or clinical data).</summary>
     private static async Task<object> Confirmation(ClinicDbContext db, ClinicTime time, Guid appointmentId)

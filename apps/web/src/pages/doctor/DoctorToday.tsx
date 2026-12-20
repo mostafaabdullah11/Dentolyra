@@ -5,12 +5,13 @@ import { doctorApi } from '../../data/endpoints';
 import type { Appointment, AppointmentStatus } from '../../data/model';
 import { useAsync } from '../../lib/useAsync';
 import { useInterval } from '../../lib/useInterval';
-import { StatusBadge } from '../../components/domain/StatusBadge';
+import { AppointmentState } from '../../components/domain/AppointmentState';
 import { Segmented } from '../../components/ui/Choice';
 import { Alert, Card, PageHeader, Person, StatCard } from '../../components/ui/Display';
 import { SearchField } from '../../components/ui/Field';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
+import { waitingInOrder } from '../../features/reception/queue';
 import { DoctorAppointmentAction } from './doctorShared';
 
 type Filter = 'all' | 'ready' | 'upcoming' | 'done';
@@ -92,7 +93,7 @@ export function DoctorTodayPage() {
                       {
                         key: 'status',
                         header: 'Status',
-                        render: (a) => (a.status === 'WithDoctor' && a.visitStatus === 'Draft' ? <span className="badge badge--warning">In visit</span> : <StatusBadge status={a.status} />),
+                        render: (a) => <AppointmentState a={a} all={appointments} />,
                       },
                       { key: 'action', header: 'Action', kind: 'actions', render: (a) => <DoctorAppointmentAction appointment={a} /> },
                     ]}
@@ -112,8 +113,8 @@ export function DoctorTodayPage() {
                       </>
                     ) : (
                       <>
-                        <h2 id="next-title">No one is waiting for you</h2>
-                        <p>Patients appear here when Reception sends them to you.</p>
+                        <h2 id="next-title">{waiting.length ? `${waitingInOrder(waiting)[0]!.patientName} is next` : 'No one is waiting for you'}</h2>
+                        <p>{waiting.length ? 'In the waiting room. Reception sends the patient in.' : 'Patients appear here when Reception sends them to you.'}</p>
                       </>
                     )}
                   </section>

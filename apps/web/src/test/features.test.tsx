@@ -6,6 +6,7 @@ import { ToothChart } from '../components/domain/ToothChart';
 import { RadioChips } from '../components/ui/Choice';
 import { Dialog } from '../components/ui/Dialog';
 import { TextField } from '../components/ui/Field';
+import { todayIso } from '../data/dates';
 import { resetReferenceCache } from '../data/useReference';
 import { ADULT_TEETH, LAYOUT, placeTooth } from '../features/odontogram/layout';
 import { draftReducer, emptyDraft, finalizeBlockers } from '../features/visit/visitDraft';
@@ -210,7 +211,7 @@ describe('reception', () => {
   });
 
   it('online bookings must confirm identity before check-in', async () => {
-    mockApi({ 'GET /api/appointments': [appt({ patientId: null, patientName: null, patientCode: null, source: 'Online', contactName: 'Laila Hassan', contactPhone: '01000000199' })] });
+    mockApi({ 'GET /api/appointments': [appt({ date: todayIso(), startsAt: new Date().toISOString(), patientId: null, patientName: null, patientCode: null, source: 'Online', contactName: 'Laila Hassan', contactPhone: '01000000199' })] });
     renderApp('/reception/check-in', fakeSession('Reception'));
     const row = await screen.findByRole('row', { name: /laila hassan/i });
     await userEvent.click(within(row).getByRole('button', { name: 'Check in' }));

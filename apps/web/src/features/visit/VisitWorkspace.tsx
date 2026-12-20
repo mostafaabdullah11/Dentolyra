@@ -65,6 +65,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   const [alerts, setAlerts] = useState<SafetyAlert[]>(visit.alerts ?? []);
   /** Reasons the doctor typed to acknowledge high alerts, by alert code. */
   const [acks, setAcks] = useState<Record<string, string>>({});
+  const [nextVisit, setNextVisit] = useState('');
   const version = useRef(visit.version);
   const savedJson = useRef(JSON.stringify(draft));
   const inFlight = useRef<Promise<boolean> | null>(null);
@@ -154,7 +155,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
     try {
       if (!(await save())) throw new Error(Object.keys(examErrors(draft.examination)).length ? 'Fix the examination values before signing.' : 'The draft could not be saved, so it was not signed. Your changes are kept in this tab and saving is retried automatically; sign again once it shows “Draft saved”.');
       const required = alerts.filter((a) => a.requiresAcknowledgement);
-      await clinicalApi.sign(visit.id, version.current, required.map((a) => ({ code: a.code, reason: (acks[a.code] ?? '').trim() })));
+      await clinicalApi.sign(visit.id, version.current, required.map((a) => ({ code: a.code, reason: (acks[a.code] ?? '').trim() })), nextVisit ? Number(nextVisit) : undefined);
       savedJson.current = JSON.stringify(draft);
       if (userId) draftBackup.clear(userId, visit.id);
       toast(`Visit signed for ${visit.patient.fullName}`);
@@ -328,7 +329,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
             {step === 'prescription' && <PrescriptionStep {...props} />}
             {step === 'review' && (
               <>
-                <ReviewStep {...props} confirmed={confirmed} setConfirmed={setConfirmed} signing={signing} onSign={() => void sign()} acks={acks} setAck={(code, reason) => setAcks((a) => ({ ...a, [code]: reason }))} />
+                <ReviewStep {...props} confirmed={confirmed} setConfirmed={setConfirmed} signing={signing} onSign={() => void sign()} nextVisit={nextVisit} setNextVisit={setNextVisit} acks={acks} setAck={(code, reason) => setAcks((a) => ({ ...a, [code]: reason }))} />
                 <ApprovedAssistantInline visitId={visit.id} />
                 {visit.status === 'Signed' && <Amendments visit={visit} onAdded={reload} />}
               </>

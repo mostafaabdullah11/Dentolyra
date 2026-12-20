@@ -268,7 +268,7 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
                   hint="Not sure? Choose Dental consultation and your dentist will guide you."
                   value={serviceId}
                   onChange={(e) => setServiceId(e.target.value)}
-                  options={r.services.map((s) => ({ value: s.id, label: s.name }))}
+                  options={r.services.map((s) => ({ value: s.id, label: `${s.name} · ${s.durationMinutes} min` }))}
                 />
                 <TextField label="Anything we should know? (optional)" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} hint="For example: pain in a lower tooth." />
               </div>
@@ -290,7 +290,7 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
                   }}
                   className="field--date"
                 />
-                <SlotPicker doctorId={doctorId} date={date} value={time} onChange={onTime} error={errors.time} refreshKey={slotRefresh} />
+                <SlotPicker doctorId={doctorId} date={date} minutes={service?.durationMinutes} value={time} onChange={onTime} onDate={setDate} error={errors.time} refreshKey={slotRefresh} />
               </div>
             )}
 
@@ -299,7 +299,7 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
                 <div className="form-grid">
                   <TextField className="span-2" label="Full name" required autoComplete="name" value={contact.name} error={errors.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
                   <TextField label="Mobile number" required type="tel" inputMode="numeric" autoComplete="tel" hint="11 digits, e.g. 010 1234 5678" value={contact.phone} error={errors.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
-                  <TextField label="Email for verification" required type="email" autoComplete="email" hint="We send a one-time code here." value={contact.email} error={errors.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+                  <TextField label="Email for verification" required type="email" autoComplete="email" hint="We send a one-time code here, and emails about this appointment." value={contact.email} error={errors.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
                 </div>
                 <Alert tone="info" icon="shield">
                   A phone number is contact information, <strong>not your patient ID</strong>. Medical records are never opened with a name and phone number alone.

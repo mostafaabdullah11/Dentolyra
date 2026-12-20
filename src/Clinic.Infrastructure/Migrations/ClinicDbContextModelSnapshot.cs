@@ -32,8 +32,20 @@ namespace Clinic.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ArrivalReportedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("CancelReason")
                         .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("CheckedInAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CheckedOutAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ContactEmail")
                         .HasColumnType("text");
@@ -52,6 +64,9 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset>("EndsAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("NextVisitDays")
+                        .HasColumnType("integer");
 
                     b.Property<Guid?>("PatientId")
                         .HasColumnType("uuid");
@@ -78,11 +93,17 @@ namespace Clinic.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<bool>("Urgent")
+                        .HasColumnType("boolean");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset?>("WithDoctorAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
@@ -100,7 +121,12 @@ namespace Clinic.Infrastructure.Migrations
                         .HasDatabaseName("ux_appointments_active_slot")
                         .HasFilter("\"Status\" IN ('Confirmed','CheckedIn','WithDoctor')");
 
-                    b.ToTable("Appointments", "clinic");
+                    b.ToTable("Appointments", "clinic", t =>
+                        {
+                            t.HasCheckConstraint("ck_appointment_next_visit", "\"NextVisitDays\" IS NULL OR \"NextVisitDays\" BETWEEN 1 AND 365");
+
+                            t.HasCheckConstraint("ck_appointment_range", "\"EndsAt\" > \"StartsAt\"");
+                        });
                 });
 
             modelBuilder.Entity("Clinic.Domain.AppointmentEvent", b =>
@@ -148,6 +174,51 @@ namespace Clinic.Infrastructure.Migrations
                     b.HasIndex("AppointmentId");
 
                     b.ToTable("AppointmentEvents", "clinic");
+                });
+
+            modelBuilder.Entity("Clinic.Domain.AppointmentNotice", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SkippedReason")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DueAt")
+                        .HasFilter("\"SentAt\" IS NULL AND \"SkippedReason\" IS NULL");
+
+                    b.HasIndex("AppointmentId", "Kind", "StartsAt")
+                        .IsUnique()
+                        .HasDatabaseName("ux_notice_once")
+                        .HasFilter("\"Kind\" IN ('Reminder','Recall')");
+
+                    b.ToTable("AppointmentNotices", "clinic");
                 });
 
             modelBuilder.Entity("Clinic.Domain.AssistantNote", b =>
@@ -326,6 +397,7 @@ namespace Clinic.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("AppointmentId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -438,6 +510,10 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.Property<TimeOnly?>("BreakStart")
                         .HasColumnType("time without time zone");
+
+                    b.Property<string>("Room")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<string>("Specialty")
                         .IsRequired()
@@ -1360,6 +1436,11 @@ namespace Clinic.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("DurationMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -1370,7 +1451,10 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Services", "clinic");
+                    b.ToTable("Services", "clinic", t =>
+                        {
+                            t.HasCheckConstraint("ck_service_duration", "\"DurationMinutes\" BETWEEN 30 AND 240 AND \"DurationMinutes\" % 30 = 0");
+                        });
                 });
 
             modelBuilder.Entity("Clinic.Domain.StaffUser", b =>
@@ -1486,6 +1570,45 @@ namespace Clinic.Infrastructure.Migrations
                     b.HasKey("FileId", "Index");
 
                     b.ToTable("StoredFileChunks", "clinic");
+                });
+
+            modelBuilder.Entity("Clinic.Domain.TimeOff", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DoctorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("DoctorId");
+
+                    b.HasIndex("EndsAt");
+
+                    b.ToTable("TimeOff", "clinic", t =>
+                        {
+                            t.HasCheckConstraint("ck_time_off_range", "\"EndsAt\" > \"StartsAt\"");
+                        });
                 });
 
             modelBuilder.Entity("Clinic.Domain.ToothFinding", b =>
@@ -2089,6 +2212,65 @@ namespace Clinic.Infrastructure.Migrations
                     b.ToTable("VisitTemplates", "clinic");
                 });
 
+            modelBuilder.Entity("Clinic.Domain.WaitlistEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClosedReason")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DoctorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ServiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("DoctorId");
+
+                    b.HasIndex("ServiceId");
+
+                    b.HasIndex("PatientId", "ServiceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_waitlist_open")
+                        .HasFilter("\"ClosedAt\" IS NULL");
+
+                    b.ToTable("Waitlist", "clinic");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
                 {
                     b.Property<int>("Id")
@@ -2134,6 +2316,15 @@ namespace Clinic.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Clinic.Domain.AppointmentEvent", b =>
+                {
+                    b.HasOne("Clinic.Domain.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clinic.Domain.AppointmentNotice", b =>
                 {
                     b.HasOne("Clinic.Domain.Appointment", null)
                         .WithMany()
@@ -2343,6 +2534,21 @@ namespace Clinic.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Clinic.Domain.TimeOff", b =>
+                {
+                    b.HasOne("Clinic.Domain.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Clinic.Domain.DoctorProfile", "Doctor")
+                        .WithMany()
+                        .HasForeignKey("DoctorId");
+
+                    b.Navigation("Doctor");
+                });
+
             modelBuilder.Entity("Clinic.Domain.ToothFinding", b =>
                 {
                     b.HasOne("Clinic.Domain.Visit", null)
@@ -2460,6 +2666,43 @@ namespace Clinic.Infrastructure.Migrations
                         .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Clinic.Domain.WaitlistEntry", b =>
+                {
+                    b.HasOne("Clinic.Domain.Appointment", "Appointment")
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Clinic.Domain.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Clinic.Domain.DoctorProfile", null)
+                        .WithMany()
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Clinic.Domain.Patient", "Patient")
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Clinic.Domain.Service", "Service")
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
+
+                    b.Navigation("Patient");
+
+                    b.Navigation("Service");
                 });
 
             modelBuilder.Entity("Clinic.Domain.StaffUser", b =>

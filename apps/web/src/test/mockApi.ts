@@ -9,8 +9,8 @@ export const doctors = [
   { id: 'd2', name: 'Dr. Omar Ali', specialty: 'Orthodontics', bio: 'Braces and aligners.' },
 ];
 export const services = [
-  { id: 's1', name: 'Dental consultation', description: 'Assessment.' },
-  { id: 's2', name: 'Filling', description: 'Restorations.' },
+  { id: 's1', name: 'Dental consultation', description: 'Assessment.', durationMinutes: 30 },
+  { id: 's2', name: 'Filling', description: 'Restorations.', durationMinutes: 60 },
 ];
 
 const term = (label: string, extra: { riskFlags?: string[]; drugClass?: string; invasive?: boolean } = {}) => ({ label, riskFlags: extra.riskFlags ?? [], drugClass: extra.drugClass ?? null, invasive: extra.invasive ?? false });
@@ -29,11 +29,16 @@ export const catalogFixture = {
   medication: [term('Warfarin', { riskFlags: ['bleeding'] }), term('Amoxicillin', { drugClass: 'Penicillin' }), term('Ibuprofen', { drugClass: 'NSAIDs' }), term('Paracetamol')],
 };
 
+/** Clinic wall time in winter (UTC+2) as an instant. */
+export const cairo = (date: string, time: string) => new Date(`${date}T${time}:00+02:00`).toISOString();
+
 export function appt(over: Partial<Appointment> = {}): Appointment {
   return {
     id: 'a1', reference: 'A-TEST01', date: '2026-12-02', time: '09:00', status: 'Confirmed', doctorId: 'd1', doctorName: 'Dr. Layla Ahmed',
     serviceId: 's1', serviceName: 'Dental consultation', patientId: 'p1', patientName: 'Maya Hassan', patientCode: 'P-1001', reason: 'Tooth pain',
     cancelReason: null, source: 'Reception', contactName: null, contactPhone: null, contactEmail: null, version: 1, visitId: null, visitStatus: null,
+    startsAt: cairo(over.date ?? '2026-12-02', over.time ?? '09:00'), endTime: '09:30', durationMinutes: 30, room: null, arrivalReportedAt: null, checkedInAt: null,
+    withDoctorAt: null, completedAt: null, checkedOutAt: null, urgent: false, nextVisitDays: null,
     ...over,
   };
 }
@@ -88,9 +93,9 @@ function defaults(method: string, path: string): unknown {
   if (path === '/api/public/clinic') return { today: '2026-12-02', now: new Date().toISOString(), timeZone: 'Africa/Cairo', slotMinutes: 30 };
   if (path === '/api/public/slots') return { date: '2026-12-03', times: ['09:00', '09:30', '10:00'] };
   if (path === '/api/doctor/queue') return { date: '2026-12-02', appointments: [], safety: {} };
-  if (path === '/api/doctor/availability') return { workDays: 127, workStart: '09:00', workEnd: '17:00', breakStart: '13:00', breakEnd: '13:30' };
+  if (path === '/api/doctor/availability') return { workDays: 127, workStart: '09:00', workEnd: '17:00', breakStart: '13:00', breakEnd: '13:30', room: 'Room 1', needMoving: 0 };
   if (path === '/api/doctor/follow-ups') return { drafts: [], plannedTreatments: [] };
-  if (path === '/api/reception/follow-ups') return { unlinkedBookings: [], rebook: [], referrals: [] };
+  if (path === '/api/reception/follow-ups') return { unlinkedBookings: [], rebook: [], referrals: [], schedule: { needsMoving: [], nextVisits: [], notClosed: [], waitlist: [] } };
   if (path === '/api/portal/me') return { email: 'maya@example.test', links: [{ patientId: 'p1', fullName: 'Maya Hassan', code: 'P-1001', relationship: 'Self' }], preferences: { appointmentReminders: true, clinicUpdates: false, consentUpdatedAt: null } };
   if (path === '/api/portal/care') return { steps: [], referrals: [] };
   if (path === '/api/portal/profile') return { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: '01000000101', email: 'maya@example.test' };

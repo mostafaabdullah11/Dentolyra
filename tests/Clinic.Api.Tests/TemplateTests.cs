@@ -15,7 +15,8 @@ public sealed class TemplateTests(ClinicApiFactory f)
         prescriptions = Array.Empty<object>(), referrals = Array.Empty<string>(), softTissuesNormal = false, oralHygiene = (string?)null,
     };
 
-    static string Unique(string prefix) => $"{prefix} {Guid.NewGuid().ToString()[..6]}";
+    // The letter matters: six random digits after a number ("Post-extraction 36 123456") rightly look like a phone number to the check.
+    static string Unique(string prefix) => $"{prefix} t{Guid.NewGuid().ToString()[..6]}";
 
     [Fact]
     public async Task Doctors_see_clinic_templates_and_only_their_own_personal_ones()

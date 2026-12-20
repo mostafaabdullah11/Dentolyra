@@ -33,13 +33,13 @@ Thumbs.db
 .claude/settings.local.json
 
 # Playwright output
-test-results/
+test-results*/
 playwright-report/
 blob-report/
 
 # Demo launcher state
 .demo/
-dist-e2e/
+dist-e2e*/
 
 # Local AI model files (downloaded, not committed)
 models/

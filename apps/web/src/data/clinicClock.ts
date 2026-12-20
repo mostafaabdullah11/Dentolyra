@@ -46,6 +46,11 @@ export function clinicNow(): Date {
   return new Date(Date.now() + offsetMs);
 }
 
+/** An instant shown in the clinic's time zone, whatever zone the device is set to: "Dec 20, 2026, 10:00 AM". */
+export function formatInstant(iso: string): string {
+  return new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone });
+}
+
 /** Today's date (yyyy-MM-dd) in the clinic's time zone. */
 export function clinicToday(): string {
   const now = clinicNow();

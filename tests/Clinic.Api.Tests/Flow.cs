@@ -51,7 +51,7 @@ public sealed class Flow(ClinicApiFactory f)
     {
         var reception = await f.Reception();
         var id = appointment.Id();
-        var ci = await Api.Body(await reception.Post($"/api/appointments/{id}/check-in", new { version = appointment.GetProperty("version").GetUInt32() }));
+        var ci = await Api.Body(await reception.Post($"/api/appointments/{id}/check-in", new { version = await f.DayOfVisit(id) }));
         var sent = await reception.Post($"/api/appointments/{id}/send-to-doctor", new { version = ci.GetProperty("version").GetUInt32() });
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
     }

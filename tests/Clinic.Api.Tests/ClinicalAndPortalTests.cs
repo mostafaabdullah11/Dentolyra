@@ -55,7 +55,7 @@ public sealed class ClinicalAndPortalTests(ClinicApiFactory f)
             }
         }
         var id = created.Id();
-        var ci = await Api.Body(await reception.Post($"/api/appointments/{id}/check-in", new { version = created.GetProperty("version").GetUInt32() }));
+        var ci = await Api.Body(await reception.Post($"/api/appointments/{id}/check-in", new { version = await f.DayOfVisit(id) }));
         await reception.Post($"/api/appointments/{id}/send-to-doctor", new { version = ci.GetProperty("version").GetUInt32() });
         return (id, patient.Id());
     }

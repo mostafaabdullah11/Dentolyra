@@ -16,6 +16,7 @@ export interface Service {
   id: string;
   name: string;
   description: string;
+  durationMinutes: number;
 }
 
 export interface Appointment {
@@ -41,6 +42,20 @@ export interface Appointment {
   version: number;
   visitId: string | null;
   visitStatus: 'Draft' | 'Signed' | null;
+  /** Start as an instant, for waiting and late times. */
+  startsAt: string;
+  endTime: ClockTime;
+  durationMinutes: number;
+  /** Where the doctor sees patients, e.g. "Room 2". */
+  room: string | null;
+  arrivalReportedAt: string | null;
+  checkedInAt: string | null;
+  withDoctorAt: string | null;
+  completedAt: string | null;
+  checkedOutAt: string | null;
+  urgent: boolean;
+  /** The doctor asked for a next visit in about this many days. */
+  nextVisitDays: number | null;
 }
 
 export interface PatientSummary {
@@ -112,10 +127,49 @@ export interface Availability {
   workEnd: ClockTime;
   breakStart: ClockTime | null;
   breakEnd: ClockTime | null;
+  room?: string | null;
+  /** After saving: booked appointments that no longer fit these hours. */
+  needMoving?: number;
+}
+
+/** Days or hours that cannot be booked. doctorId null = the whole clinic. */
+export interface TimeOff {
+  id: string;
+  doctorId: string | null;
+  doctorName: string | null;
+  from: IsoDate;
+  to: IsoDate;
+  fromTime: ClockTime | null;
+  toTime: ClockTime | null;
+  reason: string | null;
+}
+
+export interface WaitlistItem {
+  id: string;
+  patientId: string;
+  patientName: string;
+  patientCode: string;
+  phone: string;
+  serviceName: string;
+  doctorName: string | null;
+  note: string | null;
+  /** The booking to bring forward, if the patient already has one. */
+  current: { date: IsoDate; time: ClockTime } | null;
+  /** The soonest free time that suits this request. */
+  offer: { doctorId: string; doctorName: string; date: IsoDate; time: ClockTime } | null;
 }
 
 export interface ReceptionFollowUps {
   unlinkedBookings: Appointment[];
   rebook: { appointment: Appointment; phone: string }[];
   referrals: { id: string; destination: string; patientId: string; patientName: string; patientCode: string; phone: string; requestedAt: string | null }[];
+  schedule: {
+    /** Booked, but the doctor's hours changed or the doctor is away. */
+    needsMoving: { appointment: Appointment; phone: string | null; problem: string }[];
+    /** The doctor asked for a next visit and none is booked. */
+    nextVisits: { appointment: Appointment; phone: string; dueDate: IsoDate }[];
+    /** Earlier days still confirmed, waiting or with the doctor. */
+    notClosed: Appointment[];
+    waitlist: WaitlistItem[];
+  };
 }

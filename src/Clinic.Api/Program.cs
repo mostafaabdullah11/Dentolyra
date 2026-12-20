@@ -65,6 +65,7 @@ builder.Services.AddDataProtection()
 
 builder.Services.AddExceptionHandler<ClinicExceptionHandler>();
 builder.Services.AddHostedService<Housekeeping>();
+builder.Services.AddHostedService<Notices>();
 builder.Services.AddHostedService<Clinic.Api.Services.QueryWarmup>();
 
 // Email: development mailbox, any SMTP relay, or none (features that need email then answer 503).
@@ -152,6 +153,7 @@ app.MapAuthEndpoints();
 app.MapPublicEndpoints();
 app.MapPatientEndpoints();
 app.MapAppointmentEndpoints();
+app.MapSchedulingEndpoints();
 app.MapDoctorEndpoints();
 app.MapClinicalEndpoints();
 app.MapPortalEndpoints();

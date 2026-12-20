@@ -171,7 +171,8 @@ public sealed class SchedulingTests(ClinicApiFactory f)
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
         var a = await db.Appointments.SingleAsync(x => x.Reference == ok.Str("reference"));
-        return (a.Id, a.Version, date);
+        var version = await f.DayOfVisit(a.Id); // the day of the visit has come
+        return (a.Id, version, scope.ServiceProvider.GetRequiredService<ClinicTime>().Today.ToString("yyyy-MM-dd"));
     }
 
     [Fact]

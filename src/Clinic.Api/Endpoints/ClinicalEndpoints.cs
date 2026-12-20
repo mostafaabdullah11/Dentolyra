@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Clinic.Api.Endpoints;
 
-public sealed record AvailabilityRequest(int WorkDays, string? WorkStart, string? WorkEnd, string? BreakStart, string? BreakEnd);
+/// <summary>Room: null leaves it unchanged, empty clears it.</summary>
+public sealed record AvailabilityRequest(int WorkDays, string? WorkStart, string? WorkEnd, string? BreakStart, string? BreakEnd, string? Room = null);
 public sealed record MedicationInput(string? Name, string? Dose, string? Frequency);
 public sealed record HistoryRequest(string? AllergyStatus, string[]? Allergies, string[]? Conditions, string? Notes, MedicationInput[]? Medications = null);
 public sealed record OpenVisitRequest(Guid AppointmentId);
@@ -48,7 +49,8 @@ public sealed record PerioInput(PerioToothInput[]? Teeth, string? Note)
 }
 public sealed record SaveDraftRequest(uint Version, DraftInput Draft);
 public sealed record SafetyAckInput(string? Code, string? Reason);
-public sealed record SignRequest(uint Version, bool Confirmed, SafetyAckInput[]? Acknowledgements = null);
+/// <summary>NextVisitDays asks Reception to book a next visit in about that many days; null = none needed.</summary>
+public sealed record SignRequest(uint Version, bool Confirmed, SafetyAckInput[]? Acknowledgements = null, int? NextVisitDays = null);
 public sealed record AmendmentRequest(string? Reason, string? Text);
 public sealed record EmergencyAccessRequest(string? Reason);
 
@@ -81,7 +83,7 @@ public static class DoctorEndpoints
             return Results.Ok(Availability(d));
         });
 
-        g.MapPut("/availability", async (AvailabilityRequest body, HttpContext http, ClinicDbContext db) =>
+        g.MapPut("/availability", async (AvailabilityRequest body, HttpContext http, ClinicDbContext db, Scheduling scheduling) =>
         {
             var d = await db.Doctors.FirstAsync(x => x.Id == http.User.DoctorId());
             if (!Validation.TryTime(body.WorkStart, out var ws) || !Validation.TryTime(body.WorkEnd, out var we) || ws >= we || ws.Minute % 30 != 0 || we.Minute % 30 != 0)
@@ -95,9 +97,11 @@ public static class DoctorEndpoints
             }
             if (body.WorkDays is < 0 or > 127) return Results.ValidationProblem(new Dictionary<string, string[]> { ["workDays"] = ["Invalid working days."] });
             (d.WorkDays, d.WorkStart, d.WorkEnd, d.BreakStart, d.BreakEnd) = (body.WorkDays, ws, we, bs, be);
+            if (body.Room is not null) d.Room = PublicEndpoints.Trim(body.Room, 40);
             AuditLog.Add(db, http.User, "AvailabilityUpdated", "DoctorProfile", d.Id);
             await db.SaveChangesAsync();
-            return Results.Ok(Availability(d));
+            // Booked appointments are never moved automatically: say how many now need a new time (Reception sees the list).
+            return Results.Ok(Availability(d, (await scheduling.MisfitsAsync(d.Id)).Count));
         });
 
         // Only patients this doctor has a care relationship with (see Clinical.AccessiblePatients). No contact details.
@@ -275,13 +279,15 @@ public static class DoctorEndpoints
         return app;
     }
 
-    private static object Availability(DoctorProfile d) => new
+    private static object Availability(DoctorProfile d, int needMoving = 0) => new
     {
         workDays = d.WorkDays,
         workStart = d.WorkStart.ToString("HH:mm"),
         workEnd = d.WorkEnd.ToString("HH:mm"),
         breakStart = d.BreakStart?.ToString("HH:mm"),
         breakEnd = d.BreakEnd?.ToString("HH:mm"),
+        room = d.Room,
+        needMoving,
     };
 
     /// <summary>Validates the current-medication list of a history update (names required; at most 30 items).</summary>
@@ -312,6 +318,8 @@ public static class ClinicalEndpoints
         // Start (or resume) the visit for an appointment handed to this doctor. Idempotent.
         g.MapPost("/", async (OpenVisitRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await AppointmentEndpoints.LockRow(db, body.AppointmentId); // Reception may be taking the patient back to the waiting room
             var a = await db.Appointments.FirstOrDefaultAsync(x => x.Id == body.AppointmentId);
             if (a is null || a.DoctorId != http.User.DoctorId()) return Results.NotFound();
             var existing = await db.Visits.FirstOrDefaultAsync(v => v.AppointmentId == a.Id);
@@ -321,12 +329,8 @@ public static class ClinicalEndpoints
             var v = new Visit { AppointmentId = a.Id, PatientId = a.PatientId.Value, DoctorId = a.DoctorId, OpenedAt = time.UtcNow, UpdatedAt = time.UtcNow };
             db.Visits.Add(v);
             AuditLog.Add(db, http.User, "VisitOpened", "Visit", v.Id);
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException)
-            {
-                db.ChangeTracker.Clear();
-                return Results.Ok(new { visitId = (await db.Visits.FirstAsync(x => x.AppointmentId == a.Id)).Id });
-            }
+            await db.SaveChangesAsync(); // a second click waits for the row lock above and then finds this visit
+            await tx.CommitAsync();
             return Results.Ok(new { visitId = v.Id });
         });
 
@@ -441,6 +445,7 @@ public static class ClinicalEndpoints
             if (v is null) return Results.NotFound();
             if (v.Doctor.UserId != http.User.SubjectId()) return Results.Forbid();
             if (v.Status == VisitStatus.Signed) return Results.Problem("This visit is already signed.", statusCode: 409, title: "Visit is signed");
+            if (body.NextVisitDays is < 1 or > 365) return Results.ValidationProblem(new Dictionary<string, string[]> { ["nextVisitDays"] = ["Choose a next visit within one year."] });
             var blockers = new List<string>();
             if (v.HistoryReviewedAt is null) blockers.Add("Confirm the medical history review.");
             if (v.Complaints.Length == 0) blockers.Add("Select at least one chief complaint.");
@@ -482,6 +487,7 @@ public static class ClinicalEndpoints
                 rx.SignedAt = now;
                 rx.PublishedAt = rx.SharedWithPatient ? now : null;
             }
+            v.Appointment.NextVisitDays = body.NextVisitDays;
             if (v.Appointment.Status == AppointmentStatus.WithDoctor)
                 AppointmentTransitions.Apply(db, v.Appointment, AppointmentStatus.Completed, http.User, now, "Visit signed");
             AuditLog.Add(db, http.User, "VisitSigned", "Visit", v.Id);

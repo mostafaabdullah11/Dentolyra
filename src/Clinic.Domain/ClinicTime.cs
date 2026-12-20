@@ -19,9 +19,14 @@ public sealed class ClinicTime(TimeZoneInfo zone, TimeProvider clock)
 
     public DateOnly Today => DateOnly.FromDateTime(LocalNow);
 
+    /// <summary>
+    /// A clinic-local time as UTC. When summer time starts the clock skips an hour (in Egypt 00:00–01:00), so a skipped
+    /// time means the first moment after the gap; otherwise that whole day could not be opened at all.
+    /// </summary>
     public DateTimeOffset ToUtc(DateOnly date, TimeOnly time)
     {
         var local = date.ToDateTime(time, DateTimeKind.Unspecified);
+        while (Zone.IsInvalidTime(local)) local = local.AddMinutes(1);
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, Zone), TimeSpan.Zero);
     }
 

@@ -29,7 +29,7 @@ public static class Seeder
             ["Orthodontic consultation", "Braces and aligner options explained."],
             ["Implant consultation", "Planning for missing teeth."],
         ];
-        var services = svc.Select((s, i) => new Service { Name = s[0], Description = s[1], SortOrder = i }).ToList();
+        var services = svc.Select((s, i) => new Service { Name = s[0], Description = s[1], SortOrder = i, DurationMinutes = s[0] == "Filling" ? 60 : AppointmentRules.SlotMinutes }).ToList();
         db.Services.AddRange(services);
         Service S(string name) => services.First(s => s.Name == name);
 
@@ -43,9 +43,9 @@ public static class Seeder
         var sara = Staff("Sara Ahmed", "sara.ahmed@dentalclinic.test", Roles.Reception);
         db.StaffUsers.AddRange(layla, omar, nada, sara);
 
-        var dLayla = new DoctorProfile { User = layla, Specialty = "General Dentistry", Bio = "Check-ups, fillings and preventive care.", WorkDays = 0b1111111 };
-        var dOmar = new DoctorProfile { User = omar, Specialty = "Orthodontics", Bio = "Braces, aligners and bite assessment.", WorkDays = 0b1011111 };
-        var dNada = new DoctorProfile { User = nada, Specialty = "Oral Surgery", Bio = "Extractions and implant consultations.", WorkDays = 0b0011111, WorkStart = new(10, 0), WorkEnd = new(18, 0), BreakStart = new(14, 0), BreakEnd = new(14, 30) };
+        var dLayla = new DoctorProfile { User = layla, Specialty = "General Dentistry", Bio = "Check-ups, fillings and preventive care.", Room = "Room 1", WorkDays = 0b1111111 };
+        var dOmar = new DoctorProfile { User = omar, Specialty = "Orthodontics", Bio = "Braces, aligners and bite assessment.", Room = "Room 2", WorkDays = 0b1011111 };
+        var dNada = new DoctorProfile { User = nada, Specialty = "Oral Surgery", Bio = "Extractions and implant consultations.", Room = "Room 3", WorkDays = 0b0011111, WorkStart = new(10, 0), WorkEnd = new(18, 0), BreakStart = new(14, 0), BreakEnd = new(14, 30) };
         db.Doctors.AddRange(dLayla, dOmar, dNada);
 
         // ---- Patients -------------------------------------------------------------------------
@@ -103,6 +103,14 @@ public static class Seeder
         var pastMayaCancelled = A(maya, dLayla, S("Dental consultation"), At(-120, 9, 30), AppointmentStatus.Cancelled);
         pastMayaCancelled.CancelReason = "Schedule conflict";
         var pastYoussefNoShow = A(youssef, dLayla, S("Dental consultation"), At(-6, 12, 0), AppointmentStatus.NoShow);
+
+        foreach (var a in new[] { todayKarim, todayMaya, todayOmar, pastMaya1, pastMaya2 })
+        {
+            a.CheckedInAt = a.StartsAt.AddMinutes(-10);
+            if (a.Status != AppointmentStatus.CheckedIn) a.WithDoctorAt = a.StartsAt;
+            if (a.Status == AppointmentStatus.Completed) a.CompletedAt = a.EndsAt;
+        }
+        (pastMaya1.CheckedOutAt, pastMaya2.CheckedOutAt) = (pastMaya1.EndsAt, pastMaya2.EndsAt);
 
         var appointments = new[]
         {

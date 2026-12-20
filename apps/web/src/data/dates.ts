@@ -53,6 +53,18 @@ export function ageFrom(dateOfBirth: IsoDate | undefined, today = todayIso()) {
   return ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
 }
 
+/** The seven days from Sunday that contain this date. */
+export function weekOf(date: IsoDate): IsoDate[] {
+  const sunday = addDays(date, -atNoon(date).getDay());
+  return Array.from({ length: 7 }, (_, i) => addDays(sunday, i));
+}
+
+/** "Mon 21 Dec" */
+export function formatDay(date: IsoDate) {
+  const d = atNoon(date);
+  return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}`;
+}
+
 /** V1 default: 30-minute slots in configured working hours (09:00–17:00). */
 export function dailySlots(start = 9, end = 17): ClockTime[] {
   const slots: ClockTime[] = [];

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { clinicTimePassed } from '../../data/clinicClock';
+import { clinicNow, clinicTimePassed, formatInstant } from '../../data/clinicClock';
 import { formatLongDate, formatTime, todayIso } from '../../data/dates';
 import { receptionApi } from '../../data/endpoints';
-import type { Appointment, ConflictBody, IsoDate, PatientSummary } from '../../data/model';
+import type { Appointment, AppointmentEvent, ConflictBody, IsoDate, PatientSummary } from '../../data/model';
 import type { Reference } from '../../data/useReference';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
@@ -17,16 +17,19 @@ import { Icon } from '../../components/ui/Icon';
 import { LoadingState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { SlotPicker } from '../booking/SlotPicker';
+import { minutesLate, NO_SHOW_FROM } from './queue';
+import { TimeOffDialog } from './TimeOffPanel';
 
 export type DialogState =
   | { kind: 'none' }
   | { kind: 'details'; appointment: Appointment }
-  | { kind: 'book'; patientId?: string; doctorId?: string; date?: IsoDate; time?: string }
+  | { kind: 'book'; patientId?: string; doctorId?: string; serviceId?: string; date?: IsoDate; time?: string; then?: () => void }
   | { kind: 'reschedule'; appointment: Appointment }
   | { kind: 'cancel'; appointment: Appointment }
   | { kind: 'identity'; appointment: Appointment }
   | { kind: 'register'; prefill?: { name?: string; phone?: string; email?: string }; then?: (p: PatientSummary) => void }
-  | { kind: 'patient'; patientId: string };
+  | { kind: 'patient'; patientId: string }
+  | { kind: 'timeoff' };
 
 export function useReceptionDialogs() {
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
@@ -53,6 +56,8 @@ export function ReceptionDialogs({ dialog, ...ctl }: ReturnType<typeof useRecept
       return <RegisterDialog prefill={dialog.prefill} then={dialog.then} {...ctl} />;
     case 'patient':
       return <PatientDialog patientId={dialog.patientId} {...ctl} />;
+    case 'timeoff':
+      return <TimeOffDialog doctors={ctl.reference.doctors} close={ctl.close} changed={ctl.changed} />;
     default:
       return null;
   }
@@ -87,9 +92,20 @@ export function useAppointmentAction(changed: () => void) {
 export function AppointmentActions({ a, open, changed, compact = false }: { a: Appointment; open: (d: DialogState) => void; changed: () => void; compact?: boolean }) {
   const { run, busy } = useAppointmentAction(changed);
   const name = a.patientName ?? a.contactName ?? 'patient';
+  const today = a.date === todayIso();
   return (
     <span className="actions">
-      {a.status === 'Confirmed' &&
+      {a.status === 'Confirmed' && !compact && minutesLate(a, clinicNow()) >= NO_SHOW_FROM && (
+        <Button variant="secondary" size="sm" loading={busy === 'noshow'} onClick={() => void run('noshow', () => receptionApi.noShow(a.id, a.version), `${name} marked as no-show`)}>
+          No-show
+        </Button>
+      )}
+      {a.status === 'NoShow' && today && !compact && (
+        <Button variant="soft" size="sm" loading={busy === 'in'} onClick={() => (a.patientId ? void run('in', () => receptionApi.checkIn(a.id, a.version), `${name} checked in`) : open({ kind: 'identity', appointment: a }))}>
+          Arrived late
+        </Button>
+      )}
+      {a.status === 'Confirmed' && today &&
         (a.patientId ? (
           <Button variant="soft" size="sm" loading={busy === 'in'} onClick={() => void run('in', () => receptionApi.checkIn(a.id, a.version), `${name} checked in`)}>
             Check in
@@ -100,7 +116,7 @@ export function AppointmentActions({ a, open, changed, compact = false }: { a: A
           </Button>
         ))}
       {a.status === 'CheckedIn' && (
-        <Button variant="soft" size="sm" loading={busy === 'send'} onClick={() => void run('send', () => receptionApi.sendToDoctor(a.id, a.version), `${name} sent to ${a.doctorName}`)}>
+        <Button variant="soft" size="sm" loading={busy === 'send'} onClick={() => void run('send', () => receptionApi.sendToDoctor(a.id, a.version), `${name} sent to ${a.doctorName}${a.room ? ` · ${a.room}` : ''}`)}>
           Send to doctor
         </Button>
       )}
@@ -119,6 +135,7 @@ function DetailsDialog({ appointment, open, close, changed, reference }: { appoi
   const a = detail.data?.appointment ?? appointment;
   const changeable = a.status === 'Confirmed' || a.status === 'CheckedIn';
   const startPassed = clinicTimePassed(a.date, a.time);
+  const today = a.date === todayIso();
   const doAndClose = async (key: string, fn: () => Promise<unknown>, msg: string) => {
     if (await run(key, fn, msg)) close();
   };
@@ -146,7 +163,31 @@ function DetailsDialog({ appointment, open, close, changed, reference }: { appoi
               Mark no-show
             </Button>
           )}
-          {a.status === 'Confirmed' &&
+          {a.status === 'CheckedIn' && (
+            <>
+              <Button variant="secondary" loading={busy === 'undo'} onClick={() => void doAndClose('undo', () => receptionApi.undoCheckIn(a.id, a.version), 'Check-in undone')}>
+                Undo check-in
+              </Button>
+              <Button variant="secondary" loading={busy === 'urgent'} onClick={() => void doAndClose('urgent', () => receptionApi.setUrgent(a.id, !a.urgent, a.version), a.urgent ? 'Back in the normal order' : 'Moved to the front of the line')}>
+                {a.urgent ? 'Normal order' : 'See first'}
+              </Button>
+            </>
+          )}
+          {a.status === 'WithDoctor' && (
+            <Button variant="secondary" loading={busy === 'back'} onClick={() => void doAndClose('back', () => receptionApi.backToWaiting(a.id, a.version), 'Back in the waiting room')}>
+              Back to waiting room
+            </Button>
+          )}
+          {a.status === 'Confirmed' && a.patientId && !startPassed && !today && (
+            <Button
+              variant="secondary"
+              loading={busy === 'earlier'}
+              onClick={() => void doAndClose('earlier', () => receptionApi.addToWaitlist({ patientId: a.patientId!, serviceId: a.serviceId, appointmentId: a.id }), 'Added to the waiting list for an earlier time')}
+            >
+              Wants an earlier time
+            </Button>
+          )}
+          {a.status === 'Confirmed' && today &&
             (a.patientId ? (
               <Button loading={busy === 'in'} onClick={() => void doAndClose('in', () => receptionApi.checkIn(a.id, a.version), 'Patient checked in')}>
                 Check in
@@ -168,7 +209,7 @@ function DetailsDialog({ appointment, open, close, changed, reference }: { appoi
           { label: 'Patient', value: a.patientId ? `${a.patientName} · ${a.patientCode}` : <span>{a.contactName} <em className="muted">(identity not yet confirmed)</em></span> },
           ...(a.contactPhone ? [{ label: 'Booking contact', value: `${a.contactPhone}${a.contactEmail ? ` · ${a.contactEmail}` : ''}` }] : []),
           { label: 'Doctor', value: a.doctorName },
-          { label: 'Service', value: reference.service(a.serviceId)?.name ?? a.serviceName },
+          { label: 'Service', value: `${reference.service(a.serviceId)?.name ?? a.serviceName} · ${a.durationMinutes} min` },
           { label: 'Date & time', value: `${formatLongDate(a.date)} · ${formatTime(a.time)}` },
           { label: 'Status', value: <StatusBadge status={a.status} /> },
           ...(a.cancelReason ? [{ label: 'Cancellation reason', value: a.cancelReason }] : []),
@@ -182,15 +223,11 @@ function DetailsDialog({ appointment, open, close, changed, reference }: { appoi
           {detail.data.events.map((e, i) => (
             <li key={i}>
               <div className="timeline__title">
-                {e.action === 'Rescheduled' && e.fromStart && e.toStart
-                  ? `Rescheduled from ${new Date(e.fromStart).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} to ${new Date(e.toStart).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`
-                  : e.toStatus && e.action !== 'Created'
-                    ? `${STATUS_LABEL[e.fromStatus as Appointment['status']] ?? e.fromStatus} → ${STATUS_LABEL[e.toStatus as Appointment['status']] ?? e.toStatus}`
-                    : 'Booked'}
+                {historyLine(e)}
                 {e.reason && <span className="muted"> · {e.reason}</span>}
               </div>
               <div className="timeline__meta">
-                {new Date(e.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} · {e.actorType}
+                {formatInstant(e.at)} · {e.actorType}
               </div>
             </li>
           ))}
@@ -201,6 +238,22 @@ function DetailsDialog({ appointment, open, close, changed, reference }: { appoi
       </Alert>
     </Dialog>
   );
+}
+
+const EVENT_LABEL: Record<string, string> = {
+  Created: 'Booked',
+  ArrivalReported: 'Patient said they have arrived',
+  IdentityConfirmed: 'Identity confirmed, patient record attached',
+  IdentityCleared: 'Patient record detached again',
+  MovedToFront: 'Moved to the front of the line',
+  MovedBack: 'Back in the normal order',
+  CheckedOut: 'Visit closed at reception',
+};
+
+function historyLine(e: AppointmentEvent) {
+  if (e.action === 'Rescheduled' && e.fromStart && e.toStart) return `Rescheduled from ${formatInstant(e.fromStart)} to ${formatInstant(e.toStart)}`;
+  if (e.action === 'StatusChanged') return `${STATUS_LABEL[e.fromStatus as Appointment['status']] ?? e.fromStatus} → ${STATUS_LABEL[e.toStatus as Appointment['status']] ?? e.toStatus}`;
+  return EVENT_LABEL[e.action] ?? e.action;
 }
 
 function PatientPicker({ value, onChange, error, onNew }: { value: string; onChange: (id: string, p?: PatientSummary) => void; error?: string; onNew: () => void }) {
@@ -237,7 +290,7 @@ function BookDialog({ prefill, open, close, changed, reference }: { prefill: Ext
   const toast = useToast();
   const [patientId, setPatientId] = useState(prefill.patientId ?? '');
   const [doctorId, setDoctorId] = useState(prefill.doctorId ?? '');
-  const [serviceId, setServiceId] = useState(reference.services[0]?.id ?? '');
+  const [serviceId, setServiceId] = useState(prefill.serviceId ?? reference.services[0]?.id ?? '');
   const [date, setDate] = useState(prefill.date ?? todayIso());
   const [time, setTime] = useState(prefill.time ?? '');
   const [reason, setReason] = useState('');
@@ -246,6 +299,24 @@ function BookDialog({ prefill, open, close, changed, reference }: { prefill: Ext
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const onTime = useCallback((t: string) => setTime(t), []);
+
+  async function waitlist() {
+    if (!patientId) {
+      setErrors({ patient: 'Select a patient.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      await receptionApi.addToWaitlist({ patientId, serviceId, doctorId: doctorId || undefined, note: reason.trim() || undefined });
+      toast('Added to the waiting list. Free times appear under Follow-ups.');
+      changed();
+      close();
+    } catch (err) {
+      setErrors({ form: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(alt?: { date: string; time: string }) {
     const e: Record<string, string | undefined> = {};
@@ -258,6 +329,7 @@ function BookDialog({ prefill, open, close, changed, reference }: { prefill: Ext
     try {
       const a = await receptionApi.book({ patientId, doctorId, serviceId, date: alt?.date ?? date, time: alt?.time ?? time, reason: reason.trim() || undefined });
       toast(`Booked ${a.patientName} with ${a.doctorName} · ${formatLongDate(a.date)} ${formatTime(a.time)}`);
+      prefill.then?.();
       changed();
       close();
     } catch (err) {
@@ -296,11 +368,16 @@ function BookDialog({ prefill, open, close, changed, reference }: { prefill: Ext
       />
       <div className="form-grid">
         <SelectField label="Doctor" required placeholder="Choose a doctor" value={doctorId} error={errors.doctor} onChange={(e) => setDoctorId(e.target.value)} options={reference.doctors.map((d) => ({ value: d.id, label: `${d.name} · ${d.specialty}` }))} />
-        <SelectField label="Service" value={serviceId} onChange={(e) => setServiceId(e.target.value)} options={reference.services.map((s) => ({ value: s.id, label: s.name }))} />
+        <SelectField label="Service" value={serviceId} onChange={(e) => setServiceId(e.target.value)} options={reference.services.map((s) => ({ value: s.id, label: `${s.name} · ${s.durationMinutes} min` }))} />
         <TextField label="Date" type="date" min={todayIso()} value={date} onChange={(e) => { setDate(e.target.value); setTime(''); }} />
         <TextField label="Reason (optional)" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </div>
-      <SlotPicker doctorId={doctorId} date={date} value={time} onChange={onTime} error={errors.time} refreshKey={refresh} />
+      <SlotPicker doctorId={doctorId} date={date} minutes={reference.service(serviceId)?.durationMinutes} value={time} onChange={onTime} onDate={setDate} error={errors.time} refreshKey={refresh} />
+      <div>
+        <Button variant="link" size="sm" disabled={busy} onClick={() => void waitlist()}>
+          No suitable time? Add to the waiting list
+        </Button>
+      </div>
       {conflict && <ConflictAlert conflict={conflict} onPick={(a) => void submit(a)} />}
       {errors.form && <Alert tone="error">{errors.form}</Alert>}
     </Dialog>
@@ -324,8 +401,9 @@ function ConflictAlert({ conflict, onPick }: { conflict: ConflictBody; onPick: (
 
 const RESCHEDULE_REASONS = ['Patient asked to change', 'Doctor unavailable', 'Clinic schedule change', 'Other reason'];
 
-function RescheduleDialog({ appointment: a, close, changed }: { appointment: Appointment } & Ctl) {
+function RescheduleDialog({ appointment: a, close, changed, reference }: { appointment: Appointment } & Ctl) {
   const toast = useToast();
+  const [doctorId, setDoctorId] = useState(a.doctorId);
   const [date, setDate] = useState(a.date < todayIso() ? todayIso() : a.date);
   const [time, setTime] = useState('');
   const [reason, setReason] = useState('');
@@ -341,7 +419,7 @@ function RescheduleDialog({ appointment: a, close, changed }: { appointment: App
     if (e.time || e.reason) return;
     setBusy(true);
     try {
-      const r = await receptionApi.reschedule(a.id, { date: alt?.date ?? date, time: alt?.time ?? time, reason, version: a.version });
+      const r = await receptionApi.reschedule(a.id, { date: alt?.date ?? date, time: alt?.time ?? time, reason, version: a.version, doctorId });
       toast(`Rescheduled to ${formatLongDate(r.date)} ${formatTime(r.time)}`);
       changed();
       close();
@@ -374,8 +452,11 @@ function RescheduleDialog({ appointment: a, close, changed }: { appointment: App
       }
     >
       <Summary items={[{ label: 'Current time', value: `${formatLongDate(a.date)} · ${formatTime(a.time)}` }]} />
-      <TextField label="New date" type="date" min={todayIso()} value={date} onChange={(e) => { setDate(e.target.value); setTime(''); }} className="field--date" />
-      <SlotPicker doctorId={a.doctorId} date={date} value={time} onChange={onTime} ignoreAppointmentId={a.id} error={errors.time} refreshKey={refresh} />
+      <div className="form-grid">
+        <SelectField label="Doctor" value={doctorId} onChange={(e) => { setDoctorId(e.target.value); setTime(''); }} options={reference.doctors.map((d) => ({ value: d.id, label: d.name }))} />
+        <TextField label="New date" type="date" min={todayIso()} value={date} onChange={(e) => { setDate(e.target.value); setTime(''); }} />
+      </div>
+      <SlotPicker doctorId={doctorId} date={date} minutes={a.durationMinutes} value={time} onChange={onTime} onDate={setDate} ignoreAppointmentId={a.id} error={errors.time} refreshKey={refresh} />
       <RadioChips label="Reason" options={RESCHEDULE_REASONS} value={reason} onChange={setReason} error={errors.reason} />
       {conflict && <ConflictAlert conflict={conflict} onPick={(x) => void submit(x)} />}
       {errors.form && <Alert tone="error">{errors.form}</Alert>}
@@ -384,6 +465,7 @@ function RescheduleDialog({ appointment: a, close, changed }: { appointment: App
 }
 
 const CANCEL_REASONS = ['Patient requested cancellation', 'Doctor unavailable', 'Duplicate booking', 'Other reason'];
+const LEFT = 'Left before being seen';
 
 function CancelDialog({ appointment: a, close, changed }: { appointment: Appointment } & Ctl) {
   const toast = useToast();
@@ -427,7 +509,7 @@ function CancelDialog({ appointment: a, close, changed }: { appointment: Appoint
       <Alert tone="warning">
         Cancel the booking for <strong>{a.patientName ?? a.contactName}</strong> on {formatLongDate(a.date)} at {formatTime(a.time)}?
       </Alert>
-      <RadioChips label="Reason" options={CANCEL_REASONS} value={reason} onChange={setReason} error={error} />
+      <RadioChips label="Reason" options={a.status === 'CheckedIn' ? [LEFT, ...CANCEL_REASONS] : CANCEL_REASONS} value={reason} onChange={setReason} error={error} />
     </Dialog>
   );
 }

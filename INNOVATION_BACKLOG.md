@@ -104,3 +104,7 @@ Legend: ●●● high · ●● medium · ● low.
 | Photo comparison with colour kept (shade change, gingival recession over time) | ●● | ●● | Colour depends on lighting; shown as a visual comparison | Overlay and swipe already work for photos (4c) | 7 |
 | Phone photo capture straight into the record (camera input, location removed on the server, kind and teeth chosen on the phone) | ●●● | ● | Same server checks; no photo kept on the phone by the app | Upload pipeline exists (4a) | 4/6 |
 | Auto-rotate and crop intra-oral mirror photos (detect the mirror flip, straighten the occlusal plane) | ●● | ●● | Display only; the original stays unchanged | Orientation field exists (4a) | 4 |
+| Doctor calls the next waiting patient in with one click (Reception and the patient's portal see it) | ●●● | ● | Changes who may move a patient to "with doctor": needs the owner's approval | Queue order and "Back to waiting room" exist (6) | 6 |
+| Waiting-room screen: booking references and rooms only, never names | ●● | ● | No names or reasons on a public screen | Queue, rooms and arrival times exist (6) | 9 |
+| Calendar file (.ics) attached to the confirmation email, updated when the visit moves | ●● | ● | Same neutral text as the email | Outbox exists (6); the mail sender needs attachments | 6 |
+| Expected waiting time from real visit lengths (time with the doctor is recorded since Phase 6) | ●● | ●● | An estimate, labelled as such | Needs a few weeks of recorded visits | 8 |

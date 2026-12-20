@@ -86,6 +86,7 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:ResetOnStartup", Reset ? "true" : "false");
         builder.UseSetting("Database:SeedDemoData", "true");
+        builder.UseSetting("Notices:Enabled", "false"); // tests run the outbox themselves
         builder.UseSetting("RateLimits:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimits:OtpPerMinute", "1000");
         builder.UseSetting("RateLimits:PublicPerMinute", "1000");
@@ -117,6 +118,25 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
         var res = await api.Post("/api/auth/staff/login", new { email, password = Seeder.DemoPassword });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         return api;
+    }
+
+    private static int _arrivals;
+
+    /// <summary>
+    /// Test setup: the day of the visit has come. Check-in is only possible on the day of the appointment, and tests book days
+    /// ahead (today may have no free time when they run), so this moves the booking to today and returns its new version.
+    /// </summary>
+    public async Task<uint> DayOfVisit(Guid appointmentId)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+        var time = scope.ServiceProvider.GetRequiredService<Clinic.Domain.ClinicTime>();
+        // One second each, just after midnight: these never overlap each other or a bookable time.
+        var start = time.DayRange(time.Today).Start.AddSeconds(Interlocked.Increment(ref _arrivals) * 2);
+        var a = await db.Appointments.FindAsync(appointmentId);
+        (a!.StartsAt, a.EndsAt) = (start, start.AddSeconds(1));
+        await db.SaveChangesAsync();
+        return a.Version;
     }
 
     public Task<Api> Doctor() => Staff(Demo.Layla);

@@ -50,6 +50,9 @@ public static class PortalEndpoints
                     patientId = full ? a.PatientId : null,
                     patientName = full ? a.Patient!.FullName : a.ContactName,
                     linked = full,
+                    durationMinutes = a.Minutes,
+                    arrivalReported = a.ArrivalReportedAt is not null,
+                    canReportArrival = CanReportArrival(a, time),
                 };
             }));
         });
@@ -60,9 +63,10 @@ public static class PortalEndpoints
             if (!Validation.TryDate(body.Date, out var date) || !Validation.TryTime(body.Time, out var t))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = ["Choose a date and time."] });
             var doctor = await db.Doctors.FirstOrDefaultAsync(d => d.Id == body.DoctorId && d.Active);
-            if (doctor is null || !await db.Services.AnyAsync(s => s.Id == body.ServiceId))
+            var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == body.ServiceId && s.Active);
+            if (doctor is null || service is null)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["doctorId"] = ["Choose a dentist and a visit type."] });
-            if (scheduling.ValidateSlot(doctor, date, t, reception: false) is { } err)
+            if (await scheduling.SlotProblemAsync(doctor, date, t, service.DurationMinutes, reception: false) is { } err)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = [err] });
 
             var a = new Appointment
@@ -70,7 +74,7 @@ public static class PortalEndpoints
                 Reference = Codes.AppointmentReference(), DoctorId = doctor.Id, ServiceId = body.ServiceId, StartsAt = time.ToUtc(date, t),
                 Status = AppointmentStatus.Confirmed, Source = "Portal", Reason = PublicEndpoints.Trim(body.Reason, 200), ContactEmail = account.Email, CreatedAt = time.UtcNow,
             };
-            a.EndsAt = a.StartsAt.AddMinutes(AppointmentRules.SlotMinutes);
+            a.EndsAt = a.StartsAt.AddMinutes(service.DurationMinutes);
             if (body.PatientId is { } pid)
             {
                 if (!await IsLinked(db, account.Id, pid)) return Results.Forbid();
@@ -88,11 +92,14 @@ public static class PortalEndpoints
             db.Appointments.Add(a);
             db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Patient, ActorId = account.Id, Action = "Created", ToStatus = "Confirmed", ToStart = a.StartsAt });
             AuditLog.Add(db, http.User, "PortalBookingCreated", "Appointment", a.Id);
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException ex) when (Scheduling.IsSlotConflict(ex))
+            Notices.Queue(db, a, NoticeKind.Confirmed, time.UtcNow);
+            if (await scheduling.SaveAsync(a) is { } conflict)
             {
-                db.ChangeTracker.Clear();
-                return PublicEndpoints.Conflict(await scheduling.AlternativesAsync(doctor, date, false));
+                // The same booking sent twice (double click, or a retry after a lost answer) returns the first one.
+                var mine = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(x => x.DoctorId == a.DoctorId && x.StartsAt == a.StartsAt && x.ServiceId == a.ServiceId
+                    && x.ContactEmail == account.Email && x.PatientId == a.PatientId && x.ContactName == a.ContactName && x.Status == AppointmentStatus.Confirmed);
+                if (mine is null) return PublicEndpoints.Conflict(await scheduling.OffersAsync([doctor], date, false, service.DurationMinutes, patientId: a.PatientId), kind: conflict);
+                a = mine;
             }
             return Results.Ok(new { reference = a.Reference, date = time.Date(a.StartsAt), time = time.Time(a.StartsAt), doctorName = (await db.Doctors.Include(d => d.User).FirstAsync(d => d.Id == doctor.Id)).User.FullName, status = "Confirmed" });
         });
@@ -105,7 +112,7 @@ public static class PortalEndpoints
                 return Results.Problem("Only upcoming confirmed appointments can be changed online. Please call the clinic.", statusCode: 409, title: "Cannot change");
             if (!Validation.TryDate(body.Date, out var date) || !Validation.TryTime(body.Time, out var t))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = ["Choose a date and time."] });
-            if (scheduling.ValidateSlot(a.Doctor, date, t, reception: false) is { } err)
+            if (await scheduling.SlotProblemAsync(a.Doctor, date, t, a.Minutes, reception: false) is { } err)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["time"] = [err] });
             var result = await AppointmentEndpoints.Rescheduled(db, scheduling, time, http.User, a, date, t, "Rescheduled by patient online", null, includeContact: false);
             return result;
@@ -121,7 +128,24 @@ public static class PortalEndpoints
             AppointmentTransitions.Apply(db, a, AppointmentStatus.Cancelled, http.User, time.UtcNow, body.Reason!.Trim());
             a.CancelReason = body.Reason!.Trim();
             AuditLog.Add(db, http.User, "PortalBookingCancelled", "Appointment", a.Id);
-            await db.SaveChangesAsync();
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateConcurrencyException) { return AppointmentEndpoints.StaleResult(); }
+            return Results.NoContent();
+        });
+
+        // "I'm here": tells Reception the patient has arrived. It does not check anyone in; Reception still does that in person.
+        g.MapPost("/appointments/{id:guid}/arrived", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var a = await OwnAppointment(db, http.User, id);
+            if (a is null) return Results.NotFound();
+            if (a.Status == AppointmentStatus.Confirmed && a.ArrivalReportedAt is not null) return Results.NoContent();
+            if (!CanReportArrival(a, time))
+                return Results.Problem("You can tell us you have arrived from two hours before your appointment, on the same day.", statusCode: 409, title: "Not possible now");
+            a.ArrivalReportedAt = time.UtcNow;
+            db.AppointmentEvents.Add(new AppointmentEvent { At = time.UtcNow, AppointmentId = a.Id, ActorType = Roles.Patient, ActorId = http.User.SubjectId(), Action = "ArrivalReported" });
+            AuditLog.Add(db, http.User, "PortalArrivalReported", "Appointment", a.Id);
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateConcurrencyException) { return AppointmentEndpoints.StaleResult(); }
             return Results.NoContent();
         });
 
@@ -206,6 +230,9 @@ public static class PortalEndpoints
         return app;
     }
 
+    private static bool CanReportArrival(Appointment a, ClinicTime time) =>
+        a.Status == AppointmentStatus.Confirmed && a.ArrivalReportedAt is null && time.LocalDate(a.StartsAt) == time.Today && a.StartsAt.AddHours(-2) <= time.UtcNow;
+
     private static IQueryable<PortalIdentityLink> LinkedPatients(ClinicDbContext db, Guid accountId) =>
         db.PortalLinks.AsNoTracking().Include(l => l.Patient).Where(l => l.PortalAccountId == accountId && l.RevokedAt == null);
 
@@ -240,8 +267,8 @@ public static class DevEndpoints
                 <style>body{font-family:Segoe UI,system-ui,sans-serif;background:#f6f9fa;color:#173449;max-width:760px;margin:32px auto;padding:0 16px}
                 h1{color:#153448;font-size:22px}.note{background:#fdf4e3;border:1px solid #f2dfb8;border-radius:12px;padding:12px 16px;font-size:14px}
                 article{background:#fff;border:1px solid #dfe9ee;border-radius:14px;padding:14px 18px;margin:12px 0}
-                header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}span{color:#667f8d;font-size:13px}p{margin:8px 0 0}</style></head>
-                <body><h1>Development mailbox</h1><p class="note">Local development tool only — emails the API would send (one-time codes). Not part of the clinic app and not available in production. Refreshes every 5 seconds.</p>
+                header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}span{color:#667f8d;font-size:13px}p{margin:8px 0 0;white-space:pre-line}</style></head>
+                <body><h1>Development mailbox</h1><p class="note">Local development tool only — emails the API would send (one-time codes and appointment emails). Not part of the clinic app and not available in production. Refreshes every 5 seconds.</p>
                 {{(rows.Length > 0 ? rows : "<p>No messages yet.</p>")}}</body></html>
                 """;
             return Results.Content(html, "text/html");

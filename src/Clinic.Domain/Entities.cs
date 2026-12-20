@@ -41,6 +41,8 @@ public sealed class DoctorProfile
     public TimeOnly WorkEnd { get; set; } = new(17, 0);
     public TimeOnly? BreakStart { get; set; } = new(13, 0);
     public TimeOnly? BreakEnd { get; set; } = new(13, 30);
+    /// <summary>Where the doctor sees patients, e.g. "Room 2". Shown to staff and on the handoff.</summary>
+    public string? Room { get; set; }
 
     public bool WorksOn(DayOfWeek day) => (WorkDays & (1 << (int)day)) != 0;
 }
@@ -117,6 +119,8 @@ public sealed class Service
     public string Description { get; set; } = "";
     public int SortOrder { get; set; }
     public bool Active { get; set; } = true;
+    /// <summary>Length of a new booking (a multiple of <see cref="AppointmentRules.SlotMinutes"/>). Existing bookings keep their own length.</summary>
+    public int DurationMinutes { get; set; } = AppointmentRules.SlotMinutes;
 }
 
 public sealed class Patient
@@ -151,9 +155,12 @@ public enum AppointmentStatus { Confirmed, CheckedIn, WithDoctor, Completed, Can
 
 public static class AppointmentRules
 {
-    /// <summary>Statuses that occupy a doctor's slot (backed by a partial unique index).</summary>
+    /// <summary>Statuses that occupy a doctor's time (backed by exclusion constraints: no overlap per doctor or per patient).</summary>
     public static readonly AppointmentStatus[] Active = [AppointmentStatus.Confirmed, AppointmentStatus.CheckedIn, AppointmentStatus.WithDoctor];
     public const int SlotMinutes = 30;
+    public const int MaxMinutes = 240;
+
+    public static bool IsValidLength(int minutes) => minutes is >= SlotMinutes and <= MaxMinutes && minutes % SlotMinutes == 0;
 }
 
 /// <summary>Unverified public booking awaiting email OTP confirmation. Expires; is not an appointment.</summary>
@@ -199,8 +206,85 @@ public sealed class Appointment
     public string? ContactPhone { get; set; }
     public string? ContactEmail { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>The patient tapped "I'm here" in the portal. Only a message: Reception still checks them in.</summary>
+    public DateTimeOffset? ArrivalReportedAt { get; set; }
+    public DateTimeOffset? CheckedInAt { get; set; }
+    public DateTimeOffset? WithDoctorAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    /// <summary>Reception finished the handoff after the visit (next visit booked or not needed).</summary>
+    public DateTimeOffset? CheckedOutAt { get; set; }
+    /// <summary>Reception moved this waiting patient to the front of the queue.</summary>
+    public bool Urgent { get; set; }
+    /// <summary>The doctor asked for a next visit in about this many days (set when signing; carries no clinical detail).</summary>
+    public int? NextVisitDays { get; set; }
     /// <summary>Optimistic concurrency token (PostgreSQL xmin).</summary>
     public uint Version { get; set; }
+
+    public int Minutes => (int)(EndsAt - StartsAt).TotalMinutes;
+}
+
+/// <summary>Time that cannot be booked: one doctor's time off, or a clinic closure (<see cref="DoctorId"/> null).</summary>
+public sealed class TimeOff
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? DoctorId { get; set; }
+    public DoctorProfile? Doctor { get; set; }
+    public DateTimeOffset StartsAt { get; set; }
+    public DateTimeOffset EndsAt { get; set; }
+    public string? Reason { get; set; }
+    public Guid CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>A patient who wants an appointment (or an earlier one) when a suitable time becomes free.</summary>
+public sealed class WaitlistEntry
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PatientId { get; set; }
+    public Patient Patient { get; set; } = null!;
+    /// <summary>Null = any doctor.</summary>
+    public Guid? DoctorId { get; set; }
+    public Guid ServiceId { get; set; }
+    public Service Service { get; set; } = null!;
+    /// <summary>The later booking to bring forward, when the patient already has one.</summary>
+    public Guid? AppointmentId { get; set; }
+    public Appointment? Appointment { get; set; }
+    public string? Note { get; set; }
+    public Guid CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ClosedAt { get; set; }
+    /// <summary>"Booked" or "Removed".</summary>
+    public string? ClosedReason { get; set; }
+    public uint Version { get; set; }
+}
+
+public static class NoticeKind
+{
+    public const string Confirmed = "Confirmed";
+    public const string Moved = "Moved";
+    public const string Cancelled = "Cancelled";
+    /// <summary>The day before the appointment.</summary>
+    public const string Reminder = "Reminder";
+    /// <summary>The requested next visit is due and nothing is booked yet.</summary>
+    public const string Recall = "Recall";
+}
+
+/// <summary>
+/// Outbox of appointment emails, written in the same transaction as the change it reports. Holds no message text and no
+/// address: both are worked out when it is sent, so a later change or withdrawn consent is respected.
+/// </summary>
+public sealed class AppointmentNotice
+{
+    public long Id { get; set; }
+    public Guid AppointmentId { get; set; }
+    public string Kind { get; set; } = "";
+    /// <summary>The appointment time this notice is about; it is not sent when the appointment has moved on since.</summary>
+    public DateTimeOffset StartsAt { get; set; }
+    public DateTimeOffset DueAt { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+    /// <summary>Why it was not sent: no recipient who agreed, or no longer true.</summary>
+    public string? SkippedReason { get; set; }
+    public int Attempts { get; set; }
 }
 
 /// <summary>Append-only appointment history (status changes, reschedules, cancellations).</summary>

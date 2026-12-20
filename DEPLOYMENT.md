@@ -64,6 +64,7 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 | `Sessions__CookieSecure` | `Always` behind TLS (default) |
 | `Email__Provider` | `None` or `Smtp`. With `None`, features that need email (patient sign-in codes, online booking, staff password recovery) answer 503 with a clear message |
 | `Email__FromAddress`, `Email__Smtp__Host/Port/Security/Username/Password` | Any SMTP relay. Invalid settings stop startup |
+| `Notices__Enabled`, `Notices__IntervalSeconds` | Appointment emails: confirmed, moved, cancelled, reminder, next visit due (enabled by default, every 30 s). Nothing is sent while `Email__Provider` is `None` |
 | `Housekeeping__Enabled`, `Housekeeping__IntervalMinutes` | Background cleanup of expired OTP challenges, unconfirmed booking requests and old sessions (enabled by default) |
 | `Assistant__ModelPath`, `Assistant__MaxConcurrent`, `Assistant__QueueTimeoutSeconds` | Local AI model (optional; mounted read-only at `/models`) |
 
@@ -76,6 +77,8 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 - **Rotate:** put the new key in the free slot (`STORAGE_KEY_K2`), set `STORAGE_CURRENT_KEY=k2`, restart. New files use the new key; older files still open with the old one, so keep it configured. (Re-wrapping older files under the new key is not automated yet.)
 - **Losing the key loses the files.** A database backup holds the encrypted files but not the key: a restore needs the backup passphrase **and** the vault master key(s). Without them the images cannot be read, by design.
 - **Upload size:** an image may be up to 60 MiB plus a small preview; `POST /api/doctor/patients/{id}/images` accepts up to 62 MiB. The staging Caddyfile allows 66 MB on that path (110 MB for scans, 25 MB elsewhere). Like the scan rule, this Caddyfile change and the compose change have **not been run** on this machine (no Docker or Caddy installed); check with `caddy validate` and `docker compose config` on the staging host.
+
+**Scheduling upgrade (Phase 6).** Migration `SchedulingAndReception` creates the PostgreSQL extension `btree_gist` (trusted since version 13, so the database owner may create it) and constraints that forbid overlapping active appointments of one doctor or one patient. If such overlaps already exist, the migration stops and changes nothing: move or cancel them, then start again. Take a verified backup first.
 
 **Single instance.** Rate limits and the AI model queue are held in memory per process. Data-protection keys (cookie encryption) are stored in PostgreSQL, so restarts and restored backups keep sessions valid. Run one API instance until Phase 10 adds distributed rate limiting.
 
