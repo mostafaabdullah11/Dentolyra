@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useDemoMode } from '../../data/clinicClock';
 import { ageFrom, formatDate, formatLongDate } from '../../data/dates';
-import { clinicalApi, documentApi, formatCode, planApi, PLAN_PHASES, type DocumentKind, type IssuedDocument, type VisitDetail } from '../../data/endpoints';
+import { clinicalApi, documentApi, explanationApi, formatCode, planApi, PLAN_PHASES, type DocumentKind, type IssuedDocument, type VisitDetail } from '../../data/endpoints';
 import type { MedicalHistory } from '../../data/model';
 import { useAsync } from '../../lib/useAsync';
 import { Button, buttonClass } from '../../components/ui/Button';
@@ -205,6 +205,37 @@ export function VisitSummaryPrintPage() {
             </section>
           )}
           <Verification doc={doc} signedLine={`Signed by ${visit.signedBy ?? 'the doctor'} on ${visit.signedAt ? formatLongDate(visit.signedAt.slice(0, 10)) : '—'}. Contains confidential health information.`} />
+        </PrintFrame>
+      )}
+    </PrintAsync>
+  );
+}
+
+/** An approved explanation for the patient, in the language it was written in. */
+export function ExplanationPrintPage() {
+  const { id = '' } = useParams();
+  const demo = useDemoMode();
+  const state = useAsync(() => explanationApi.one(id), [id]);
+  const back = state.data ? `/doctor/patients/${state.data.patient.id}/explain` : '/doctor/patients';
+  return (
+    <PrintAsync state={state} back={back} label="Preparing the explanation">
+      {({ patient, explanation: x }) => (
+        <PrintFrame back={back} size="a5">
+          <DocHeader title="Your explanation" titleAr="شرح ليك" />
+          <p>
+            <strong>{patient.fullName}</strong> · {patient.code}
+          </p>
+          <p className={`explain-body${x.language === 'ar' ? ' print-ar' : ''}`} lang={x.language} dir={x.language === 'ar' ? 'rtl' : 'ltr'}>
+            {x.text}
+          </p>
+          <footer className="print-doc__foot">
+            <div className="print-doc__sign">
+              <p>
+                Approved by {x.approvedBy} on {formatLongDate(x.approvedAt.slice(0, 10))}.
+              </p>
+              {demo && <p className="print-demo">Demonstration system with synthetic data.</p>}
+            </div>
+          </footer>
         </PrintFrame>
       )}
     </PrintAsync>

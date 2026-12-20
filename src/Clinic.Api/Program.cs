@@ -43,9 +43,20 @@ builder.Services.AddSingleton(sp => new ClinicTime(zone, sp.GetRequiredService<T
 builder.Services.AddSingleton<Clinic.Api.Services.RequestTimings>();
 builder.Services.AddScoped<OtpService>();
 builder.Services.AddScoped<Scheduling>();
-// AI clinical assistant: local open-weights model only (no external API, no paid service).
+// AI clinical assistant: the local open-weights model unless a server is configured (Assistant:Provider). Nothing is sent
+// to another computer without an explicit, recorded approval in the configuration.
 builder.Services.Configure<Clinic.Api.Services.Assistant.AssistantOptions>(config.GetSection(Clinic.Api.Services.Assistant.AssistantOptions.Section));
-builder.Services.AddSingleton<Clinic.Api.Services.Assistant.IAssistantModel, Clinic.Api.Services.Assistant.LocalLlamaModel>();
+builder.Services.AddSingleton<Clinic.Api.Services.Assistant.IAssistantModel>(sp =>
+{
+    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Clinic.Api.Services.Assistant.AssistantOptions>>().Value;
+    return options.UsesServer ? ActivatorUtilities.CreateInstance<Clinic.Api.Services.Assistant.OpenAiCompatibleModel>(sp)
+        : string.Equals(options.Provider, "Local", StringComparison.OrdinalIgnoreCase) ? ActivatorUtilities.CreateInstance<Clinic.Api.Services.Assistant.LocalLlamaModel>(sp)
+        : throw new InvalidOperationException("Assistant:Provider must be \"Local\" or \"OpenAiCompatible\".");
+});
+builder.Services.AddSingleton<Clinic.Api.Services.Assistant.InferenceGate>();
+// Voice input: local speech-to-text only; recordings are never stored.
+builder.Services.Configure<Clinic.Api.Services.Speech.SpeechOptions>(config.GetSection(Clinic.Api.Services.Speech.SpeechOptions.Section));
+builder.Services.AddSingleton<Clinic.Api.Services.Speech.ISpeechModel, Clinic.Api.Services.Speech.LocalWhisperModel>();
 
 // Cookie encryption keys live in the clinic database, so every API instance (and a restored backup) shares them.
 builder.Services.AddDataProtection()
@@ -82,6 +93,8 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("auth", h => PerIp(h, limits.GetValue("AuthPerMinute", 10)));
     o.AddPolicy("otp", h => PerIp(h, limits.GetValue("OtpPerMinute", 10)));
     o.AddPolicy("public", h => PerIp(h, limits.GetValue("PublicPerMinute", 120)));
+    o.AddPolicy("speech", h => RateLimitPartition.GetFixedWindowLimiter(h.User.Identity?.Name ?? h.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = limits.GetValue("SpeechPerMinute", 20), Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("search", h => RateLimitPartition.GetFixedWindowLimiter(h.User.Identity?.Name ?? h.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = limits.GetValue("SearchPerMinute", 120), Window = TimeSpan.FromMinutes(1) }));
 });
@@ -143,6 +156,8 @@ app.MapDoctorEndpoints();
 app.MapClinicalEndpoints();
 app.MapPortalEndpoints();
 app.MapAssistantEndpoints();
+app.MapSpeechEndpoints();
+app.MapRecordQuestionEndpoints();
 app.MapAuditEndpoints();
 app.MapCatalogEndpoints();
 app.MapTemplateEndpoints();
@@ -152,6 +167,7 @@ app.MapScanEndpoints();
 app.MapImageEndpoints();
 app.MapImageAnnotationEndpoints();
 app.MapImageShareEndpoints();
+app.MapExplanationEndpoints();
 if (devMailbox) app.MapDevMailbox();
 if (serveSpa)
 {

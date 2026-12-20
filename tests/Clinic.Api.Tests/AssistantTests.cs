@@ -17,7 +17,7 @@ namespace Clinic.Api.Tests;
 public sealed class AssistantTests(ClinicApiFactory f)
 {
     private const string GoodAnswer = """
-        {"summary":"Adult with tooth pain in the lower right; penicillin allergy documented.",
+        {"summary":"Adult with tooth pain.",
          "subjective":"Tooth pain.","objective":"Not recorded","assessment":"Not recorded","plan":"Not recorded",
          "missingInformation":["Allergy status","Chief complaints","Pain duration"],"suggestedQuestions":["How long have you had the pain?","Does cold make it worse?"]}
         """;
@@ -87,7 +87,7 @@ public sealed class AssistantTests(ClinicApiFactory f)
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
         var stored = await db.AssistantNotes.SingleAsync(n => n.Id == generated.Id());
-        Assert.Contains("Adult with tooth pain in the lower right", stored.GeneratedJson);
+        Assert.Contains("Adult with tooth pain.", stored.GeneratedJson);
         Assert.Contains(await db.Audit.Where(a => a.EntityId == visitId.ToString()).Select(a => a.Action).ToListAsync(), a => a == "AssistantApprovedEdited");
     }
 
@@ -153,6 +153,99 @@ public sealed class AssistantTests(ClinicApiFactory f)
         Assert.Equal(HttpStatusCode.OK, (await doctor.Post($"/api/visits/{visitId}/sign", new { version = saved.GetProperty("version").GetUInt32(), confirmed = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await doctor.Post($"/api/visits/{visitId}/assistant/generate")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await doctor.Put($"/api/visits/{visitId}/assistant/{note.Id()}/approve", new { summary = "x" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Scribe_uses_a_redacted_conversation_never_stores_it_and_saves_patient_reported_items_only_on_approval()
+    {
+        var (doctor, visitId, _, name) = await OpenVisit();
+        f.Assistant.IsAvailable = true;
+        f.Assistant.NextAnswer = """
+            {"summary":"Adult with tooth pain; the patient reports a swollen gum.","subjective":"Tooth pain; the patient reports a swollen gum since yesterday.",
+             "objective":"Swollen gum.","assessment":"المريضة: عندي وجع","plan":"Not recorded: purple umbrella",
+             "patientReported":["Swollen gum since yesterday","Wants it fixed quickly"],
+             "missingInformation":["Allergy status"],"suggestedQuestions":["Does it bleed?"]}
+            """;
+        var transcript = $"Doctor: What brings you in?\nPatient: My name is {name}, call me on ٠١٥٧٧٧٧٨٨٨٨. My gum is swollen since yesterday, purple umbrella.";
+        var note = await Api.Body(await doctor.Post($"/api/visits/{visitId}/assistant/generate", new { transcript }));
+
+        // The conversation reaches the model de-identified, after the documented facts and marked as unverified.
+        Assert.Contains("CONVERSATION (what the patient said; NOT verified", f.Assistant.LastPrompt);
+        Assert.Contains("purple umbrella", f.Assistant.LastPrompt);
+        Assert.DoesNotContain(name, f.Assistant.LastPrompt);
+        Assert.DoesNotContain("Assist Test", f.Assistant.LastPrompt);
+        Assert.DoesNotContain("٠١٥٧٧٧٧٨٨٨٨", f.Assistant.LastPrompt);
+        Assert.DoesNotContain("01577778888", f.Assistant.LastPrompt);
+        Assert.True(f.Assistant.LastPrompt!.IndexOf("CONVERSATION (", StringComparison.Ordinal) > f.Assistant.LastPrompt.IndexOf("NOT YET DOCUMENTED:", StringComparison.Ordinal));
+
+        Assert.True(note.GetProperty("fromConversation").GetBoolean());
+        Assert.Equal(["Swollen gum since yesterday"], note.GetProperty("patientReported").Items().Select(x => x.GetString()));
+        Assert.Equal(["Wants it fixed quickly"], note.GetProperty("leftOut").Items().Select(x => x.GetString())); // never said: shown, not in the note
+        // The model put the patient's words in Objective: the dentist has not documented them, so the record's own text stands there.
+        Assert.Equal("Not recorded", note.Str("objective"));
+
+        // Nothing is in the record until approval; the conversation itself is never stored anywhere.
+        var visit = await doctor.Json($"/api/visits/{visitId}");
+        Assert.Equal(JsonValueKind.Null, visit.GetProperty("assistantNote").ValueKind);
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+            var stored = await db.AssistantNotes.SingleAsync(n => n.Id == note.Id());
+            Assert.DoesNotContain("purple umbrella", JsonSerializer.Serialize(stored));
+            Assert.DoesNotContain(await db.Audit.Where(a => a.EntityId == visitId.ToString()).Select(a => a.Detail ?? "").ToListAsync(), d => d.Contains("umbrella"));
+            Assert.EndsWith("· with conversation", (await db.Audit.SingleAsync(a => a.EntityId == visitId.ToString() && a.Action == "AssistantGenerated")).Detail);
+        }
+
+        var approved = await Api.Body(await doctor.Put($"/api/visits/{visitId}/assistant/{note.Id()}/approve", new
+        {
+            summary = "Adult with tooth pain.", subjective = "Tooth pain; reports a swollen gum since yesterday.", objective = "Not recorded", assessment = "Not recorded", plan = "Not recorded",
+            missingInformation = new[] { "Allergy status" }, suggestedQuestions = new[] { "Does it bleed?" }, patientReported = new[] { "Swollen gum since yesterday", " " },
+        }));
+        Assert.Empty(approved.GetProperty("leftOut").Items());
+        Assert.True(approved.GetProperty("editedByDoctor").GetBoolean());
+        Assert.Equal(["Swollen gum since yesterday"], approved.GetProperty("patientReported").Items().Select(x => x.GetString()));
+        var record = (await doctor.Json($"/api/visits/{visitId}")).GetProperty("assistantNote");
+        Assert.Equal(["Swollen gum since yesterday"], record.GetProperty("patientReported").Items().Select(x => x.GetString()));
+        // Structured clinical fields are untouched by the scribe.
+        var draft = (await doctor.Json($"/api/visits/{visitId}")).GetProperty("draft");
+        Assert.Empty(draft.GetProperty("findings").Items());
+    }
+
+    [Fact]
+    public async Task Scribe_rejects_an_overlong_conversation_and_ignores_a_blank_one()
+    {
+        var (doctor, visitId, _, _) = await OpenVisit();
+        f.Assistant.IsAvailable = true;
+        f.Assistant.NextAnswer = GoodAnswer;
+        var tooLong = await doctor.Post($"/api/visits/{visitId}/assistant/generate", new { transcript = new string('a', ClinicalAssistant.MaxTranscriptLength + 1) });
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Empty((await doctor.Json($"/api/visits/{visitId}/assistant")).GetProperty("notes").Items());
+
+        var blank = await Api.Body(await doctor.Post($"/api/visits/{visitId}/assistant/generate", new { transcript = "   " }));
+        Assert.False(blank.GetProperty("fromConversation").GetBoolean());
+        Assert.DoesNotContain("CONVERSATION (", f.Assistant.LastPrompt);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await f.Staff(Demo.Omar)).Post($"/api/visits/{visitId}/assistant/generate", new { transcript = "Patient: pain" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_runtime_that_produced_a_draft_is_shown_and_audited()
+    {
+        var (doctor, visitId, _, _) = await OpenVisit();
+        f.Assistant.IsAvailable = true;
+        f.Assistant.NextAnswer = GoodAnswer;
+        try
+        {
+            f.Assistant.Runtime = null;
+            Assert.Equal(JsonValueKind.Null, (await doctor.Json($"/api/visits/{visitId}/assistant")).GetProperty("runtime").ValueKind);
+            f.Assistant.Runtime = "GPU · Vulkan · Test GPU · 29/29 layers";
+            await doctor.Post($"/api/visits/{visitId}/assistant/generate");
+            Assert.Equal(f.Assistant.Runtime, (await doctor.Json($"/api/visits/{visitId}/assistant")).Str("runtime"));
+            using var scope = f.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+            var audit = await db.Audit.Where(a => a.EntityId == visitId.ToString() && a.Action == "AssistantGenerated").SingleAsync();
+            Assert.Equal("test-double · GPU · Vulkan · Test GPU · 29/29 layers", audit.Detail);
+        }
+        finally { f.Assistant.Runtime = null; }
     }
 
     [Fact]
@@ -233,4 +326,34 @@ public sealed class AssistantDuplicateTests
         var parsed = ClinicalAssistant.Parse("""{"summary":"S","subjective":"","objective":"","assessment":"","plan":"","missingInformation":[],"suggestedQuestions":["When did it start?","when did it start?","What helps?"]}""");
         Assert.Equal(["When did it start?", "What helps?"], parsed!.SuggestedQuestions);
     }
+}
+
+/// <summary>Phase 5b: where generation runs is taken from llama.cpp's own report, never assumed.</summary>
+public sealed class AssistantRuntimeTests
+{
+    [Fact]
+    public void Gpu_use_is_reported_only_from_llama_cpp_offload_lines()
+    {
+        LlamaRuntime.ResetLoadReport();
+        Assert.Equal("CPU", LlamaRuntime.Describe()); // nothing reported yet
+        LlamaRuntime.Observe(LLama.Native.LLamaLogLevel.Info, "ggml_vulkan: 0 = Intel(R) UHD Graphics (Intel Corporation) | uma: 1");
+        LlamaRuntime.Observe(LLama.Native.LLamaLogLevel.Info, "ggml_vulkan: 1 = NVIDIA GeForce RTX 4050 Laptop GPU (NVIDIA) | uma: 0");
+        Assert.Equal("CPU", LlamaRuntime.Describe()); // devices found is not GPU use
+        LlamaRuntime.Observe(LLama.Native.LLamaLogLevel.Info, "llama_prepare_model_devices: using device Vulkan1 (NVIDIA GeForce RTX 4050 Laptop GPU) (0000:01:00.0) - 5152 MiB free");
+        LlamaRuntime.Observe(LLama.Native.LLamaLogLevel.Info, "load_tensors: offloaded 29/29 layers to GPU");
+        Assert.Equal("GPU · Vulkan · NVIDIA GeForce RTX 4050 Laptop GPU · 29/29 layers", LlamaRuntime.Describe());
+        Assert.Equal(4, LlamaRuntime.LoadLog.Count);
+
+        LlamaRuntime.ResetLoadReport();
+        LlamaRuntime.Observe(LLama.Native.LLamaLogLevel.Info, "load_tensors: offloaded 0/29 layers to GPU");
+        Assert.Equal("CPU", LlamaRuntime.Describe());
+        LlamaRuntime.ResetLoadReport();
+    }
+
+    [Theory]
+    [InlineData("Auto", true)]
+    [InlineData("off", false)]
+    [InlineData("Off", false)]
+    public void Gpu_can_be_switched_off_by_configuration(string value, bool enabled) =>
+        Assert.Equal(enabled, new AssistantOptions { Gpu = value }.GpuEnabled);
 }

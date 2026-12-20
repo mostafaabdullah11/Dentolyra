@@ -71,7 +71,7 @@ export function mockApi(routes: Record<string, Handler | unknown> = {}) {
     const key = `${method} ${url.pathname}`;
     const match = routes[key] ?? Object.entries(routes).find(([k]) => k.endsWith('*') && key.startsWith(k.slice(0, -1)))?.[1];
     if (match !== undefined) {
-      const out = typeof match === 'function' ? (match as Handler)(url, init as RequestInit & { body?: string }) : match;
+      const out = await (typeof match === 'function' ? (match as Handler)(url, init as RequestInit & { body?: string }) : match);
       return out instanceof Response ? out : jsonResponse(out);
     }
     return jsonResponse(defaults(method, url.pathname));

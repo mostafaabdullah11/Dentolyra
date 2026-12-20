@@ -6,7 +6,7 @@ import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Choice';
-import { Alert, Badge, Card, PageHeader, Person } from '../../components/ui/Display';
+import { Alert, Badge, Card, PageHeader, Person, Summary } from '../../components/ui/Display';
 import { Dialog } from '../../components/ui/Dialog';
 import { CheckboxField, SelectField, TextField } from '../../components/ui/Field';
 import { Async, EmptyState } from '../../components/ui/States';
@@ -314,7 +314,7 @@ function DeactivateDialog({ account, onClose, onSaved }: { account: StaffAccount
 
 /* ---------------- Audit log (clinical lead) ---------------- */
 export function DoctorAuditPage() {
-  const [tab, setTab] = useState<'log' | 'emergency' | 'performance'>('log');
+  const [tab, setTab] = useState<'log' | 'emergency' | 'performance' | 'ai'>('log');
   return (
     <>
       <PageHeader
@@ -330,11 +330,12 @@ export function DoctorAuditPage() {
               { value: 'log', label: 'All activity' },
               { value: 'emergency', label: 'Emergency access' },
               { value: 'performance', label: 'Performance' },
+              { value: 'ai', label: 'AI' },
             ]}
           />
         }
       />
-      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : <PerformanceCard />}
+      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : tab === 'ai' ? <AiProviderCard /> : <PerformanceCard />}
     </>
   );
 }
@@ -433,6 +434,46 @@ function EmergencyAccessCard() {
         )}
       </Async>
     </Card>
+  );
+}
+
+/** Which AI writes drafts and where the text goes. Changed only in the server's configuration. */
+function AiProviderCard() {
+  const state = useAsync(() => auditApi.ai(), []);
+  return (
+    <Async state={state} loadingLabel="Asking the AI provider" rows={3}>
+      {(ai) => (
+        <Card
+          title="AI provider"
+          subtitle="Set in the server’s configuration, not here. Every draft needs a dentist’s approval, whichever provider writes it."
+          actions={
+            <Button variant="secondary" size="sm" onClick={state.reload}>
+              Check again
+            </Button>
+          }
+        >
+          <div className="stack stack--sm">
+            <Summary
+              items={[
+                { label: 'Drafts and answers', value: ai.model },
+                { label: 'Status', value: <Badge tone={ai.ok ? 'success' : 'warning'}>{ai.ok ? 'Ready' : 'Not available'}</Badge> },
+                { label: 'Details', value: ai.message },
+                { label: 'Voice input', value: `${ai.speech.model}, on this computer${ai.speech.ok ? '' : ' (not installed)'}` },
+              ]}
+            />
+            {ai.external ? (
+              <Alert tone="warning" title="Clinical text leaves the clinic">
+                Text without names is sent to this outside service. Approval: {ai.approval}
+              </Alert>
+            ) : (
+              <Alert tone="info" icon="shield" title="Nothing leaves this computer">
+                {ai.server ? 'A separate AI server on this computer is used.' : 'The model runs inside the clinic’s own server.'}
+              </Alert>
+            )}
+          </div>
+        </Card>
+      )}
+    </Async>
   );
 }
 

@@ -23,6 +23,7 @@ Every workflow runs end to end through the browser, an ASP.NET Core API and Post
 ## Start the demo (Windows, one click)
 
 1. *(Optional, one time, about 1.1 GB.)* Run `.\setup-ai-model.ps1` to download and verify the local AI model.
+   *(Optional, one time, 574 MB.)* Run `.\setup-speech-model.ps1` as well for voice input.
 2. Double-click **`start-demo.cmd`** or run `.\start-demo.ps1 -Fresh`. `-Fresh` reloads the demo data dated today; leave it out to keep your data.
 3. The browser opens http://localhost:5273. To stop, run `.\stop-demo.ps1`, which stops only the processes the demo started.
 
@@ -66,7 +67,7 @@ Screenshots of every step are in [`docs/presentation/`](docs/presentation). To r
 10. **Patient portal:** sign in with the booking email and code. The Care plan and Prescriptions show only the shared items.
 
 ## AI clinical assistant
-- **Model:** Qwen2.5-1.5B-Instruct, a free open-weights model (Apache-2.0, GGUF Q4_K_M quantisation). It runs **inside the API on this computer's CPU** using llama.cpp (LLamaSharp). There's no API key, no paid service and no internet access at run time.
+- **Model:** Qwen2.5-1.5B-Instruct, a free open-weights model (Apache-2.0, GGUF Q4_K_M quantisation). It runs **inside the API on this computer** using llama.cpp (LLamaSharp): on the graphics card through Vulkan when there is one, otherwise on the CPU (`Assistant__Gpu=Off` forces the CPU). There's no API key, no paid service and no internet access at run time.
 - **Inputs:** documented facts only, with no identifiers:
   - medical history and allergy status
   - reason for visit and complaints
@@ -75,7 +76,7 @@ Screenshots of every step are in [`docs/presentation/`](docs/presentation). To r
 
   Names, phone numbers, emails, dates of birth and patient codes are never sent to the model.
 - **Outputs:** a concise summary, structured S/O/A/P notes, missing-information alerts and suggested examination questions.
-- **Workflow:** Generate → **Edit** → **Approve & save**, or Discard. Nothing enters the record without approval, and the model's original answer is kept for audit.
+- **Workflow:** Generate → **Edit** → **Approve & save**, or Discard. Nothing enters the record without approval, and the model's original answer is kept for audit. For a draft from a conversation, only the checked note is kept.
 - **Guardrails:**
   - The instructions forbid inventing findings, diagnosing or prescribing.
   - Decoding is grammar-constrained, so the answer is always the expected JSON shape. If it can't be read, nothing is saved.
@@ -87,14 +88,30 @@ Screenshots of every step are in [`docs/presentation/`](docs/presentation). To r
     - Flags are shown to the doctor. Nothing else is changed silently.
   - The assistant is available only to the visit's author and only on drafts. Reception and patients never see it.
 - **If the model file is not installed**, the assistant says "not available" and generates nothing. There is no simulated output.
-- **Limits:** a 1.5B model is small. Expect occasional imprecise wording, and generation takes roughly 15–60 seconds on a laptop CPU. It is a documentation aid, not clinical decision support, and the doctor remains responsible for every word.
+- **Limits:** a 1.5B model is small. Expect occasional imprecise wording, and generation takes about 2 seconds on the tested laptop GPU and 8 seconds on its CPU. It is a documentation aid, not clinical decision support, and the doctor remains responsible for every word.
+
+### Other AI features (Phase 5)
+Details, measurements and limits are in [`PHASE_5.md`](PHASE_5.md).
+- **Voice input:** in the assistant dialog, record the conversation (with the patient's consent), correct the text, then generate the note. In the Dental chart step, dictate findings such as "tooth 36 occlusal caries" or "سن 36 تسوس إطباقي"; nothing is charted until you confirm the preview. Speech is recognised on this computer by Whisper large-v3-turbo (MIT licence), and recordings are never saved.
+- **Ask this record:** on the patient record, ask in English or Arabic, for example "What was done to tooth 36?". The answer lists the documented entries with links to their sources and says when something is not documented.
+- **Patient explanations:** on the patient record, **Explain to the patient** prepares a plain English or Egyptian Arabic text from signed entries. The doctor edits and approves it, then shares it to the portal or prints it. The standard texts still need review by a dentist and a native Arabic speaker.
+
+### Optional: another AI server
+The local model is the default, and no setting is needed for it. To use a server with an OpenAI-compatible API instead, set these for the API and restart it:
+```text
+Assistant__Provider=OpenAiCompatible
+Assistant__Server__BaseUrl=http://localhost:8000/v1
+Assistant__Server__Model=<model name>
+Assistant__Server__ApiKey=<only if the server needs one; set it in the environment, never in a file in this repository>
+```
+A server on another computer receives clinical text. Names, contact details and chart codes are removed first, but this removal cannot catch every case. Such a server is therefore refused unless it uses HTTPS **and** both `Assistant__Server__AllowExternalPatientData=true` and `Assistant__Server__PrivacyApproval="<who approved it, when, on what basis>"` are set. The clinical lead sees the active provider and its state under **Audit log → AI**. Voice always stays on this computer.
 
 ## Development (demo) features vs production
 | Feature | In this demo | In production |
 |---|---|---|
 | Email one-time codes | **Simulated delivery:** shown in the local development mailbox, with an on-screen "Development mode" label | Any SMTP relay (`Email__Provider=Smtp`). Without one, email features answer "email is not configured" instead of pretending. The mailbox doesn't exist outside Development. |
 | Data | Synthetic people with reserved `.test` addresses | Real data needs a separate security and privacy assessment |
-| AI assistant | Real local model (optional download) | Same local model; its output always needs doctor approval |
+| AI assistant | Real local model (optional download) | Same local model, or a configured server after a privacy approval; its output always needs doctor approval |
 | E2E clock (`Dev:ClockStartsAt`) | Used only by the automated test stack | Refused outside Development |
 | Cookies | HTTP on localhost | HTTPS only (`Secure`) |
 
@@ -115,7 +132,7 @@ src/Clinic.Domain/         Entities and rules (roles, appointment states, FDI pe
 src/Clinic.Infrastructure/ EF Core + PostgreSQL (migrations, integrity triggers, synthetic seed)
 src/Clinic.Ops/            clinic-ops: encrypted backup and verified restore (see DEPLOYMENT.md)
 tests/Clinic.Api.Tests/    xUnit integration tests (real PostgreSQL)
-models/                    Local AI model file (downloaded by setup-ai-model.ps1; not committed)
+models/                    Local AI model files (downloaded by setup-ai-model.ps1 and setup-speech-model.ps1; not committed)
 ```
 
 ## Security in brief

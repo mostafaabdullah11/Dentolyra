@@ -49,6 +49,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<VisitAmendment> Amendments => Set<VisitAmendment>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
     public DbSet<AssistantNote> AssistantNotes => Set<AssistantNote>();
+    public DbSet<PatientExplanation> Explanations => Set<PatientExplanation>();
     public DbSet<CatalogEntry> Catalog => Set<CatalogEntry>();
     public DbSet<VisitTemplate> VisitTemplates => Set<VisitTemplate>();
     public DbSet<TreatmentPlan> TreatmentPlans => Set<TreatmentPlan>();
@@ -401,6 +402,20 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(12);
             e.Property(x => x.Model).HasMaxLength(120);
             e.HasOne<Visit>().WithMany().HasForeignKey(x => x.VisitId);
+        });
+        b.Entity<PatientExplanation>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Language).HasMaxLength(2);
+            e.Property(x => x.Text).HasMaxLength(PatientExplanations.TextMax);
+            e.Property(x => x.SourcesJson).HasColumnType("jsonb");
+            e.Property(x => x.Model).HasMaxLength(120);
+            e.ToTable("PatientExplanations", t =>
+            {
+                t.HasCheckConstraint("ck_explanation_language", "\"Language\" IN ('en', 'ar')");
+                t.HasCheckConstraint("ck_explanation_share", "(\"SharedAt\" IS NULL) = (\"SharedBy\" IS NULL) AND (\"WithdrawnAt\" IS NULL) = (\"WithdrawnBy\" IS NULL) AND (\"WithdrawnAt\" IS NULL OR \"SharedAt\" IS NOT NULL) AND (\"FirstViewedAt\" IS NULL OR \"SharedAt\" IS NOT NULL)");
+            });
         });
     }
 }

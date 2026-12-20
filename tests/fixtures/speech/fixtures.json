@@ -1,0 +1,61 @@
+[
+  {
+    "id": "en-conversation", "language": "en", "purpose": "conversation",
+    "speech": [
+      ["dentist", "What brings you in today?"],
+      ["patient", "My back tooth on the lower left has been hurting for three days. It hurts when I drink something cold."],
+      ["dentist", "Any swelling or fever?"],
+      ["patient", "No swelling and no fever. I took paracetamol last night."],
+      ["dentist", "Are you allergic to any medicine?"],
+      ["patient", "Yes, I am allergic to penicillin."]
+    ],
+    "keywords": ["lower left", "three days|3 days", "cold", "no swelling", "no fever", "paracetamol", "allergic to penicillin"]
+  },
+  {
+    "id": "en-conversation-2", "language": "auto", "purpose": "conversation",
+    "speech": [
+      ["dentist", "When did the gums start bleeding?"],
+      ["patient", "About two weeks ago. They bleed when I brush my teeth, on the upper right side."],
+      ["dentist", "Do you take any blood thinners?"],
+      ["patient", "I take aspirin every morning. I would like to have the old crown checked as well."]
+    ],
+    "keywords": ["two weeks|2 weeks", "bleed", "brush", "upper right", "aspirin", "crown"]
+  },
+  {
+    "id": "en-chart", "language": "en", "purpose": "chart",
+    "speech": [
+      ["dentist", "Tooth 36, occlusal caries."],
+      ["dentist", "Tooth 46, mesial occlusal composite filling, existing."],
+      ["dentist", "Tooth 48, missing."],
+      ["dentist", "Tooth 11, zirconia crown, planned."]
+    ],
+    "commands": ["36|caries|O|existing|", "46|filling|MO|existing|Composite", "48|missing||existing|", "11|crown||planned|Zirconia"]
+  },
+  {
+    "id": "en-chart-2", "language": "en", "purpose": "chart",
+    "speech": [
+      ["dentist", "Tooth 26, root canal treatment, completed."],
+      ["dentist", "Teeth 37 and 38, distal caries."],
+      ["dentist", "Tooth 21, fracture."],
+      ["dentist", "Tooth 85, occlusal amalgam filling."]
+    ],
+    "commands": ["26|rct||completed|", "37|caries|D|existing|", "38|caries|D|existing|", "21|fracture||existing|", "85|filling|O|existing|Amalgam"]
+  },
+  {
+    "id": "en-not-chart", "language": "en", "purpose": "chart",
+    "speech": [
+      ["patient", "My tooth hurts and I think I need a crown. I am 36 years old."],
+      ["dentist", "Is there caries on tooth 36?"],
+      ["dentist", "No caries on tooth 16."]
+    ],
+    "commands": []
+  },
+  {"id":"ar-eg-fleurs-1606","language":"ar","purpose":"conversation","reference":"قام البرتغاليون بتدميرها وإعادة بنائها تحت اسم كازا برانكا فقط ليهجروها بعد زلزال 1755"},
+  {"id":"ar-eg-fleurs-1592","language":"ar","purpose":"conversation","reference":"عندما سافرت إلى الخارج في البداية ربما كان الناس صبورين ومتفهمين مع العلم أن المسافرين في بلد جديد بحاجة إلى التكيف"},
+  {"id":"ar-eg-fleurs-1610","language":"ar","purpose":"conversation","reference":"أصبحت مثلَ هذه الأشياء مجالاتٍ منفصلةٍ تركز على تقديم حلولٍ لمشاكل الحياة الحقيقيّة"},
+  {"id":"ar-eg-fleurs-1555","language":"ar","purpose":"conversation","reference":"في باحة الكنيسة توجد تماثيل رخامية بديعة للحمام فوق بعض المقابر"},
+  {"id":"ar-eg-fleurs-1656","language":"ar","purpose":"conversation","reference":"وقالت الشرطة إن الجثة بدت وكأنها كانت هناك منذ يوم تقريباً"},
+  {"id":"ar-eg-fleurs-1625","language":"ar","purpose":"conversation","reference":"يُقدم المغنون المشهورون عبر البلدة البهاجانات أو الأغاني الدينية لأقدام شري شيام"},
+  {"id":"ar-eg-fleurs-1524","language":"ar","purpose":"conversation","reference":"هناك الكثير من الآثار الاجتماعية والسياسية مثل استخدام النظام المتري والتحول من الاستبداد إلى النظام الجمهوري والقومية والاعتقاد بأن البلاد ملك للشعب وليس للحاكم وحده"},
+  {"id":"ar-eg-fleurs-1658","language":"ar","purpose":"conversation","reference":"أخفق عدد من الدول في الوصول لمنصة التتويج نظراً للتنافس على ثمانية عشر ميدالية فقط في كل اليوم"}
+]

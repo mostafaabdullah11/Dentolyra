@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ageFrom, formatDate, formatTime, todayIso } from '../../data/dates';
 import { clinicalApi, doctorApi, type VisitSummary } from '../../data/endpoints';
 import type { Appointment, Availability } from '../../data/model';
@@ -17,6 +17,7 @@ import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
 import { PatientTimeline } from '../../features/timeline/PatientTimeline';
+import { AskRecord } from '../../features/records/AskRecord';
 import { PatientChartView } from '../../features/chart/PatientChartView';
 import { PerioHistory } from '../../features/perio/PerioHistory';
 import { PatientPlans } from '../../features/plans/PatientPlans';
@@ -190,10 +191,17 @@ export function DoctorPatientRecordPage() {
   const timeline = useAsync(() => clinicalApi.timeline(patientId), [patientId, attempt, timelineTick], { keepPrevious: true });
   // The view is in the address (?view=scans), so links back from a scan or a plan land on the same tab.
   const [params, setParams] = useSearchParams();
+  // A source link to the appointments ("#appointments") scrolls to their table.
+  const { hash } = useLocation();
+  const loaded = state.status === 'success';
+  useEffect(() => {
+    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [hash, loaded]);
   const view = (RECORD_VIEWS.find((v) => v === params.get('view')) ?? 'timeline') as RecordView;
   const setView = (v: RecordView) => {
     if (v === 'timeline' && view !== 'timeline') setTimelineTick((t) => t + 1);
     const next = new URLSearchParams(params);
+    next.delete('event');
     if (v === 'timeline') next.delete('view');
     else next.set('view', v);
     setParams(next, { replace: true });
@@ -223,12 +231,18 @@ export function DoctorPatientRecordPage() {
             </Link>
             <div className="page-header">
               <PatientIdentity patient={patient} asHeading />
-              <div className="page-header__actions">{openVisit && <DoctorAppointmentAction appointment={openVisit} size="md" />}</div>
+              <div className="page-header__actions">
+                <Link to={`/doctor/patients/${patientId}/explain`} className={buttonClass('secondary')}>
+                  <Icon name="edit" size={16} /> Explain to the patient
+                </Link>
+                {openVisit && <DoctorAppointmentAction appointment={openVisit} size="md" />}
+              </div>
             </div>
             <div className="grid-main">
               <div className="stack">
                 <AllergyBanner history={history} />
                 <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
+                <AskRecord patientId={patientId} />
                 <Card
                   title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'plans' ? 'Treatment plans' : view === 'images' ? 'X-rays and photos' : view === 'scans' ? '3D scans' : 'Visit details'}
                   subtitle={
@@ -265,7 +279,7 @@ export function DoctorPatientRecordPage() {
                 >
                   {view === 'timeline' ? (
                     <Async state={timeline} loadingLabel="Loading timeline" rows={3}>
-                      {(data) => <PatientTimeline data={data} />}
+                      {(data) => <PatientTimeline data={data} focusId={params.get('event')} />}
                     </Async>
                   ) : view === 'chart' ? (
                     <PatientChartView patientId={patientId} />
@@ -287,7 +301,7 @@ export function DoctorPatientRecordPage() {
                     <EmptyState compact bare icon="file" title="No clinical visits yet" />
                   )}
                 </Card>
-                <Card title="Appointments" padded={false}>
+                <Card title="Appointments" padded={false} id="appointments">
                   <DataTable<Appointment>
                     caption="Appointments"
                     rows={appointments}
@@ -416,6 +430,7 @@ function VisitEntry({ v }: { v: VisitSummary }) {
         <div className="ai-record-note" aria-label="AI-assisted note">
           <Badge tone="sky">AI-assisted · approved by {v.assistantNote.approvedBy}</Badge>
           <p>{v.assistantNote.summary}</p>
+          {(v.assistantNote.patientReported?.length ?? 0) > 0 && <p className="field__hint">Patient-reported: {v.assistantNote.patientReported!.join('; ')}</p>}
           <p className="field__hint">
             {v.assistantNote.label}
             {v.assistantNote.editedByDoctor ? ' (edited before approval)' : ''} · {v.assistantNote.model}

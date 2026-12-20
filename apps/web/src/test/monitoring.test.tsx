@@ -30,4 +30,19 @@ describe('Review fixes — server response times for the clinical lead', () => {
     const slow = screen.getByRole('table', { name: 'Recent slow requests' });
     expect(within(slow).getByText('2210 ms')).toBeInTheDocument();
   });
+
+  it('says which AI writes drafts and whether clinical text leaves the clinic', async () => {
+    const speech = { model: 'Whisper', ok: true };
+    let status: unknown = { model: 'Qwen', server: false, external: false, ok: true, message: 'Ready on CPU.', approval: null, speech };
+    mockApi({ 'GET /api/audit': { items: [], nextBefore: null }, 'GET /api/audit/actions': [], 'GET /api/ops/ai': () => status });
+    renderApp('/doctor/audit', fakeSession('Doctor', true));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI' }));
+    expect(await screen.findByText('Nothing leaves this computer')).toBeInTheDocument();
+    expect(screen.getByText('Ready on CPU.')).toBeInTheDocument();
+    status = { model: 'big-model (ai.example.test)', server: true, external: true, ok: false, message: 'The AI server cannot be reached.', approval: 'Clinical lead, 1 Dec 2026', speech };
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText('Clinical text leaves the clinic')).toBeInTheDocument();
+    expect(screen.getByText(/Approval: Clinical lead, 1 Dec 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Not available')).toBeInTheDocument();
+  });
 });

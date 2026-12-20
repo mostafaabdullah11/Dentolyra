@@ -19,10 +19,28 @@ public sealed class FakeAssistantModel : Clinic.Api.Services.Assistant.IAssistan
     public bool IsAvailable { get; set; } = true;
     public string NextAnswer { get; set; } = "{}";
     public string? LastPrompt { get; private set; }
-    public Task<string> CompleteAsync(string system, string user, CancellationToken ct)
+    public string? Runtime { get; set; }
+    public Exception? Fail { get; set; }
+    public Task<string> CompleteAsync(string system, string user, CancellationToken ct, Clinic.Api.Services.Assistant.OutputFormat? format = null)
     {
         LastPrompt = system + Environment.NewLine + user;
-        return Task.FromResult(NextAnswer);
+        return Fail is { } ex ? Task.FromException<string>(ex) : Task.FromResult(NextAnswer);
+    }
+}
+
+/// <summary>TEST DOUBLE of the speech model: returns a scripted transcript.</summary>
+public sealed class FakeSpeechModel : Clinic.Api.Services.Speech.ISpeechModel
+{
+    public string Name => "speech-double";
+    public bool IsAvailable { get; set; } = true;
+    public Clinic.Api.Services.Speech.SpeechResult Next { get; set; } = new([], null);
+    public Exception? Fail { get; set; }
+    public string? LastLanguage { get; private set; }
+    public Clinic.Api.Services.Speech.SpeechPurpose LastPurpose { get; private set; }
+    public Task<Clinic.Api.Services.Speech.SpeechResult> TranscribeAsync(float[] samples, string language, Clinic.Api.Services.Speech.SpeechPurpose purpose, CancellationToken ct)
+    {
+        (LastLanguage, LastPurpose) = (language, purpose);
+        return Fail is { } ex ? Task.FromException<Clinic.Api.Services.Speech.SpeechResult>(ex) : Task.FromResult(Next);
     }
 }
 
@@ -52,6 +70,7 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
     public CapturingEmailSender Email { get; } = new();
     /// <summary>TEST DOUBLE ONLY: the product itself uses the real local model or reports "not available".</summary>
     public FakeAssistantModel Assistant { get; } = new();
+    public FakeSpeechModel Speech { get; } = new();
     protected virtual bool Reset => true;
     protected virtual string Environment => "Testing";
     protected virtual int AuthPerMinute => 1000;
@@ -71,6 +90,7 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimits:OtpPerMinute", "1000");
         builder.UseSetting("RateLimits:PublicPerMinute", "1000");
         builder.UseSetting("RateLimits:SearchPerMinute", "1000");
+        builder.UseSetting("RateLimits:SpeechPerMinute", "1000");
         builder.UseSetting("DataProtection:KeysPath", Path.Combine(Path.GetTempPath(), "dental-clinic-test-keys"));
         builder.ConfigureServices(s =>
         {
@@ -78,6 +98,8 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
             s.AddSingleton<IEmailSender>(Email);
             s.RemoveAll<Clinic.Api.Services.Assistant.IAssistantModel>();
             s.AddSingleton<Clinic.Api.Services.Assistant.IAssistantModel>(Assistant);
+            s.RemoveAll<Clinic.Api.Services.Speech.ISpeechModel>();
+            s.AddSingleton<Clinic.Api.Services.Speech.ISpeechModel>(Speech);
         });
     }
 

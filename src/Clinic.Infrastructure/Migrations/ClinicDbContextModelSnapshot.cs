@@ -172,6 +172,9 @@ namespace Clinic.Infrastructure.Migrations
                     b.Property<bool>("EditedByDoctor")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("FromConversation")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("GeneratedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -181,6 +184,10 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.Property<int>("GenerationMs")
                         .HasColumnType("integer");
+
+                    b.PrimitiveCollection<string[]>("LeftOut")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.PrimitiveCollection<string[]>("MissingInformation")
                         .IsRequired()
@@ -197,6 +204,10 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("PatientReported")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<string>("Plan")
                         .IsRequired()
@@ -810,6 +821,69 @@ namespace Clinic.Infrastructure.Migrations
                     b.HasIndex("Phone");
 
                     b.ToTable("Patients", "clinic");
+                });
+
+            modelBuilder.Entity("Clinic.Domain.PatientExplanation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ApprovedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("EditedByDoctor")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("FirstViewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("SharedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SharedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourcesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(6000)
+                        .HasColumnType("character varying(6000)");
+
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("WithdrawnBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientId");
+
+                    b.ToTable("PatientExplanations", "clinic", t =>
+                        {
+                            t.HasCheckConstraint("ck_explanation_language", "\"Language\" IN ('en', 'ar')");
+
+                            t.HasCheckConstraint("ck_explanation_share", "(\"SharedAt\" IS NULL) = (\"SharedBy\" IS NULL) AND (\"WithdrawnAt\" IS NULL) = (\"WithdrawnBy\" IS NULL) AND (\"WithdrawnAt\" IS NULL OR \"SharedAt\" IS NOT NULL) AND (\"FirstViewedAt\" IS NULL OR \"SharedAt\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Clinic.Domain.PatientIdentityChange", b =>
@@ -2141,6 +2215,15 @@ namespace Clinic.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Clinic.Domain.PatientExplanation", b =>
+                {
+                    b.HasOne("Clinic.Domain.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

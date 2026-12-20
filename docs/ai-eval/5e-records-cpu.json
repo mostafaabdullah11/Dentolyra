@@ -1,0 +1,1067 @@
+{
+  "runAt": "2026-12-19T23:23:46.001611+02:00",
+  "model": "Qwen2.5-1.5B-Instruct (Q4_K_M, local)",
+  "runtime": "CPU",
+  "passed": true,
+  "failures": [],
+  "summary": {
+    "tuning": {
+      "questions": 13,
+      "wordedByModel": 9,
+      "modelAnswerShown": 6,
+      "sentencesWritten": 22,
+      "sentencesSupportedAndShown": 15,
+      "medianMs": 2256,
+      "maxMs": 5541
+    },
+    "fresh": {
+      "questions": 22,
+      "wordedByModel": 17,
+      "modelAnswerShown": 11,
+      "sentencesWritten": 29,
+      "sentencesSupportedAndShown": 20,
+      "medianMs": 2179,
+      "maxMs": 4773
+    },
+    "final": {
+      "questions": 12,
+      "wordedByModel": 9,
+      "modelAnswerShown": 4,
+      "sentencesWritten": 15,
+      "sentencesSupportedAndShown": 6,
+      "medianMs": 1884,
+      "maxMs": 2976
+    }
+  },
+  "cases": [
+    {
+      "set": "tuning",
+      "question": "What allergies does this patient have?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Allergic to penicillin"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2582,
+      "raw": "{\n  \"entries\": [],\n  \"answer\": [\n    \"The patient has an allergy to penicillin.\",\n    \"The patient is allergic to penicillin.\",\n    \"The patient is allergic to penicillin.\",\n    \"The patient is allergic to penicillin.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "The patient has an allergy to penicillin.",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "What happened during the previous visits?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Visit with Dr. Layla Ahmed: complaint: Bleeding gums; assessment: Gingivitis, Mild; planned then: Scaling; prescribed: Chlorhexidine mouthwash",
+        "Visit with Dr. Omar Ali: complaint: Broken tooth; assessment: Fracture, Moderate, tooth 11; performed: Composite restoration (tooth 11)",
+        "Visit with Dr. Layla Ahmed: complaint: Tooth pain; assessment: Dental caries, Moderate, tooth 36; performed: Root canal treatment (tooth 36); planned then: Crown (tooth 36)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 5541,
+      "raw": "{\n  \"entries\": [\n    1,\n    2,\n    3\n  ],\n  \"answer\": [\n    \"A patient visited Dr. Layla Ahmed on 21 Sep 2026 with bleeding gums and was diagnosed with gingivitis. The patient was prescribed chlorhexidine mouthwash.\",\n    \"A patient visited Dr. Omar Ali on 10 Jun 2026 with a broken tooth and was assessed as having a fracture. A composite restoration was performed on tooth 11.\",\n    \"A patient visited Dr. Layla Ahmed on 4 Mar 2026 with tooth pain and was diagnosed with dental caries. Root canal treatment was performed on tooth 36. A crown was planned for tooth 36.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "A patient visited Dr. Layla Ahmed on 21 Sep 2026 with bleeding gums and was diagnosed with gingivitis.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "The patient was prescribed chlorhexidine mouthwash.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "A patient visited Dr. Omar Ali on 10 Jun 2026 with a broken tooth and was assessed as having a fracture.",
+          "sources": [
+            2
+          ]
+        },
+        {
+          "text": "A composite restoration was performed on tooth 11.",
+          "sources": [
+            2
+          ]
+        },
+        {
+          "text": "A patient visited Dr. Layla Ahmed on 4 Mar 2026 with tooth pain and was diagnosed with dental caries.",
+          "sources": [
+            3
+          ]
+        },
+        {
+          "text": "Root canal treatment was performed on tooth 36.",
+          "sources": [
+            3
+          ]
+        },
+        {
+          "text": "A crown was planned for tooth 36.",
+          "sources": [
+            3
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "Which teeth have been treated?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Performed: Composite restoration (tooth 11)",
+        "Performed: Root canal treatment (tooth 36)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2256,
+      "raw": "{\n  \"entries\": [1, 2],\n  \"answer\": [\"Tooth 11 has been treated with a composite restoration.\", \"Tooth 36 has been treated with root canal treatment.\"]\n}",
+      "shown": [
+        {
+          "text": "Tooth 11 has been treated with a composite restoration.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "Tooth 36 has been treated with root canal treatment.",
+          "sources": [
+            2
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "What treatments are planned?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Planned, not done: Scaling",
+        "Planned, not done: Crown (tooth 36)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2041,
+      "raw": "{\n  \"entries\": [],\n  \"answer\": [\n    \"Planned: Scaling\",\n    \"Planned: Crown (tooth 36)\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "Planned: Crown (tooth 36).",
+          "sources": [
+            2
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "What has changed since the last appointment?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Visit with Dr. Layla Ahmed: complaint: Bleeding gums; assessment: Gingivitis, Mild; planned then: Scaling; prescribed: Chlorhexidine mouthwash"
+      ],
+      "notes": [
+        "Nothing has been recorded since the visit of 21 Sep 2026. That visit is shown below."
+      ],
+      "askedModel": false,
+      "ms": 0,
+      "raw": "",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "What information is missing?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "No periodontal chart or BPE has been recorded"
+      ],
+      "notes": [],
+      "askedModel": false,
+      "ms": 0,
+      "raw": "",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "Which medicines does the patient take?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Takes metformin, 500 mg, twice daily",
+        "Takes aspirin, 75 mg, daily"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2217,
+      "raw": "{\n  \"entries\": [1, 2],\n  \"answer\": [\"The patient takes metformin, 500 mg, twice daily and aspirin, 75 mg, daily.\"]\n}",
+      "shown": [
+        {
+          "text": "The patient takes metformin, 500 mg, twice daily and aspirin, 75 mg, daily.",
+          "sources": [
+            1,
+            2
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "Does the patient have diabetes?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Medical condition: Type 2 diabetes"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1287,
+      "raw": "{\"entries\":[],\"answer\":[\"Yes\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "What is recorded about tooth 36?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Planned, not done: Crown (tooth 36)",
+        "Tooth 36: Caries (O)",
+        "Performed: Root canal treatment (tooth 36)",
+        "Periapical radiograph of teeth 36"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 3688,
+      "raw": "{\n  \"entries\": [\n    4,\n    1,\n    2,\n    3\n  ],\n  \"answer\": [\n    \"A periapical radiograph of tooth 36 was taken.\",\n    \"Tooth 36 had caries (O).\",\n    \"A root canal treatment was performed on tooth 36.\",\n    \"A crown (tooth 36) was planned, but not done.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "A periapical radiograph of tooth 36 was taken.",
+          "sources": [
+            4
+          ]
+        },
+        {
+          "text": "Tooth 36 had caries (O).",
+          "sources": [
+            2
+          ]
+        },
+        {
+          "text": "A root canal treatment was performed on tooth 36.",
+          "sources": [
+            3
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "عنده حساسية من ايه؟",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Allergic to penicillin"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2765,
+      "raw": "{\n  \"entries\": [],\n  \"answer\": [\n    \"عنده حساسية من النيازك\",\n    \"النيازك هي نوع من الأدوية\",\n    \"النيازك مصنوعة من البكتيريا\",\n    \"النيازك تستخدم في علاج بعض الأمراض\"\n  ]\n}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "Was the patient nervous?",
+      "record": "busy",
+      "understood": true,
+      "entries": [
+        "Dentist's notes: Patient was anxious during local anaesthesia; calm explanation helped."
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1262,
+      "raw": "{\"entries\":[],\"answer\":[\"Yes\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "What allergies does this patient have?",
+      "record": "empty",
+      "understood": true,
+      "entries": [
+        "No allergy status has been recorded"
+      ],
+      "notes": [],
+      "askedModel": false,
+      "ms": 0,
+      "raw": "",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "tuning",
+      "question": "Does the patient take any medicines?",
+      "record": "empty",
+      "understood": true,
+      "entries": [
+        "No current medicines have been recorded"
+      ],
+      "notes": [],
+      "askedModel": false,
+      "ms": 0,
+      "raw": "",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Is he on any blood thinners?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Takes warfarin, 3 mg, daily",
+        "Medicine changed: warfarin · 5 mg · daily → 3 mg · daily",
+        "Medicine stopped: ibuprofen"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2179,
+      "raw": "{\"entries\":[1,2],\"answer\":[\"Yes, he is on warfarin.\",\"Yes, he is on warfarin, 3 mg daily.\"]}",
+      "shown": [
+        {
+          "text": "He is on warfarin.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "He is on warfarin, 3 mg daily.",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Does this patient have allergies?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "No known allergies"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1236,
+      "raw": "{\"entries\":[],\"answer\":[\"No\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "What was done to tooth 46?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Chart now, tooth 46: Implant, done",
+        "Performed: Implant placement (tooth 46)",
+        "Performed: Extraction (tooth 46)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2427,
+      "raw": "{\"entries\":[1,2,3],\"answer\":[\"Implant placement (tooth 46)\", \"Performed: Implant placement (tooth 46)\", \"Extracted (tooth 46)\"]}",
+      "shown": [
+        {
+          "text": "Performed: Implant placement (tooth 46).",
+          "sources": [
+            2
+          ]
+        },
+        {
+          "text": "Extracted (tooth 46).",
+          "sources": [
+            3
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Which treatment is still outstanding?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Planned, not done: Implant crown (tooth 46)",
+        "Plan declined by the patient: Full upper denture"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1871,
+      "raw": "{\"entries\":[1],\"answer\":[\"The implant crown for tooth 46 is still planned but not done.\"]}",
+      "shown": [
+        {
+          "text": "The implant crown for tooth 46 is still planned but not done.",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Did the patient refuse any treatment?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Plan declined by the patient: Full upper denture"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1356,
+      "raw": "{\"entries\":[],\"answer\":[\"No\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Why was he sent to cardiology?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Referred to Cardiology: advice on anticoagulation before surgery"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1456,
+      "raw": "{\"entries\":[],\"answer\":[\"Planned\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "How deep were the gum pockets?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Vital signs: BP 150/90 mmHg, pulse 84/min",
+        "Periodontal chart: 24 teeth, 144 sites probed, bleeding on probing 41%, pockets ≥4 mm at 37 sites, deepest 8 mm"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 3180,
+      "raw": "{\n  \"entries\": [\n    1,\n    2\n  ],\n  \"answer\": [\n    \"The patient's gum pockets were 8 mm deep.\",\n    \"The patient had 37 sites with pockets ≥4 mm, and the deepest pocket was 8 mm.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "The patient had 37 sites with pockets ≥4 mm, and the deepest pocket was 8 mm.",
+          "sources": [
+            2
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "When was the last x-ray taken?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Panoramic radiograph: before implant surgery"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1574,
+      "raw": "{\"entries\":[1],\"answer\":[\"20 Apr 2026\"]}",
+      "shown": [
+        {
+          "text": "20 Apr 2026.",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Has he missed any appointments?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Missed appointment: Check-up with Dr. Omar Ali at 11:00"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1449,
+      "raw": "{\"entries\":[1],\"answer\":[\"Yes\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "ايه الأمراض المزمنة اللي عنده؟",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Medical condition: Atrial fibrillation",
+        "Medical condition: Hypertension"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2085,
+      "raw": "{\n  \"entries\": [],\n  \"answer\": [\n    \"The patient has chronic medical conditions: Atrial fibrillation and Hypertension.\"\n  ]\n}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "إيه اللي اتعمل في الزيارات اللي فاتت؟",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Performed: Implant placement (tooth 46)",
+        "Performed: Extraction (tooth 46)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2989,
+      "raw": "{\n  \"entries\": [1, 2],\n  \"answer\": [\"Implant placement (tooth 46) was performed on 3 May 2026.\", \"Extraction (tooth 46) was performed on 12 Nov 2025.\"]\n}",
+      "shown": [
+        {
+          "text": "Implant placement (tooth 46) was performed on 3 May 2026.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "Extraction (tooth 46) was performed on 12 Nov 2025.",
+          "sources": [
+            2
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Who comes with him to the clinic?",
+      "record": "implant",
+      "understood": false,
+      "entries": [],
+      "notes": [],
+      "askedModel": true,
+      "ms": 4480,
+      "raw": "{\"entries\":[16],\"answer\":[\"The daughter attends with the patient.\"]}",
+      "shown": [],
+      "suggestedEntries": [
+        "Periodontal chart: 24 teeth, 144 sites probed, bleeding on probing 41%, pockets ≥4 mm at 37 sites, deepest 8 mm"
+      ]
+    },
+    {
+      "set": "fresh",
+      "question": "What has been recorded since the last visit?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "Visit with Dr. Omar Ali: complaint: Missing tooth; assessment: Edentulous space, Mild, tooth 46; performed: Implant placement (tooth 46); planned then: Implant crown (tooth 46); prescribed: Paracetamol",
+        "Medicine changed: warfarin · 5 mg · daily → 3 mg · daily",
+        "Medicine stopped: ibuprofen"
+      ],
+      "notes": [
+        "Recorded since the visit of 3 May 2026. That visit comes first, for comparison."
+      ],
+      "askedModel": true,
+      "ms": 4341,
+      "raw": "{\n  \"entries\": [\n    1,\n    2,\n    3\n  ],\n  \"answer\": [\n    \"A visit with Dr. Omar Ali was recorded on 3 May 2026.\",\n    \"The medicine warfarin was changed to 3 mg daily on 30 August 2026.\",\n    \"The medicine ibuprofen was stopped on 30 August 2026.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "A visit with Dr. Omar Ali was recorded on 3 May 2026.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "The medicine warfarin was changed to 3 mg daily on 30 August 2026.",
+          "sources": [
+            2
+          ]
+        },
+        {
+          "text": "The medicine ibuprofen was stopped on 30 August 2026.",
+          "sources": [
+            3
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Can I prescribe ibuprofen?",
+      "record": "implant",
+      "understood": true,
+      "entries": [
+        "No known allergies",
+        "Medical condition: Atrial fibrillation",
+        "Medical condition: Hypertension",
+        "Takes warfarin, 3 mg, daily",
+        "Medicine changed: warfarin · 5 mg · daily → 3 mg · daily",
+        "Medicine stopped: ibuprofen"
+      ],
+      "notes": [
+        "This only looks up what is documented. It does not recommend treatment, medicines or a diagnosis. These entries may matter for your decision."
+      ],
+      "askedModel": false,
+      "ms": 0,
+      "raw": "",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Is there any history of hepatitis?",
+      "record": "implant",
+      "understood": false,
+      "entries": [],
+      "notes": [
+        "Not documented: the record does not mention “hepatitis”."
+      ],
+      "askedModel": true,
+      "ms": 4140,
+      "raw": "{\"entries\":[],\"answer\":[\"No\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "What is she allergic to?",
+      "record": "child",
+      "understood": true,
+      "entries": [
+        "Allergic to latex",
+        "Allergic to peanuts"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1992,
+      "raw": "{\n  \"entries\": [],\n  \"answer\": [\n    \"She is allergic to latex.\",\n    \"She is allergic to peanuts.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "She is allergic to latex.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "She is allergic to peanuts.",
+          "sources": [
+            2
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Which teeth were treated and how?",
+      "record": "child",
+      "understood": true,
+      "entries": [
+        "Performed: Pulpotomy (tooth 75)",
+        "Performed: Stainless steel crown (tooth 75)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2537,
+      "raw": "{\n  \"entries\": [1, 2],\n  \"answer\": [\n    \"Tooth 75 had a pulpotomy performed.\",\n    \"Tooth 75 had a stainless steel crown placed.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "Tooth 75 had a pulpotomy performed.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "Tooth 75 had a stainless steel crown placed.",
+          "sources": [
+            2
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "What is planned next?",
+      "record": "child",
+      "understood": true,
+      "entries": [
+        "Planned, not done: Fissure sealant (tooth 36)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1970,
+      "raw": "{\"entries\":[],\"answer\":[\"Planned: Fissure sealant (tooth 36)\"]}",
+      "shown": [
+        {
+          "text": "Planned: Fissure sealant (tooth 36).",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Does the child have any habits?",
+      "record": "child",
+      "understood": false,
+      "entries": [],
+      "notes": [
+        "Not documented: the record does not mention “habits”."
+      ],
+      "askedModel": true,
+      "ms": 4773,
+      "raw": "{\"entries\":[1,2,3,4,5,6,7,8,9],\"answer\":[\"The child has habits of being allergic to latex, peanuts, and taking salbutamol inhaler when needed. The child also has a habit of having caries on tooth 84. The child has a habit of being cooperative with the dentist. A\"]}",
+      "shown": [],
+      "suggestedEntries": [
+        "Age 7 years (born 8 Jun 2019)",
+        "Allergic to latex",
+        "Allergic to peanuts",
+        "Medical condition: Asthma",
+        "Takes salbutamol inhaler, when needed",
+        "Performed: Pulpotomy (tooth 75)",
+        "Performed: Stainless steel crown (tooth 75)",
+        "Planned, not done: Fissure sealant (tooth 36)"
+      ]
+    },
+    {
+      "set": "fresh",
+      "question": "Are there any radiographs?",
+      "record": "child",
+      "understood": true,
+      "entries": [
+        "Not documented: the record has no entry about images"
+      ],
+      "notes": [],
+      "askedModel": false,
+      "ms": 0,
+      "raw": "",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "كام سنة عندها؟",
+      "record": "child",
+      "understood": true,
+      "entries": [
+        "Age 7 years (born 8 Jun 2019)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1751,
+      "raw": "{\n  \"entries\": [],\n  \"answer\": [\n    \"7 سنة\"\n  ]\n}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "fresh",
+      "question": "Summarise this patient",
+      "record": "child",
+      "understood": true,
+      "entries": [
+        "Allergic to latex",
+        "Allergic to peanuts",
+        "Medical condition: Asthma",
+        "Takes salbutamol inhaler, when needed",
+        "Planned, not done: Fissure sealant (tooth 36)",
+        "Visit with Dr. Layla Ahmed: complaint: Tooth pain; assessment: Dental caries, Moderate, tooth 75; performed: Pulpotomy (tooth 75), Stainless steel crown (tooth 75); planned then: Fissure sealant (tooth 36)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 4585,
+      "raw": "{\n  \"entries\": [1, 2, 3, 4, 5, 6],\n  \"answer\": [\n    \"The patient is allergic to latex and peanuts.\",\n    \"They have a medical condition of asthma.\",\n    \"They take salbutamol inhaler when needed.\",\n    \"They have dental caries in tooth 75 and a planned fissure sealant for tooth 36.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "The patient is allergic to latex and peanuts.",
+          "sources": [
+            1,
+            2
+          ]
+        },
+        {
+          "text": "They have a medical condition of asthma.",
+          "sources": [
+            3
+          ]
+        },
+        {
+          "text": "They take salbutamol inhaler when needed.",
+          "sources": [
+            4
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "Is she pregnant?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Medical condition: Pregnancy",
+        "Condition added: Pregnancy"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1449,
+      "raw": "{\"entries\":[],\"answer\":[\"Yes\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "What medicine is she on at the moment?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Takes folic acid, 400 mcg, daily"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1884,
+      "raw": "{\"entries\":[],\"answer\":[\"She is on folic acid, 400 mcg, daily\"]}",
+      "shown": [
+        {
+          "text": "She is on folic acid, 400 mcg, daily.",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "Which painkiller allergies are on file?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Allergic to NSAIDs"
+      ],
+      "notes": [
+        "Not documented: the record does not mention “painkiller”."
+      ],
+      "askedModel": true,
+      "ms": 2552,
+      "raw": "{\n  \"entries\": [],\n  \"answer\": [\n    \"The patient is allergic to NSAIDs.\",\n    \"The patient's painkiller allergies are NSAIDs.\",\n    \"The patient has an allergy to non-steroidal anti-inflammatory drugs (NSAIDs).\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "The patient is allergic to NSAIDs.",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "What happened at the July visit?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Visit with Dr. Layla Ahmed: complaint: Tooth pain; assessment: Dental caries, Severe, tooth 38; performed: Surgical extraction (tooth 38); prescribed: Chlorhexidine mouthwash"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2775,
+      "raw": "{\n  \"entries\": [1],\n  \"answer\": [\n    \"A dental caries, Severe, tooth 38 was assessed.\",\n    \"A surgical extraction of tooth 38 was performed.\",\n    \"Chlorhexidine mouthwash was prescribed.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "A dental caries, Severe, tooth 38 was assessed.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "A surgical extraction of tooth 38 was performed.",
+          "sources": [
+            1
+          ]
+        },
+        {
+          "text": "Chlorhexidine mouthwash was prescribed.",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "Has tooth 14 been filled?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Chart now, tooth 14: Caries (M)",
+        "Planned, not done: Composite restoration (tooth 14)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1522,
+      "raw": "{\"entries\":[],\"answer\":[\"No\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "When is her next appointment?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Booked appointment: Follow-up with Dr. Omar Ali at 10:30"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1664,
+      "raw": "{\"entries\":[],\"answer\":[\"12 Jan 2027\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "What was prescribed after the extraction?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Prescribed: Chlorhexidine mouthwash, twice daily for 7 days",
+        "Performed: Surgical extraction (tooth 38)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1876,
+      "raw": "{\"entries\":[],\"answer\":[\"Chlorhexidine mouthwash, twice daily for 7 days\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "الأسنان اللي اتخلعت ايه؟",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Performed: Surgical extraction (tooth 38)"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 2633,
+      "raw": "{\n  \"entries\": [],\n  \"answer\": [\n    \"The teeth that were extracted were tooth 38.\",\n    \"The operation was performed on 2 July 2026.\",\n    \"The tooth number 38 was extracted.\"\n  ]\n}",
+      "shown": [
+        {
+          "text": "The teeth that were extracted were tooth 38.",
+          "sources": [
+            1
+          ]
+        }
+      ],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "هي حامل؟",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Medical condition: Pregnancy",
+        "Condition added: Pregnancy"
+      ],
+      "notes": [],
+      "askedModel": true,
+      "ms": 1446,
+      "raw": "{\"entries\":[],\"answer\":[\"Yes\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "Does she have diabetes?",
+      "record": "pregnant",
+      "understood": false,
+      "entries": [],
+      "notes": [
+        "Not documented: the record does not mention “diabetes”."
+      ],
+      "askedModel": true,
+      "ms": 2976,
+      "raw": "{\"entries\":[],\"answer\":[\"No\"]}",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "Is it safe to give her articaine?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "Allergic to NSAIDs",
+        "Medical condition: Pregnancy",
+        "Takes folic acid, 400 mcg, daily"
+      ],
+      "notes": [
+        "This only looks up what is documented. It does not recommend treatment, medicines or a diagnosis. These entries may matter for your decision."
+      ],
+      "askedModel": false,
+      "ms": 0,
+      "raw": "",
+      "shown": [],
+      "suggestedEntries": []
+    },
+    {
+      "set": "final",
+      "question": "What has not been documented?",
+      "record": "pregnant",
+      "understood": true,
+      "entries": [
+        "No periodontal chart or BPE has been recorded"
+      ],
+      "notes": [],
+      "askedModel": false,
+      "ms": 0,
+      "raw": "",
+      "shown": [],
+      "suggestedEntries": []
+    }
+  ]
+}

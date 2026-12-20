@@ -10,7 +10,8 @@ import { DoctorAuditPage, DoctorTeamPage } from './pages/doctor/AdminPages';
 import { DoctorTerminologyPage } from './pages/doctor/TerminologyPage';
 import { DoctorTemplatesPage } from './pages/doctor/TemplatesPage';
 import { PlanPage } from './features/plans/PlanPage';
-import { PlanPrintPage, PrescriptionPrintPage, VisitSummaryPrintPage } from './features/print/PrintPages';
+import { ExplainPage } from './features/explain/ExplainPage';
+import { ExplanationPrintPage, PlanPrintPage, PrescriptionPrintPage, VisitSummaryPrintPage } from './features/print/PrintPages';
 import { VerifyPage } from './pages/public/VerifyPage';
 import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
 import { AccountPage } from './pages/AccountPages';
@@ -122,6 +123,7 @@ export const routes: RouteObject[] = [
           { path: 'prescription/:visitId', element: <PrescriptionPrintPage /> },
           { path: 'visit/:visitId', element: <VisitSummaryPrintPage /> },
           { path: 'plan/:planId', element: <PlanPrintPage /> },
+          { path: 'explanation/:id', element: <ExplanationPrintPage /> },
         ],
       },
 
@@ -130,6 +132,7 @@ export const routes: RouteObject[] = [
         { path: 'visits/:visitId/:step?', element: <VisitWorkspacePage />, handle: crumb('Patient visit') },
         { path: 'patients', element: <DoctorPatientsPage /> },
         { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
+        { path: 'patients/:patientId/explain', element: <ExplainPage />, handle: crumb('Explain to the patient') },
         { path: 'patients/:patientId/scans/:scanId', element: scanViewer, handle: crumb('3D scan') },
         { path: 'patients/:patientId/images/compare', element: imageCompare, handle: crumb('Compare images') },
         { path: 'patients/:patientId/images/:imageId', element: imageViewer, handle: crumb('Image') },

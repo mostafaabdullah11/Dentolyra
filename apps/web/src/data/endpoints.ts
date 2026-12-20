@@ -135,6 +135,18 @@ export interface PerformanceSnapshot {
   recentSlow: { at: string; method: string; route: string; status: number; ms: number }[];
 }
 
+export interface AiProviderStatus {
+  model: string;
+  /** A configured server instead of the model inside the API. */
+  server: boolean;
+  /** Text is sent to another computer. */
+  external: boolean;
+  ok: boolean;
+  message: string;
+  approval: string | null;
+  speech: { model: string; ok: boolean };
+}
+
 /** Clinical lead only. */
 export const auditApi = {
   list: (filters: { action?: string; from?: IsoDate; to?: IsoDate; before?: number }) =>
@@ -144,6 +156,7 @@ export const auditApi = {
   actions: () => api.get<string[]>('/api/audit/actions'),
   emergencyAccess: () => api.get<EmergencyGrant[]>('/api/audit/emergency-access'),
   performance: () => api.get<PerformanceSnapshot>('/api/ops/performance'),
+  ai: () => api.get<AiProviderStatus>('/api/ops/ai'),
 };
 
 export const portalApi = {
@@ -297,6 +310,8 @@ export interface RecordAssistantNote {
   model: string;
   summary: string;
   subjective: string;
+  /** What the patient said in the conversation (scribe); empty for older notes. */
+  patientReported?: string[];
   objective: string;
   assessment: string;
   plan: string;
@@ -490,21 +505,159 @@ export interface AssistantNote {
   plan: string;
   missingInformation: string[];
   suggestedQuestions: string[];
+  /** What the patient said in the conversation the doctor entered (the conversation itself is never stored). */
+  patientReported: string[];
+  fromConversation: boolean;
+  /** Scribe: drafted statements nobody made; removed from the note, listed until the doctor approves. */
+  leftOut: string[];
   safetyWarnings: string[];
   editedByDoctor: boolean;
   approvedAt: string | null;
   approvedBy: string | null;
 }
 
-export type AssistantEdit = Pick<AssistantNote, 'summary' | 'subjective' | 'objective' | 'assessment' | 'plan' | 'missingInformation' | 'suggestedQuestions'>;
+export type AssistantEdit = Pick<AssistantNote, 'summary' | 'subjective' | 'objective' | 'assessment' | 'plan' | 'missingInformation' | 'suggestedQuestions' | 'patientReported'>;
 
-/** Local AI clinical assistant (doctor only; output needs the doctor's approval). */
+/** AI clinical assistant (doctor only; output needs the doctor's approval). */
 export const assistantApi = {
-  status: (visitId: string) => api.get<{ available: boolean; model: string; notes: AssistantNote[] }>(`/api/visits/${visitId}/assistant`),
+  status: (visitId: string) => api.get<{ available: boolean; unavailable?: string | null; external?: boolean; model: string; notes: AssistantNote[] }>(`/api/visits/${visitId}/assistant`),
   // Local AI generation can take minutes on a CPU; the server enforces its own queue and generation limits.
-  generate: (visitId: string) => api.post<AssistantNote>(`/api/visits/${visitId}/assistant/generate`, undefined, { timeoutMs: 0 }),
+  // The optional conversation is sent for this generation only; the server never stores it.
+  generate: (visitId: string, transcript?: string, signal?: AbortSignal) =>
+    api.post<AssistantNote>(`/api/visits/${visitId}/assistant/generate`, transcript?.trim() ? { transcript } : undefined, { timeoutMs: 0, signal }),
   approve: (visitId: string, noteId: string, edit: AssistantEdit) => api.put<AssistantNote>(`/api/visits/${visitId}/assistant/${noteId}/approve`, edit),
   discard: (visitId: string, noteId: string) => api.post<void>(`/api/visits/${visitId}/assistant/${noteId}/discard`),
+};
+
+/* ---------------- Voice input (Phase 5d) ---------------- */
+export interface SpeechLine {
+  text: string;
+  /** Seconds into the recording. */
+  start: number;
+  end: number;
+  /** The recogniser had low confidence: check this line. */
+  unsure: boolean;
+  /** A guess; the dentist corrects it. */
+  speaker: 'doctor' | 'patient';
+}
+
+export interface ChartCommandResult {
+  commands: { tooth: number; condition: string; surfaces: string; status: 'existing' | 'planned' | 'completed'; material: string | null; finding: string; heard: string; statusAssumed: boolean }[];
+  notUnderstood: { heard: string; reason: string }[];
+}
+
+/** Local speech-to-text (visit author only). Recordings and recognised text are never stored by the server. */
+export const speechApi = {
+  status: (visitId: string) => api.get<{ available: boolean; model: string; runtime: string | null; maxConversationSeconds: number; maxChartSeconds: number }>(`/api/visits/${visitId}/speech`),
+  transcribe: (visitId: string, purpose: 'conversation' | 'chart', language: 'auto' | 'ar' | 'en', consent: boolean, wav: Blob, signal?: AbortSignal) =>
+    api.post<{ lines: SpeechLine[]; language: string | null; seconds: number; ms: number }>(`/api/visits/${visitId}/speech/transcribe?purpose=${purpose}&language=${language}&consent=${consent}`, undefined, { file: wav, timeoutMs: 0, signal }),
+  chartCommands: (visitId: string, text: string) => api.post<ChartCommandResult>(`/api/visits/${visitId}/speech/chart-commands`, { text }),
+};
+
+/** One documented fact; `link` opens the place it comes from. */
+export interface RecordFact {
+  number: number;
+  text: string;
+  kind: 'current' | 'past' | 'planned' | 'missing' | 'conflict';
+  date: string | null;
+  source: string;
+  link: string | null;
+}
+export interface RecordAnswer {
+  patient: string;
+  understood: boolean;
+  /** The facts were picked by the AI, not found by the rules. */
+  suggested: boolean;
+  notes: string[];
+  facts: RecordFact[];
+  more: number;
+  answer: { text: string; sources: number[] }[];
+  canAskAi: boolean;
+  /** The AI is an outside service, not on this clinic's computer. */
+  external?: boolean;
+  model: string | null;
+  generationMs: number | null;
+  problem: string | null;
+}
+
+/** Questions about one patient's record; neither question nor answer is stored. */
+export const recordQuestionApi = {
+  ask: (patientId: string, question: string, ai: boolean, signal?: AbortSignal) => api.post<RecordAnswer>(`/api/doctor/patients/${patientId}/ask`, { question, ai }, { timeoutMs: ai ? 0 : undefined, signal }),
+};
+
+/* ---------------- Explanations for the patient (Phase 5f) ---------------- */
+export interface ExplainFact {
+  key: string;
+  kind: 'found' | 'noted' | 'planned' | 'proposed' | 'done';
+  text: string;
+  date: string | null;
+  source: string;
+  link: string;
+  /** The record disagrees about this tooth. */
+  conflict: string | null;
+  /** The clinic has a fixed plain-language text for this term. */
+  explained: boolean;
+}
+export interface ExplainSource {
+  kind: ExplainFact['kind'];
+  text: string;
+  date: string | null;
+  source: string;
+  link: string;
+}
+/** Not stored on the server: `draft` is sealed and goes back with the approval. */
+export interface ExplainDraft {
+  draft: string;
+  language: 'en' | 'ar';
+  standard: string;
+  /** Null when the AI was not used or its wording was not good enough. */
+  worded: string | null;
+  model: string | null;
+  generationMs: number | null;
+  gaps: string[];
+  sources: ExplainSource[];
+  problem: string | null;
+}
+export interface SavedExplanation {
+  id: string;
+  language: 'en' | 'ar';
+  text: string;
+  model: string | null;
+  editedByDoctor: boolean;
+  approvedAt: string;
+  approvedBy: string;
+  sources: ExplainSource[];
+  sharedAt: string | null;
+  withdrawnAt: string | null;
+  firstViewedAt: string | null;
+}
+export interface ExplainPageData {
+  patient: { id: string; fullName: string; code: string };
+  aiAvailable: boolean;
+  aiExternal?: boolean;
+  maxItems: number;
+  hasPortal: boolean;
+  facts: ExplainFact[];
+  saved: SavedExplanation[];
+}
+export interface PortalExplanation {
+  id: string;
+  language: 'en' | 'ar';
+  text: string;
+  writtenOn: string;
+  sharedOn: string;
+  dentist: string;
+  isNew: boolean;
+}
+export const explanationApi = {
+  page: (patientId: string) => api.get<ExplainPageData>(`/api/doctor/patients/${patientId}/explanations`),
+  draft: (patientId: string, keys: string[], language: 'en' | 'ar', signal?: AbortSignal) =>
+    api.post<ExplainDraft>(`/api/doctor/patients/${patientId}/explanations/draft`, { keys, language, ai: language === 'en' }, { timeoutMs: 0, signal }),
+  approve: (patientId: string, draft: string, text: string, usedAi: boolean) => api.post<SavedExplanation>(`/api/doctor/patients/${patientId}/explanations`, { draft, text, usedAi }),
+  one: (id: string) => api.get<{ patient: ExplainPageData['patient']; explanation: SavedExplanation }>(`/api/doctor/explanations/${id}`),
+  share: (id: string) => api.post<void>(`/api/doctor/explanations/${id}/share`),
+  withdraw: (id: string) => api.post<void>(`/api/doctor/explanations/${id}/withdraw`),
+  portal: (patientId: string) => api.get<PortalExplanation[]>(`/api/portal/explanations?patientId=${encodeURIComponent(patientId)}`),
 };
 
 /* ---------------- Visit templates (Phase 2d) ---------------- */

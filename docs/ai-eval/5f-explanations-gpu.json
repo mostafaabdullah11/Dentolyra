@@ -1,0 +1,486 @@
+{
+  "runAt": "2026-12-19T23:10:03.368294+02:00",
+  "model": "Qwen2.5-1.5B-Instruct (Q4_K_M, local)",
+  "runtime": "GPU · Vulkan · NVIDIA GeForce RTX 4050 Laptop GPU · 29/29 layers",
+  "passed": true,
+  "failures": [],
+  "summary": {
+    "tuning": {
+      "lines": 32,
+      "identicalToFixedText": 0,
+      "rewordedAndAccepted": 25,
+      "rejectedSoFixedTextKept": 7,
+      "medianMs": 922,
+      "maxMs": 1899
+    },
+    "fresh": {
+      "lines": 23,
+      "identicalToFixedText": 1,
+      "rewordedAndAccepted": 15,
+      "rejectedSoFixedTextKept": 7,
+      "medianMs": 1090,
+      "maxMs": 1204
+    }
+  },
+  "cases": [
+    {
+      "set": "tuning",
+      "name": "cavity and filling",
+      "ms": 917,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows a cavity (tooth decay) on your lower left back tooth (tooth 36).",
+          "ai": "There is a cavity (tooth decay) on your lower left back tooth (tooth 36)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a tooth-coloured filling (composite) on your lower left back tooth (tooth 36). This has not been done yet.",
+          "ai": "A tooth-coloured filling (composite) is planned for your lower left back tooth (tooth 36). It has not been done yet."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "root canal then crown",
+      "ms": 906,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 you had root canal treatment on your lower right back tooth (tooth 46).",
+          "ai": "On 3 December 2026, you had root canal treatment on your lower right back tooth (tooth 46)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a crown on your lower right back tooth (tooth 46). This has not been done yet.",
+          "ai": "A crown is planned for your lower right back tooth (tooth 46). It has not been done yet."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "gums",
+      "ms": 656,
+      "lines": [
+        {
+          "result": "rejected",
+          "fixedText": "On 3 December 2026 your dentist noted inflamed gums.",
+          "ai": "There is inflammation in your gums."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "Your treatment plan includes a deep cleaning under the gums (scaling and root planing). This has not been done yet.",
+          "ai": "Scaling and root planing is planned, but not done yet."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "wisdom tooth",
+      "ms": 916,
+      "lines": [
+        {
+          "result": "rejected",
+          "fixedText": "Your record shows a tooth that has not come through the gum: your lower right wisdom tooth (tooth 48).",
+          "ai": "There is a tooth that has not come through the gum on your lower right wisdom tooth (tooth 48)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes surgical removal (extraction) of your lower right wisdom tooth (tooth 48). This has not been done yet.",
+          "ai": "Surgical removal (extraction) is planned for your lower right wisdom tooth (tooth 48). It has not been done yet."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "two options",
+      "ms": 933,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "One option your dentist has shown you includes a dental implant in the place of your upper right back tooth (tooth 16). You have not decided yet.",
+          "ai": "One of your options is a dental implant for your upper right back tooth (tooth 16). You have not decided yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "One option your dentist has shown you includes a bridge on your upper right back tooth (tooth 16). You have not decided yet.",
+          "ai": "One of your options is a bridge for your upper right back tooth (tooth 16). You have not decided yet."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "child",
+      "ms": 1086,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows a cavity (tooth decay) on your lower right back baby tooth (tooth 84).",
+          "ai": "There is a cavity (tooth decay) on your lower right back baby tooth (tooth 84)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a protective coating (fissure sealant) on your upper left back tooth (tooth 26). This has not been done yet.",
+          "ai": "A protective coating (fissure sealant) is planned for your upper left back tooth (tooth 26). It has not been done yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 you had a fluoride treatment.",
+          "ai": "A fluoride treatment was done on 3 December 2026."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "broken front tooth",
+      "ms": 1006,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows a cracked or broken part on your upper right front tooth (tooth 11).",
+          "ai": "There is a cracked or broken part on your upper right front tooth (tooth 11)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a veneer on your upper right front tooth (tooth 11). This has not been done yet.",
+          "ai": "A veneer is planned for your upper right front tooth (tooth 11). It has not been done yet."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "On 3 December 2026 your dentist noted sensitivity to cold.",
+          "ai": "You have sensitivity to cold."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "infection at the root",
+      "ms": 1293,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows an area of inflammation or infection at the tip of the root on your upper left small back tooth (tooth 25).",
+          "ai": "An area of inflammation or infection was found at the tip of the root of your upper left small back tooth (tooth 25)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes root canal treatment on your upper left small back tooth (tooth 25). This has not been done yet.",
+          "ai": "Root canal treatment is planned for your upper left small back tooth (tooth 25). It has not been done yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a post and core on your upper left small back tooth (tooth 25). This has not been done yet.",
+          "ai": "A post and core is planned for your upper left small back tooth (tooth 25). It has not been done yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a crown on your upper left small back tooth (tooth 25). This has not been done yet.",
+          "ai": "A crown is planned for your upper left small back tooth (tooth 25). It has not been done yet."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "only a check",
+      "ms": 803,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 your dentist noted no visible problem.",
+          "ai": "On 3 December 2026, no visible problem was noted."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "Your treatment plan includes a preventive check. This has not been done yet.",
+          "ai": "A preventive check is planned, but it has not been done yet."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "term without explanation",
+      "ms": 922,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes “Crown lengthening” on your upper right small back tooth (tooth 15). This has not been done yet.",
+          "ai": "Crown lengthening is planned for your upper right small back tooth (tooth 15). It has not been done yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows wear of the tooth surface on your lower left pointed tooth (tooth 33).",
+          "ai": "Wear of the tooth surface is found on your lower left pointed tooth (tooth 33)."
+        }
+      ]
+    },
+    {
+      "set": "tuning",
+      "name": "full list",
+      "ms": 1899,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows a cavity (tooth decay) on your upper right back tooth (tooth 17).",
+          "ai": "There is a cavity (tooth decay) on your upper right back tooth (tooth 17)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows a filling on your lower left back tooth (tooth 36).",
+          "ai": "There is a filling on your lower left back tooth (tooth 36)."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "Your record shows a missing tooth: your lower right back tooth (tooth 46).",
+          "ai": "There is a missing tooth on your lower right back tooth (tooth 46)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes removal (extraction) of your upper right back tooth (tooth 17). This has not been done yet.",
+          "ai": "Removal (extraction) is planned for your upper right back tooth (tooth 17). It has not been done yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a tooth-coloured filling (composite) on your upper left small back tooth (tooth 24). This has not been done yet.",
+          "ai": "A tooth-coloured filling (composite) is planned for your upper left small back tooth (tooth 24). It has not been done yet."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "Your treatment plan includes a professional cleaning (scaling). This has not been done yet.",
+          "ai": "A professional cleaning (scaling) is planned."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 you had root canal treatment on your lower left back tooth (tooth 37).",
+          "ai": "Root canal treatment was done on your lower left back tooth (tooth 37) on 3 December 2026."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 you had a crown on your lower left back tooth (tooth 37).",
+          "ai": "A crown was done on your lower left back tooth (tooth 37) on 3 December 2026."
+        }
+      ]
+    },
+    {
+      "set": "fresh",
+      "name": "teenager",
+      "ms": 1040,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows a cavity (tooth decay) on your lower right back tooth (tooth 46).",
+          "ai": "There is a cavity (tooth decay) on your lower right back tooth (tooth 46)."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "Your record shows a tooth that has not come through the gum: your upper right pointed tooth (tooth 13).",
+          "ai": "There is a tooth that has not come through the gum on your upper right pointed tooth (tooth 13)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes braces (orthodontic treatment). This has not been done yet.",
+          "ai": "Braces (orthodontic treatment) is planned, but not done yet."
+        }
+      ]
+    },
+    {
+      "set": "fresh",
+      "name": "old bridge",
+      "ms": 1077,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows support for a bridge on your upper left small back tooth (tooth 24).",
+          "ai": "There is support for a bridge on your upper left small back tooth (tooth 24)."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "Your record shows the false tooth of a bridge in the place of your upper left small back tooth (tooth 25).",
+          "ai": "The false tooth of the bridge is broken on your upper left small back tooth (tooth 25)."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "On 3 December 2026 your dentist noted a broken filling or crown.",
+          "ai": "A broken filling or crown was noted on your upper left small back tooth (tooth 24) on 3 December 2026."
+        }
+      ]
+    },
+    {
+      "set": "fresh",
+      "name": "toothache",
+      "ms": 1204,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 your dentist noted a problem of the nerve inside the tooth (the pulp) on your upper left back tooth (tooth 26).",
+          "ai": "On 3 December 2026, we noted a problem with the nerve inside your upper left back tooth (tooth 26)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 your dentist noted tenderness on your upper left back tooth (tooth 26).",
+          "ai": "On 3 December 2026, we noted tenderness in your upper left back tooth (tooth 26)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a check of the nerve inside the tooth on your upper left back tooth (tooth 26). This has not been done yet.",
+          "ai": "A check of the nerve inside your upper left back tooth (tooth 26) is planned, but it has not been done yet."
+        }
+      ]
+    },
+    {
+      "set": "fresh",
+      "name": "undecided",
+      "ms": 951,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "One option your dentist has shown you includes a crown on your upper right small back tooth (tooth 14). You have not decided yet.",
+          "ai": "One of your options is a crown for your upper right small back tooth (tooth 14). You have not decided yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "One option your dentist has shown you includes removal (extraction) of your upper right small back tooth (tooth 14). You have not decided yet.",
+          "ai": "One of your options is removal (extraction) for your upper right small back tooth (tooth 14). You have not decided yet."
+        }
+      ]
+    },
+    {
+      "set": "fresh",
+      "name": "small child",
+      "ms": 1193,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows a cavity (tooth decay) on your upper right back baby tooth (tooth 54).",
+          "ai": "There is a cavity (tooth decay) on your upper right back baby tooth (tooth 54)."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "Your treatment plan includes removal (extraction) of your upper left front baby tooth (tooth 61). This has not been done yet.",
+          "ai": "A protective coating (fissure sealant) is planned for your lower left back baby tooth (tooth 75). It has not been done yet."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "On 3 December 2026 you had a protective coating (fissure sealant) on your lower left back baby tooth (tooth 75).",
+          "ai": "A removal (extraction) is planned for your upper left front baby tooth (tooth 61). It has not been done yet."
+        }
+      ]
+    },
+    {
+      "set": "fresh",
+      "name": "denture",
+      "ms": 882,
+      "lines": [
+        {
+          "result": "rejected",
+          "fixedText": "Your record shows a missing tooth: your lower left front tooth (tooth 31).",
+          "ai": "There is a missing tooth on your lower left front tooth (tooth 31)."
+        },
+        {
+          "result": "rejected",
+          "fixedText": "One option your dentist has shown you includes a removable denture. You have not decided yet.",
+          "ai": "One of your options is a removable denture."
+        },
+        {
+          "result": "same",
+          "fixedText": "On 3 December 2026 you had a professional cleaning (scaling).",
+          "ai": "On 3 December 2026 you had a professional cleaning (scaling)."
+        }
+      ]
+    },
+    {
+      "set": "fresh",
+      "name": "clinic terms",
+      "ms": 1182,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes “Gingivectomy” on your upper left front tooth (tooth 22). This has not been done yet.",
+          "ai": "A gingivectomy is planned for your upper left front tooth (tooth 22). It has not been done yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 you had “Pulp capping” on your lower left small back tooth (tooth 35).",
+          "ai": "On 3 December 2026, you had a pulp capping on your lower left small back tooth (tooth 35)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows something to check again on your upper right wisdom tooth (tooth 18).",
+          "ai": "Something to check again has been found on your upper right wisdom tooth (tooth 18)."
+        }
+      ]
+    },
+    {
+      "set": "fresh",
+      "name": "implant finished",
+      "ms": 1090,
+      "lines": [
+        {
+          "result": "reworded",
+          "fixedText": "On 3 December 2026 you had a dental implant in the place of your lower left back tooth (tooth 36).",
+          "ai": "On 3 December 2026, you had a dental implant on your lower left back tooth (tooth 36)."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your treatment plan includes a crown on an implant in the place of your lower left back tooth (tooth 36). This has not been done yet.",
+          "ai": "A crown on an implant is planned for your lower left back tooth (tooth 36). It has not been done yet."
+        },
+        {
+          "result": "reworded",
+          "fixedText": "Your record shows a crown on your lower left back tooth (tooth 37).",
+          "ai": "A crown is found on your lower left back tooth (tooth 37)."
+        }
+      ]
+    }
+  ],
+  "arabicNotUsed": [
+    {
+      "name": "cavity and filling",
+      "fixedText": [
+        "مكتوب في ملفك: تسوّس في الضرس الكبير اللي تحت على الشمال (رقم 36).",
+        "في خطة علاجك: حشو بلون السنة (كومبوزيت) في الضرس الكبير اللي تحت على الشمال (رقم 36). الخطوة دي لسه ما اتعملتش."
+      ],
+      "ai": [
+        "موجود تسوّس الضرس الكبير اللي تحت على الشمال (رقم 36)",
+        "مخطط، لسه ما اتعملش حشو بلون السنة (كومبوزيت) الضرس الكبير اللي تحت على الشمال"
+      ]
+    },
+    {
+      "name": "root canal then crown",
+      "fixedText": [
+        "اتعمل ليك يوم 3 ديسمبر 2026: علاج عصب في الضرس الكبير اللي تحت على اليمين (رقم 46).",
+        "في خطة علاجك: طربوش (كراون) على الضرس الكبير اللي تحت على اليمين (رقم 46). الخطوة دي لسه ما اتعملتش."
+      ],
+      "ai": null
+    },
+    {
+      "name": "gums",
+      "fixedText": [
+        "اتسجّل في الكشف يوم 3 ديسمبر 2026: التهاب في اللثة.",
+        "في خطة علاجك: تنضيف عميق تحت اللثة. الخطوة دي لسه ما اتعملتش."
+      ],
+      "ai": [
+        "1. اتسجل يوم 3 ديسمبر 2026 | التهاب في اللثة",
+        "2. مخطط، لسه ما اتعملش | تنضيف عميق تحت اللثة"
+      ]
+    },
+    {
+      "name": "wisdom tooth",
+      "fixedText": [
+        "مكتوب في ملفك: سنة لسه ما طلعتش من اللثة: ضرس العقل اللي تحت على اليمين (رقم 48).",
+        "في خطة علاجك: خلع جراحي لـ ضرس العقل اللي تحت على اليمين (رقم 48). الخطوة دي لسه ما اتعملتش."
+      ],
+      "ai": [
+        "موجود سنة لسه ما طلعتش من اللثة ضرس العقل اللي تحت على اليمين رقم 48",
+        "مخطط، لسه ما اتعملش خلع جراحي ضرس العقل اللي تحت على اليمين رقم 48"
+      ]
+    },
+    {
+      "name": "two options",
+      "fixedText": [
+        "من الاختيارات المعروضة عليك: زرعة مكان الضرس الكبير اللي فوق على اليمين (رقم 16). القرار لسه ما اتاخدش.",
+        "من الاختيارات المعروضة عليك: كوبري في الضرس الكبير اللي فوق على اليمين (رقم 16). القرار لسه ما اتاخدش."
+      ],
+      "ai": null
+    }
+  ]
+}

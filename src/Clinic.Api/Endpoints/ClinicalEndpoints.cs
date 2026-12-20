@@ -685,7 +685,7 @@ public static class Clinical
             var n = g.First();
             return (object)new
             {
-                n.Id, label = "AI-assisted note, reviewed and approved by the doctor", n.Model, n.Summary, n.Subjective, n.Objective, n.Assessment, n.Plan,
+                n.Id, label = "AI-assisted note, reviewed and approved by the doctor", n.Model, n.Summary, n.Subjective, n.PatientReported, n.Objective, n.Assessment, n.Plan,
                 n.EditedByDoctor, n.ApprovedAt, approvedBy = n.ApprovedBy is { } a ? names.GetValueOrDefault(a) : null,
             };
         });

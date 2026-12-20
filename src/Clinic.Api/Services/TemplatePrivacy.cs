@@ -13,21 +13,21 @@ namespace Clinic.Api.Services;
 public static partial class TemplatePrivacy
 {
     [GeneratedRegex(@"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", RegexOptions.IgnoreCase)]
-    private static partial Regex Email();
+    internal static partial Regex Email();
 
     /// <summary>Eight or more digits, optionally separated by spaces, dots or dashes (phone, national ID, file numbers).</summary>
     [GeneratedRegex(@"(?<![\w])\+?\d(?:[\s.\-]?\d){7,}(?![\w])")]
-    private static partial Regex LongNumber();
+    internal static partial Regex LongNumber();
 
     [GeneratedRegex(@"\bP-?\d{3,}\b", RegexOptions.IgnoreCase)]
-    private static partial Regex ChartCode();
+    internal static partial Regex ChartCode();
 
     /// <summary>Calendar dates such as 12/03/2026, 3-12-26 or 2026-12-03.</summary>
     [GeneratedRegex(@"\b(?:\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2})\b")]
-    private static partial Regex Date();
+    internal static partial Regex Date();
 
     [GeneratedRegex(@"\b(?:Mr|Mrs|Ms|Miss|Mx)\.?\s+\p{Lu}\p{Ll}+")]
-    private static partial Regex Honorific();
+    internal static partial Regex Honorific();
 
     public static string? Kind(string text)
     {

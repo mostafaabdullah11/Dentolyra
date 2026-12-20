@@ -18,7 +18,7 @@ async function handToDoctor(patientName: string) {
   if (a.status === 'CheckedIn') await reception.post(`${API}/api/appointments/${a.id}/send-to-doctor`, { headers: H, data: { version: a.version } });
 }
 
-test('AI clinical assistant: generate with the real local model, edit, approve and save', async ({ page }) => {
+test('AI clinical scribe: conversation + record → SOAP draft with the real local model, edit, approve and save', async ({ page }) => {
   test.skip(!fs.existsSync(MODEL), 'Local AI model not installed (run setup-ai-model.ps1) — the assistant correctly reports "not available".');
   test.setTimeout(300_000);
   await handToDoctor('Maya Hassan');
@@ -37,22 +37,41 @@ test('AI clinical assistant: generate with the real local model, edit, approve a
   await page.getByRole('button', { name: 'AI assistant' }).click();
   const dialog = page.getByRole('dialog', { name: 'AI clinical assistant' });
   await expect(dialog.getByText(/Qwen2\.5-1\.5B-Instruct.*runs on this clinic server/)).toBeVisible();
+  // Scribe: a pasted conversation (synthetic). The patient denies the penicillin allergy the record lists.
+  await dialog.getByLabel(/Conversation \(optional\)/).fill(
+    'Doctor: What brings you in?\nPatient: My name is Maya. The tooth on the left hurts when I drink something cold, since three days. I don\'t have any allergies.',
+  );
   await dialog.getByRole('button', { name: 'Generate' }).click();
   const summary = dialog.getByLabel('Patient summary');
   await expect(summary).toBeVisible({ timeout: 240_000 });
   expect((await summary.inputValue()).length).toBeGreaterThan(20);
+  await expect(dialog.getByText(/the patient said they have no allergies, but the record lists Penicillin/)).toBeVisible();
+  await expect(dialog.getByText(/the patient described the left side, but the booking reason says right/)).toBeVisible();
+  const reported = dialog.getByRole('region', { name: 'Patient-reported (from the conversation)' });
+  await expect(reported).toBeVisible();
+  // What was said stays next to the draft, and Objective comes from the record, not from the conversation.
+  await expect(dialog.getByRole('region', { name: 'Conversation for comparison' })).toContainText('since three days');
+  await expect(dialog.getByLabel('Objective (findings)')).toHaveValue(/^Findings: Visible cavity\./);
+  await reported.getByLabel('Item 1').fill('Pain with cold drinks, left side (corrected in place)');
   await expect(dialog.getByRole('region', { name: 'Suggested examination questions' })).toBeVisible();
   await expect(dialog.getByRole('region', { name: 'Missing information' })).toBeVisible();
 
   // The doctor edits before approving.
   await summary.fill(`${await summary.inputValue()} Reviewed with patient.`);
+  await reported.getByLabel(/Add to patient-reported/).fill('Cold sensitivity for three days (doctor-confirmed wording)');
+  await reported.getByRole('button', { name: 'Add' }).click();
   await dialog.getByRole('button', { name: 'Approve & save' }).click();
   await expect(page.getByText('AI-assisted note approved and saved')).toBeVisible();
   await expect(dialog.getByText(/Approved by Dr\. Layla Ahmed · edited/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).first().click();
 
   await steps.getByRole('link', { name: /Review & sign/ }).click();
-  await expect(page.getByRole('region', { name: 'Approved AI-assisted note' })).toContainText('Reviewed with patient.');
+  const approved = page.getByRole('region', { name: 'Approved AI-assisted note' });
+  await expect(approved).toContainText('Reviewed with patient.');
+  await expect(approved).toContainText('corrected in place');
+  await expect(approved).toContainText('Cold sensitivity for three days (doctor-confirmed wording)');
+  // The record itself (allergies) was not changed by the conversation.
+  await expect(bar.getByText('Allergy: Penicillin')).toBeVisible();
 });
 
 test('primary (child) dentition: 20 FDI teeth, finding saved on tooth 84', async ({ page }) => {

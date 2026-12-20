@@ -448,6 +448,12 @@ public sealed class AssistantNote
     public string Plan { get; set; } = "";
     public string[] MissingInformation { get; set; } = [];
     public string[] SuggestedQuestions { get; set; } = [];
+    /// <summary>What the patient said in the conversation the doctor entered (scribe). The conversation itself is never stored.</summary>
+    public string[] PatientReported { get; set; } = [];
+    /// <summary>Scribe: drafted statements nobody made, removed from the note and shown until the doctor decides; cleared on approval.</summary>
+    public string[] LeftOut { get; set; } = [];
+    /// <summary>True when the draft was generated with a conversation.</summary>
+    public bool FromConversation { get; set; }
     public string[] SafetyWarnings { get; set; } = [];
     public bool EditedByDoctor { get; set; }
     public DateTimeOffset? ApprovedAt { get; set; }

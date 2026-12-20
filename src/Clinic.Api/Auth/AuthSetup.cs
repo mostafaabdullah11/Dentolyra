@@ -126,7 +126,7 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
 {
     public const string ContentSecurityPolicy =
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; " +
-        "connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+        "connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
     public Task InvokeAsync(HttpContext ctx)
     {
@@ -134,7 +134,7 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
         h["X-Content-Type-Options"] = "nosniff";
         h["X-Frame-Options"] = "DENY";
         h["Referrer-Policy"] = "no-referrer";
-        h["Permissions-Policy"] = "camera=(), geolocation=(), payment=()";
+        h["Permissions-Policy"] = "camera=(), geolocation=(), payment=(), microphone=(self)";
         h["Content-Security-Policy"] = ContentSecurityPolicy;
         if (ctx.Request.Path.StartsWithSegments("/api")) h.CacheControl = "no-store";
         return next(ctx);

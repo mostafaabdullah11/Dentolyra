@@ -13,6 +13,7 @@ import { webglAvailable } from '../odontogram/webgl';
 import type { SurfaceLetter } from '../odontogram/scene3d';
 import type { StepProps } from '../visit/VisitSteps';
 import { ToothImages } from '../imaging/ToothImages';
+import { VoiceCharting } from '../voice/VoiceCharting';
 import { StepIntro } from '../visit/VisitSteps';
 import {
   CONDITIONS,
@@ -82,6 +83,7 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
     setFailure(m);
     setView('2d');
   }, []);
+  const [voice, setVoice] = useState(false);
   /** A surface clicked on the 3D model, waiting for the editor to pick it up. */
   const [surfaceHint, setSurfaceHint] = useState<{ tooth: number; letter: SurfaceLetter } | null>(null);
   const select3d = useCallback((tooth: number, surface?: SurfaceLetter) => {
@@ -148,6 +150,28 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
           ]}
         />
       </div>
+      {!readOnly && !voice && (
+        <div>
+          <Button variant="soft" size="sm" icon={<Icon name="mic" size={16} />} onClick={() => setVoice(true)}>
+            Chart by voice
+          </Button>
+        </div>
+      )}
+      {!readOnly && voice && (
+        <VoiceCharting
+          visitId={visit.id}
+          chart={state}
+          onClose={() => setVoice(false)}
+          onAdd={(entries) => {
+            entries.forEach((entry) => dispatch({ type: 'addChartEntry', entry }));
+            const tooth = entries[0]?.tooth;
+            if (!tooth) return;
+            setSelected(tooth);
+            if (entries.some((e) => e.tooth >= 51) && dentition === 'permanent') setDentition('mixed');
+            else if (entries.some((e) => e.tooth < 51) && dentition === 'primary') setDentition('mixed');
+          }}
+        />
+      )}
       {!has3d && <span className="field__hint">3D is not available on this device; the 2D chart is fully equivalent.</span>}
       {failure && <Alert tone="warning">{failure} Showing the 2D chart instead — your entries are unchanged.</Alert>}
       <div className="chart-layout">

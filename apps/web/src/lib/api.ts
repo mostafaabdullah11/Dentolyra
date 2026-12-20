@@ -55,6 +55,8 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
+  /** Sends this file as the request body instead of JSON (its type becomes the content type). */
+  file?: Blob;
   signal?: AbortSignal;
   /** Don't trigger the global sign-out on 401 (sign-in endpoints). */
   quiet401?: boolean;
@@ -65,13 +67,14 @@ export interface RequestOptions {
 export const READ_TIMEOUT_MS = 30_000;
 export const WRITE_TIMEOUT_MS = 60_000;
 
-export async function apiRequest<T>(path: string, { method = 'GET', body, signal, quiet401, timeoutMs }: RequestOptions = {}): Promise<T> {
+export async function apiRequest<T>(path: string, { method = 'GET', body, file, signal, quiet401, timeoutMs }: RequestOptions = {}): Promise<T> {
   // A request must never hang forever: a stalled connection becomes a clear, retryable error.
   const limit = timeoutMs ?? (method === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
   const timer = limit > 0 ? AbortSignal.timeout(limit) : undefined;
   const combined = signal && timer ? AbortSignal.any([signal, timer]) : (signal ?? timer);
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (file) headers['Content-Type'] = file.type;
+  else if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET') headers['X-Requested-With'] = 'DentalClinic';
 
   let res: Response;
@@ -80,7 +83,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, signal
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? (method === 'GET' ? undefined : '{}') : JSON.stringify(body),
+      body: file ? file : body === undefined ? (method === 'GET' ? undefined : '{}') : JSON.stringify(body),
       signal: combined,
     });
   } catch (err) {

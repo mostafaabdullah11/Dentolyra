@@ -16,6 +16,7 @@ import { Async, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { BookingWizard } from '../../features/booking/BookingWizard';
 import { SlotPicker } from '../../features/booking/SlotPicker';
+import { PortalExplanations } from '../../features/explain/PortalExplanations';
 import { PortalPlans } from '../../features/plans/PortalPlans';
 
 export type Me = Awaited<ReturnType<typeof portalApi.me>>;
@@ -403,6 +404,7 @@ export function PatientCarePlanPage() {
           ) : (
             <div className="grid-main">
               <div className="stack">
+              <PortalExplanations patientId={link.patientId} />
               {care.data?.plans?.length ? <PortalPlans plans={care.data.plans} /> : null}
               <Card title={`Care milestones · ${link.fullName}`}>
                 <Async state={care}>

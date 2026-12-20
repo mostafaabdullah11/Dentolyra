@@ -271,7 +271,7 @@ describe('AI clinical assistant (doctor approval required)', () => {
     summary: 'Adult with lower-right tooth pain; penicillin allergy documented.', subjective: 'Tooth pain.', objective: 'Not recorded',
     assessment: 'Not recorded', plan: 'Not recorded', missingInformation: ['Pain duration'], suggestedQuestions: ['How long have you had the pain?'],
     safetyWarnings: ['Contains medication or prescription wording. The assistant may not prescribe — remove it unless you entered it yourself.'],
-    editedByDoctor: false, approvedAt: null, approvedBy: null,
+    editedByDoctor: false, approvedAt: null, approvedBy: null, patientReported: [] as string[], leftOut: [] as string[], fromConversation: false,
   };
 
   it('generate → edit → approve & save sends the doctor-edited content', async () => {
@@ -289,7 +289,7 @@ describe('AI clinical assistant (doctor approval required)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'AI assistant' }));
     const dialog = await screen.findByRole('dialog', { name: 'AI clinical assistant' });
     expect(within(dialog).getByText(/AI draft · needs your approval/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/never sent to the model/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/removed before anything reaches the model/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Generate' }));
 
     const summary = await within(dialog).findByLabelText('Patient summary');
@@ -302,6 +302,77 @@ describe('AI clinical assistant (doctor approval required)', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve & save' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/approve'))).toBe(true));
     expect(calls.find((c) => c.url.endsWith('/approve'))!.body).toMatchObject({ summary: 'Edited by doctor.', missingInformation: [] });
+  });
+
+  it('scribe: sends the conversation once, shows patient-reported items separately and saves only what the doctor approves', async () => {
+    let generated = false;
+    const scribed = { ...note, fromConversation: true, patientReported: ['Pain with cold drinks', 'Worried about losing the tooth'], leftOut: ['Pain for three weeks', 'Took amoxicillin'], safetyWarnings: ['Conflict: the patient said they have no allergies, but the record lists Penicillin. Confirm with the patient; nothing in the record was changed.'] };
+    const { calls } = mockApi({
+      'GET /api/visits/v1': visitDetail(),
+      'GET /api/visits/v1/assistant': () => jsonResponse({ available: true, model: note.model, notes: generated ? [scribed] : [] }),
+      'POST /api/visits/v1/assistant/generate': () => {
+        generated = true;
+        return jsonResponse(scribed);
+      },
+      'PUT /api/visits/v1/assistant/n1/approve': { ...scribed, status: 'Approved', editedByDoctor: true, approvedBy: 'Dr. Layla Ahmed', approvedAt: '2026-12-04T07:01:00Z' },
+    });
+    renderApp('/doctor/visits/v1/history', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI assistant' }));
+    const dialog = await screen.findByRole('dialog', { name: 'AI clinical assistant' });
+    await userEvent.type(await within(dialog).findByLabelText(/Conversation \(optional\)/),'Patient: it hurts with cold drinks');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Generate' }));
+
+    const reported = await within(dialog).findByRole('region', { name: 'Patient-reported (from the conversation)' });
+    expect(within(reported).getByDisplayValue('Pain with cold drinks')).toBeInTheDocument();
+    expect(within(dialog).getByText(/conflicts|record lists Penicillin/)).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/generate'))!.body).toEqual({ transcript: 'Patient: it hurts with cold drinks' });
+    // The conversation stays on screen for comparison.
+    expect(within(within(dialog).getByRole('region', { name: 'Conversation for comparison' })).getByText('Patient: it hurts with cold drinks')).toBeInTheDocument();
+    await userEvent.click(within(reported).getByRole('button', { name: 'Remove: Worried about losing the tooth' }));
+    // Correct an entry in place; put back one statement the checks left out.
+    const first = within(reported).getByLabelText('Item 1');
+    await userEvent.clear(first);
+    await userEvent.type(first, 'Pain with cold water');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Patient said this: Pain for three weeks' }));
+    expect(within(dialog).queryByRole('button', { name: 'Patient said this: Pain for three weeks' })).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve & save' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/approve'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('/approve'))!.body).toMatchObject({ patientReported: ['Pain with cold water', 'Pain for three weeks'] });
+    expect(JSON.stringify(calls.find((c) => c.url.endsWith('/approve'))!.body)).not.toContain('it hurts with cold drinks');
+  });
+
+  it('scribe: after a reload the conversation is gone and can be pasted again to compare', async () => {
+    mockApi({
+      'GET /api/visits/v1': visitDetail(),
+      'GET /api/visits/v1/assistant': () => jsonResponse({ available: true, model: note.model, notes: [{ ...note, fromConversation: true, patientReported: ['Pain'] }] }),
+    });
+    renderApp('/doctor/visits/v1/history', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI assistant' }));
+    const dialog = await screen.findByRole('dialog', { name: 'AI clinical assistant' });
+    expect(await within(dialog).findByLabelText(/Conversation \(not saved\)/)).toHaveValue('');
+    expect(within(dialog).queryByRole('region', { name: 'Left out of the draft' })).not.toBeInTheDocument();
+  });
+
+  it('scribe: a running generation can be cancelled and nothing is saved', async () => {
+    const { fetchMock, calls } = mockApi({
+      'GET /api/visits/v1': visitDetail(),
+      'GET /api/visits/v1/assistant': () => jsonResponse({ available: true, model: note.model, notes: [] }),
+    });
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((input: string, init: RequestInit = {}) =>
+      String(input).includes('/assistant/generate')
+        ? new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
+        : original(input, init),
+    );
+    renderApp('/doctor/visits/v1/history', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI assistant' }));
+    const dialog = await screen.findByRole('dialog', { name: 'AI clinical assistant' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Generate' }));
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText(/Generation cancelled/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Generate' })).toBeEnabled();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/assistant/generate'))).toBe(true);
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]); // no approve or discard
   });
 
   it('says so plainly when the local model is not installed (nothing simulated)', async () => {
