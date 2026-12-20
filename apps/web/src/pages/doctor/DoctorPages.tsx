@@ -24,6 +24,7 @@ import { PatientTimeline } from '../../features/timeline/PatientTimeline';
 import { AskRecord } from '../../features/records/AskRecord';
 import { PatientChartView } from '../../features/chart/PatientChartView';
 import { PerioHistory } from '../../features/perio/PerioHistory';
+import { SpecialtyFollowUps, SpecialtyHistory } from '../../features/specialty/SpecialtyHistory';
 import { PatientPlans } from '../../features/plans/PatientPlans';
 import { ImageLibrary } from '../../features/imaging/ImageLibrary';
 import { ScanLibrary } from '../../features/scans/ScanLibrary';
@@ -183,7 +184,7 @@ function EmergencyAccessForm({ patient, onGranted }: { patient: { id: string; co
 }
 
 /* ---------------- Patient record ---------------- */
-const RECORD_VIEWS = ['timeline', 'chart', 'perio', 'visits', 'plans', 'images', 'scans'] as const;
+const RECORD_VIEWS = ['timeline', 'chart', 'perio', 'specialty', 'visits', 'plans', 'images', 'scans'] as const;
 type RecordView = (typeof RECORD_VIEWS)[number];
 
 export function DoctorPatientRecordPage() {
@@ -249,7 +250,7 @@ export function DoctorPatientRecordPage() {
                 <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
                 <AskRecord patientId={patientId} />
                 <Card
-                  title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'plans' ? 'Treatment plans' : view === 'images' ? 'X-rays and photos' : view === 'scans' ? '3D scans' : 'Visit details'}
+                  title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'specialty' ? 'Specialist care' : view === 'plans' ? 'Treatment plans' : view === 'images' ? 'X-rays and photos' : view === 'scans' ? '3D scans' : 'Visit details'}
                   subtitle={
                     view === 'timeline'
                       ? 'Visits, treatment, prescriptions, history changes, appointments and record access, newest first. Built from the record itself.'
@@ -257,6 +258,8 @@ export function DoctorPatientRecordPage() {
                         ? 'The chart after any signed visit. Compare two visits or play the history.'
                       : view === 'perio'
                         ? 'Six-point charts from signed visits. Pick a chart and compare it with any other.'
+                      : view === 'specialty'
+                        ? 'One record per treatment: its stages, measurements over time, images and visits.'
                       : view === 'plans'
                         ? 'Multi-visit plans with alternatives, the patient’s signed decision and progress from signed visits.'
                       : view === 'images'
@@ -274,6 +277,7 @@ export function DoctorPatientRecordPage() {
                         { value: 'timeline', label: 'Timeline' },
                         { value: 'chart', label: 'Dental chart' },
                         { value: 'perio', label: 'Periodontal' },
+                        { value: 'specialty', label: 'Specialist care' },
                         { value: 'visits', label: 'Visit details' },
                         { value: 'plans', label: 'Treatment plans' },
                         { value: 'images', label: 'Images' },
@@ -290,6 +294,8 @@ export function DoctorPatientRecordPage() {
                     <PatientChartView patientId={patientId} />
                   ) : view === 'perio' ? (
                     <PerioHistory patientId={patientId} />
+                  ) : view === 'specialty' ? (
+                    <SpecialtyHistory patientId={patientId} />
                   ) : view === 'plans' ? (
                     <PatientPlans patientId={patientId} />
                   ) : view === 'images' ? (
@@ -406,6 +412,12 @@ function VisitEntry({ v }: { v: VisitSummary }) {
             <dd>{d.toothFindings.map((f) => `${f.tooth}: ${f.finding}`).join('; ')}</dd>
           </div>
         )}
+        {(v.specialty ?? []).map((e) => (
+          <div key={e.caseId}>
+            <dt>{e.title}</dt>
+            <dd>{[e.stage, ...e.lines].join(' · ')}</dd>
+          </div>
+        ))}
         {d.plan.length > 0 && (
           <div>
             <dt>Plan</dt>
@@ -709,9 +721,9 @@ export function DoctorFollowUpsPage() {
   const state = useAsync(() => clinicalApi.followUps(), []);
   return (
     <>
-      <PageHeader eyebrow="Follow-up care" title="Follow-ups" subtitle="Unsigned drafts and planned treatment. No messages are sent to patients automatically." />
+      <PageHeader eyebrow="Follow-up care" title="Follow-ups" subtitle="Unsigned drafts, specialist care and planned treatment. No messages are sent to patients automatically." />
       <Async state={state} rows={3}>
-        {({ drafts, plannedTreatments }) => (
+        {({ drafts, plannedTreatments, specialties }) => (
           <div className="stack">
             <Card title="Drafts to sign" subtitle="Visits you started but have not signed." padded={false}>
               {drafts.length ? (
@@ -733,6 +745,9 @@ export function DoctorFollowUpsPage() {
               ) : (
                 <EmptyState compact bare icon="check" title="No unsigned drafts" />
               )}
+            </Card>
+            <Card title="Specialist care" subtitle="Treatments you saw last: laboratory work, results and reviews that are due." padded={false}>
+              <SpecialtyFollowUps rows={specialties ?? []} />
             </Card>
             <Card title="Planned treatment" subtitle="Steps you planned in signed visits. Check that a follow-up appointment exists." padded={false}>
               {plannedTreatments.length ? (

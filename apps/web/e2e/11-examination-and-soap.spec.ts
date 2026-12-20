@@ -14,7 +14,7 @@ test('structured examination with a blood-pressure check, shown as a SOAP note a
 
   const steps = page.getByRole('navigation', { name: 'Visit steps' });
   await steps.getByRole('link', { name: /Examination/ }).click();
-  await expect(page.getByText('Step 2 of 7')).toBeVisible();
+  await expect(page.getByText('Step 2 of 8')).toBeVisible();
   await page.getByLabel('Systolic (mmHg)').fill('188');
   await page.getByLabel('Diastolic (mmHg)').fill('114');
   await page.getByLabel('Pulse (per min)').fill('92');

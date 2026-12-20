@@ -14,6 +14,7 @@ import './styles/perio.css';
 import './styles/section.css';
 import './styles/scans.css';
 import './styles/imaging.css';
+import './styles/specialty.css';
 
 const router = createBrowserRouter(routes);
 

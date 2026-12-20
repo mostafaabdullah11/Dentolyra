@@ -40,6 +40,39 @@ describe('Review fixes — unsaved visit changes are never silently lost', () =>
     await waitFor(() => expect(sessionStorage.getItem(KEY)).toBeNull());
   });
 
+  it('edits made during a slow save follow one by one, never as a conflict with oneself', async () => {
+    let version = 7;
+    let release = () => {};
+    const slow = new Promise<void>((r) => (release = r));
+    const { calls } = mockApi({
+      'GET /api/visits/v1': visitDetail(),
+      // Like the server: only the current version may be replaced.
+      'PUT /api/visits/v1/draft': async (_url: URL, init: RequestInit & { body?: string }) => {
+        const sent = (JSON.parse(init.body!) as { version: number }).version;
+        if (version === 7) await slow;
+        if (sent !== version) return jsonResponse({ title: 'Changed' }, 409);
+        version++;
+        await new Promise((r) => setTimeout(r, 50));
+        return jsonResponse({ version, updatedAt: '2026-12-02T09:00:00Z', alerts: [] });
+      },
+    });
+    renderApp('/doctor/visits/v1/diagnosis', fakeSession('Doctor'));
+    const pause = () => new Promise((r) => setTimeout(r, 1700)); // longer than the autosave delay
+    const notes = await screen.findByLabelText('Clinical notes (optional)');
+    await userEvent.type(notes, 'a');
+    await waitFor(() => expect(puts(calls)).toHaveLength(1), { timeout: 4000 });
+    await userEvent.type(notes, 'b');
+    await pause();
+    await userEvent.type(notes, 'c');
+    await pause();
+    expect(puts(calls)).toHaveLength(1);
+    release();
+    expect(await screen.findByText(/^Draft saved/, {}, { timeout: 4000 })).toBeInTheDocument();
+    await waitFor(() => expect((puts(calls).at(-1)!.body as { draft: DraftPayload }).draft.notes).toMatch(/abc$/));
+    expect(puts(calls).map((c) => (c.body as { version: number }).version)).toEqual([7, 8, 9]);
+    expect(screen.queryByText('Changed elsewhere')).not.toBeInTheDocument();
+  }, 15_000);
+
   it('warns when the draft was saved elsewhere since, and discarding removes the copy', async () => {
     draftBackup.write('test-Doctor', 'v1', JSON.stringify({ ...visitDetail().draft, notes: 'Unsaved note' }), 5);
     mockApi({ 'GET /api/visits/v1': visitDetail({ version: 9 }) });

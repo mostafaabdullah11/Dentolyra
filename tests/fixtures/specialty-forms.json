@@ -1,0 +1,3491 @@
+[
+  {
+    "id": "orthodontics",
+    "label": "Orthodontics",
+    "summary": "Braces, aligners and retention",
+    "teeth": "none",
+    "kinds": [
+      {
+        "name": "Fixed braces"
+      },
+      {
+        "name": "Clear aligners",
+        "stages": [
+          "Assessment",
+          "Appliance fitted",
+          "Aligner review",
+          "Refinement",
+          "Retention"
+        ]
+      },
+      {
+        "name": "Removable or functional appliance",
+        "stages": [
+          "Assessment",
+          "Appliance fitted",
+          "Appliance review",
+          "Retention"
+        ]
+      }
+    ],
+    "stages": [
+      "Assessment",
+      "Appliance fitted",
+      "Aligning",
+      "Space and bite correction",
+      "Finishing",
+      "Retention"
+    ],
+    "groups": [
+      {
+        "title": "Bite measurements",
+        "fields": [
+          {
+            "key": "overjet",
+            "label": "Overjet",
+            "type": "number",
+            "min": -15,
+            "max": 20,
+            "step": 0.5,
+            "unit": "mm",
+            "hint": "Negative when the lower incisors are in front",
+            "trend": true
+          },
+          {
+            "key": "overbite",
+            "label": "Overbite",
+            "type": "number",
+            "min": -10,
+            "max": 15,
+            "step": 0.5,
+            "unit": "mm",
+            "hint": "Negative for an open bite",
+            "trend": true
+          },
+          {
+            "key": "crowdingUpper",
+            "label": "Upper crowding",
+            "type": "number",
+            "min": -20,
+            "max": 20,
+            "step": 0.5,
+            "unit": "mm",
+            "hint": "Negative for spacing",
+            "trend": true
+          },
+          {
+            "key": "crowdingLower",
+            "label": "Lower crowding",
+            "type": "number",
+            "min": -20,
+            "max": 20,
+            "step": 0.5,
+            "unit": "mm",
+            "hint": "Negative for spacing",
+            "trend": true
+          },
+          {
+            "key": "molarRight",
+            "label": "Right molar relation",
+            "type": "choice",
+            "options": [
+              "Class I",
+              "Class II",
+              "Class III"
+            ]
+          },
+          {
+            "key": "molarLeft",
+            "label": "Left molar relation",
+            "type": "choice",
+            "options": [
+              "Class I",
+              "Class II",
+              "Class III"
+            ]
+          },
+          {
+            "key": "canineRight",
+            "label": "Right canine relation",
+            "type": "choice",
+            "options": [
+              "Class I",
+              "Class II",
+              "Class III"
+            ]
+          },
+          {
+            "key": "canineLeft",
+            "label": "Left canine relation",
+            "type": "choice",
+            "options": [
+              "Class I",
+              "Class II",
+              "Class III"
+            ]
+          },
+          {
+            "key": "crossbite",
+            "label": "Crossbite",
+            "type": "multi",
+            "options": [
+              "Anterior",
+              "Posterior right",
+              "Posterior left"
+            ]
+          },
+          {
+            "key": "midline",
+            "label": "Midlines",
+            "type": "choice",
+            "options": [
+              "Coincident",
+              "Upper shifted right",
+              "Upper shifted left",
+              "Lower shifted right",
+              "Lower shifted left"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Diagnosis and treatment need",
+        "fields": [
+          {
+            "key": "skeletal",
+            "label": "Skeletal pattern",
+            "type": "choice",
+            "options": [
+              "Class I",
+              "Class II",
+              "Class III"
+            ]
+          },
+          {
+            "key": "incisorClass",
+            "label": "Incisor relation",
+            "type": "choice",
+            "options": [
+              "Class I",
+              "Class II division 1",
+              "Class II division 2",
+              "Class III"
+            ]
+          },
+          {
+            "key": "iotn",
+            "label": "IOTN dental health",
+            "type": "choice",
+            "options": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ]
+          },
+          {
+            "key": "habits",
+            "label": "Habits",
+            "type": "multi",
+            "options": [
+              "Thumb sucking",
+              "Tongue thrust",
+              "Mouth breathing",
+              "Lip biting",
+              "Nail biting"
+            ]
+          },
+          {
+            "key": "sna",
+            "label": "SNA",
+            "type": "number",
+            "min": 60,
+            "max": 100,
+            "step": 0.5,
+            "unit": "°"
+          },
+          {
+            "key": "snb",
+            "label": "SNB",
+            "type": "number",
+            "min": 60,
+            "max": 100,
+            "step": 0.5,
+            "unit": "°"
+          },
+          {
+            "key": "anb",
+            "label": "ANB",
+            "type": "number",
+            "min": -15,
+            "max": 20,
+            "step": 0.5,
+            "unit": "°"
+          },
+          {
+            "key": "mmpa",
+            "label": "Jaw plane angle (MMPA)",
+            "type": "number",
+            "min": 5,
+            "max": 60,
+            "step": 0.5,
+            "unit": "°"
+          },
+          {
+            "key": "aims",
+            "label": "Treatment aims",
+            "type": "text",
+            "maxLength": 300
+          },
+          {
+            "key": "plannedMonths",
+            "label": "Planned length",
+            "type": "number",
+            "min": 1,
+            "max": 60,
+            "step": 1,
+            "unit": "months"
+          },
+          {
+            "key": "extractions",
+            "label": "Extractions for this treatment",
+            "type": "text",
+            "hint": "Teeth, or “none”",
+            "maxLength": 120
+          }
+        ],
+        "stages": [
+          "Assessment"
+        ]
+      },
+      {
+        "title": "Appliance",
+        "fields": [
+          {
+            "key": "bracketSystem",
+            "label": "Brackets",
+            "type": "choice",
+            "options": [
+              "Metal",
+              "Ceramic",
+              "Self-ligating",
+              "Lingual"
+            ]
+          },
+          {
+            "key": "slot",
+            "label": "Slot",
+            "type": "choice",
+            "options": [
+              "0.018",
+              "0.022"
+            ]
+          },
+          {
+            "key": "appliance",
+            "label": "Appliance",
+            "type": "text",
+            "hint": "Name or design",
+            "maxLength": 120
+          },
+          {
+            "key": "consentSigned",
+            "label": "Treatment plan accepted and signed",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Appliance fitted"
+        ]
+      },
+      {
+        "title": "Wires and elastics",
+        "fields": [
+          {
+            "key": "wireUpper",
+            "label": "Upper wire",
+            "type": "choice",
+            "options": [
+              "0.012 NiTi",
+              "0.014 NiTi",
+              "0.016 NiTi",
+              "0.016×0.022 NiTi",
+              "0.018×0.025 NiTi",
+              "0.019×0.025 NiTi",
+              "0.016 steel",
+              "0.018 steel",
+              "0.016×0.022 steel",
+              "0.017×0.025 steel",
+              "0.019×0.025 steel",
+              "0.017×0.025 TMA",
+              "0.019×0.025 TMA",
+              "None"
+            ]
+          },
+          {
+            "key": "wireLower",
+            "label": "Lower wire",
+            "type": "choice",
+            "options": [
+              "0.012 NiTi",
+              "0.014 NiTi",
+              "0.016 NiTi",
+              "0.016×0.022 NiTi",
+              "0.018×0.025 NiTi",
+              "0.019×0.025 NiTi",
+              "0.016 steel",
+              "0.018 steel",
+              "0.016×0.022 steel",
+              "0.017×0.025 steel",
+              "0.019×0.025 steel",
+              "0.017×0.025 TMA",
+              "0.019×0.025 TMA",
+              "None"
+            ]
+          },
+          {
+            "key": "elastics",
+            "label": "Elastics",
+            "type": "choice",
+            "options": [
+              "None",
+              "Class II",
+              "Class III",
+              "Vertical",
+              "Crossbite"
+            ]
+          },
+          {
+            "key": "brokenBrackets",
+            "label": "Broken or loose brackets",
+            "type": "text",
+            "hint": "Teeth",
+            "maxLength": 120
+          }
+        ],
+        "stages": [
+          "Appliance fitted",
+          "Aligning",
+          "Space and bite correction",
+          "Finishing"
+        ],
+        "kinds": [
+          "Fixed braces"
+        ]
+      },
+      {
+        "title": "Aligners",
+        "fields": [
+          {
+            "key": "alignerNow",
+            "label": "Aligner in use",
+            "type": "number",
+            "min": 1,
+            "max": 120,
+            "step": 1
+          },
+          {
+            "key": "alignerTotal",
+            "label": "Aligners in the series",
+            "type": "number",
+            "min": 1,
+            "max": 120,
+            "step": 1
+          },
+          {
+            "key": "attachments",
+            "label": "Attachments",
+            "type": "text",
+            "hint": "Teeth",
+            "maxLength": 120
+          },
+          {
+            "key": "alignerFit",
+            "label": "Fit",
+            "type": "choice",
+            "options": [
+              "Good",
+              "Small gap",
+              "Not seated"
+            ]
+          }
+        ],
+        "stages": [
+          "Appliance fitted",
+          "Aligner review",
+          "Refinement"
+        ],
+        "kinds": [
+          "Clear aligners"
+        ]
+      },
+      {
+        "title": "Cooperation",
+        "fields": [
+          {
+            "key": "hygiene",
+            "label": "Cleaning",
+            "type": "choice",
+            "options": [
+              "Good",
+              "Fair",
+              "Poor"
+            ]
+          },
+          {
+            "key": "wearHours",
+            "label": "Wear per day",
+            "type": "number",
+            "min": 0,
+            "max": 24,
+            "step": 1,
+            "unit": "hours"
+          },
+          {
+            "key": "problems",
+            "label": "Problems",
+            "type": "multi",
+            "options": [
+              "White spots",
+              "Gum swelling",
+              "Ulcer",
+              "Pain",
+              "Root shortening seen",
+              "Missed visits"
+            ]
+          }
+        ],
+        "stages": [
+          "Aligning",
+          "Space and bite correction",
+          "Finishing",
+          "Aligner review",
+          "Refinement",
+          "Appliance review",
+          "Retention"
+        ]
+      },
+      {
+        "title": "Retention",
+        "fields": [
+          {
+            "key": "debondOn",
+            "label": "Appliance removed on",
+            "type": "date"
+          },
+          {
+            "key": "retainerUpper",
+            "label": "Upper retainer",
+            "type": "choice",
+            "options": [
+              "Bonded",
+              "Clear removable",
+              "Hawley",
+              "None"
+            ]
+          },
+          {
+            "key": "retainerLower",
+            "label": "Lower retainer",
+            "type": "choice",
+            "options": [
+              "Bonded",
+              "Clear removable",
+              "Hawley",
+              "None"
+            ]
+          },
+          {
+            "key": "retainerWear",
+            "label": "Wear",
+            "type": "choice",
+            "options": [
+              "Full time",
+              "Nights only",
+              "Some nights",
+              "Fixed only"
+            ]
+          },
+          {
+            "key": "stability",
+            "label": "Result",
+            "type": "choice",
+            "options": [
+              "Stable",
+              "Small relapse",
+              "Relapse"
+            ]
+          }
+        ],
+        "stages": [
+          "Retention"
+        ]
+      }
+    ],
+    "required": [
+      {
+        "stages": [
+          "Appliance fitted"
+        ],
+        "key": "consentSigned",
+        "message": "Confirm that the treatment plan was accepted before fitting an appliance."
+      },
+      {
+        "stages": [
+          "Retention"
+        ],
+        "key": "retainerUpper",
+        "message": "Record the upper retainer (or “None”)."
+      },
+      {
+        "stages": [
+          "Retention"
+        ],
+        "key": "retainerLower",
+        "message": "Record the lower retainer (or “None”)."
+      }
+    ],
+    "actions": [
+      {
+        "stages": [
+          "Appliance fitted"
+        ],
+        "label": "Appliance fitted",
+        "procedure": "Orthodontic appliance fitted",
+        "procedureStatus": "Completed"
+      }
+    ],
+    "awaiting": [],
+    "invasiveStages": [],
+    "imageKinds": [
+      "panoramic",
+      "cephalometric",
+      "intraoral-photo",
+      "extraoral-photo"
+    ]
+  },
+  {
+    "id": "endodontics",
+    "label": "Endodontics",
+    "summary": "Root canal treatment and pulp therapy",
+    "teeth": "one",
+    "kinds": [
+      {
+        "name": "Root canal treatment"
+      },
+      {
+        "name": "Root canal retreatment"
+      },
+      {
+        "name": "Vital pulp therapy",
+        "stages": [
+          "Assessment",
+          "Pulp treatment",
+          "Restoration",
+          "Review"
+        ]
+      }
+    ],
+    "stages": [
+      "Assessment",
+      "Cleaning and shaping",
+      "Root filling",
+      "Restoration",
+      "Review"
+    ],
+    "groups": [
+      {
+        "title": "Tests and diagnosis",
+        "fields": [
+          {
+            "key": "cold",
+            "label": "Cold test",
+            "type": "choice",
+            "options": [
+              "Normal",
+              "Lingering pain",
+              "No response",
+              "Not tested"
+            ]
+          },
+          {
+            "key": "ept",
+            "label": "Electric pulp test",
+            "type": "number",
+            "min": 0,
+            "max": 80,
+            "step": 1
+          },
+          {
+            "key": "percussion",
+            "label": "Percussion",
+            "type": "choice",
+            "options": [
+              "Not tender",
+              "Tender",
+              "Very tender"
+            ]
+          },
+          {
+            "key": "palpation",
+            "label": "Palpation",
+            "type": "choice",
+            "options": [
+              "Not tender",
+              "Tender"
+            ]
+          },
+          {
+            "key": "biteTest",
+            "label": "Bite test",
+            "type": "choice",
+            "options": [
+              "No pain",
+              "Pain on biting",
+              "Pain on release"
+            ]
+          },
+          {
+            "key": "swelling",
+            "label": "Swelling",
+            "type": "choice",
+            "options": [
+              "None",
+              "Inside the mouth",
+              "Facial"
+            ]
+          },
+          {
+            "key": "sinusTract",
+            "label": "Sinus tract present",
+            "type": "flag"
+          },
+          {
+            "key": "probing",
+            "label": "Deepest probing",
+            "type": "number",
+            "min": 0,
+            "max": 15,
+            "step": 1,
+            "unit": "mm"
+          },
+          {
+            "key": "pulpDiagnosis",
+            "label": "Pulp diagnosis",
+            "type": "choice",
+            "options": [
+              "Normal pulp",
+              "Reversible pulpitis",
+              "Symptomatic irreversible pulpitis",
+              "Asymptomatic irreversible pulpitis",
+              "Pulp necrosis",
+              "Previously treated",
+              "Previously initiated therapy"
+            ]
+          },
+          {
+            "key": "apicalDiagnosis",
+            "label": "Apical diagnosis",
+            "type": "choice",
+            "options": [
+              "Normal apical tissues",
+              "Symptomatic apical periodontitis",
+              "Asymptomatic apical periodontitis",
+              "Acute apical abscess",
+              "Chronic apical abscess",
+              "Condensing osteitis"
+            ]
+          },
+          {
+            "key": "restorability",
+            "label": "Can it be restored?",
+            "type": "choice",
+            "options": [
+              "Yes",
+              "Questionable",
+              "No"
+            ]
+          },
+          {
+            "key": "difficulty",
+            "label": "Difficulty",
+            "type": "choice",
+            "options": [
+              "Minimal",
+              "Moderate",
+              "High"
+            ]
+          }
+        ],
+        "stages": [
+          "Assessment"
+        ]
+      },
+      {
+        "title": "Canals",
+        "fields": [
+          {
+            "key": "canals",
+            "label": "Canals",
+            "type": "table",
+            "columns": [
+              {
+                "key": "canal",
+                "label": "Canal",
+                "type": "choice",
+                "options": [
+                  "Single",
+                  "Buccal",
+                  "Palatal",
+                  "Lingual",
+                  "MB",
+                  "MB2",
+                  "DB",
+                  "ML",
+                  "DL",
+                  "Distal",
+                  "Mesial",
+                  "Extra"
+                ]
+              },
+              {
+                "key": "length",
+                "label": "Working length",
+                "type": "number",
+                "min": 8,
+                "max": 35,
+                "step": 0.5,
+                "unit": "mm"
+              },
+              {
+                "key": "reference",
+                "label": "Reference point",
+                "type": "text",
+                "maxLength": 40
+              },
+              {
+                "key": "method",
+                "label": "Measured with",
+                "type": "choice",
+                "options": [
+                  "Apex locator",
+                  "X-ray",
+                  "Both"
+                ]
+              },
+              {
+                "key": "file",
+                "label": "File size",
+                "type": "number",
+                "min": 10,
+                "max": 140,
+                "step": 1
+              },
+              {
+                "key": "taper",
+                "label": "Taper",
+                "type": "number",
+                "min": 2,
+                "max": 12,
+                "step": 1,
+                "unit": "%"
+              },
+              {
+                "key": "filled",
+                "label": "Filled",
+                "type": "flag"
+              }
+            ],
+            "maxRows": 8
+          }
+        ],
+        "stages": [
+          "Cleaning and shaping",
+          "Root filling"
+        ],
+        "kinds": [
+          "Root canal treatment",
+          "Root canal retreatment"
+        ]
+      },
+      {
+        "title": "This visit",
+        "fields": [
+          {
+            "key": "isolation",
+            "label": "Isolation",
+            "type": "choice",
+            "options": [
+              "Rubber dam",
+              "Other",
+              "None"
+            ]
+          },
+          {
+            "key": "irrigants",
+            "label": "Irrigation",
+            "type": "multi",
+            "options": [
+              "Sodium hypochlorite",
+              "EDTA",
+              "Chlorhexidine",
+              "Saline"
+            ]
+          },
+          {
+            "key": "medicament",
+            "label": "Medicine in the canal",
+            "type": "choice",
+            "options": [
+              "None",
+              "Calcium hydroxide",
+              "Ledermix / steroid",
+              "Other"
+            ]
+          },
+          {
+            "key": "temporary",
+            "label": "Temporary filling",
+            "type": "choice",
+            "options": [
+              "None",
+              "Glass ionomer",
+              "Cavit",
+              "IRM"
+            ]
+          },
+          {
+            "key": "technique",
+            "label": "Filling technique",
+            "type": "choice",
+            "options": [
+              "Lateral condensation",
+              "Warm vertical",
+              "Single cone with bioceramic sealer",
+              "Carrier based"
+            ]
+          },
+          {
+            "key": "sealer",
+            "label": "Sealer",
+            "type": "text",
+            "maxLength": 80
+          },
+          {
+            "key": "fillingLength",
+            "label": "Filling on the X-ray",
+            "type": "choice",
+            "options": [
+              "0–2 mm from the apex",
+              "Short",
+              "Beyond the apex"
+            ]
+          },
+          {
+            "key": "events",
+            "label": "Problems",
+            "type": "multi",
+            "options": [
+              "Separated instrument",
+              "Perforation",
+              "Ledge",
+              "Canal not found",
+              "Irrigant accident",
+              "Bleeding not controlled"
+            ]
+          }
+        ],
+        "stages": [
+          "Cleaning and shaping",
+          "Root filling"
+        ],
+        "kinds": [
+          "Root canal treatment",
+          "Root canal retreatment"
+        ]
+      },
+      {
+        "title": "Pulp treatment",
+        "fields": [
+          {
+            "key": "pulpProcedure",
+            "label": "Procedure",
+            "type": "choice",
+            "options": [
+              "Indirect pulp cap",
+              "Direct pulp cap",
+              "Partial pulpotomy",
+              "Full pulpotomy"
+            ]
+          },
+          {
+            "key": "pulpMaterial",
+            "label": "Material",
+            "type": "choice",
+            "options": [
+              "MTA",
+              "Biodentine",
+              "Calcium hydroxide"
+            ]
+          },
+          {
+            "key": "haemostasis",
+            "label": "Bleeding stopped",
+            "type": "choice",
+            "options": [
+              "Within 5 minutes",
+              "After 5 minutes",
+              "Not achieved"
+            ]
+          },
+          {
+            "key": "pulpIsolation",
+            "label": "Isolation",
+            "type": "choice",
+            "options": [
+              "Rubber dam",
+              "Other",
+              "None"
+            ]
+          }
+        ],
+        "stages": [
+          "Pulp treatment"
+        ],
+        "kinds": [
+          "Vital pulp therapy"
+        ]
+      },
+      {
+        "title": "Final restoration",
+        "fields": [
+          {
+            "key": "finalRestoration",
+            "label": "Restoration",
+            "type": "choice",
+            "options": [
+              "Filling",
+              "Onlay",
+              "Post and crown",
+              "Crown",
+              "Crown planned"
+            ]
+          },
+          {
+            "key": "cuspCoverage",
+            "label": "Cusps covered",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Restoration"
+        ]
+      },
+      {
+        "title": "Review",
+        "fields": [
+          {
+            "key": "symptoms",
+            "label": "Symptoms",
+            "type": "choice",
+            "options": [
+              "None",
+              "Mild",
+              "Pain"
+            ]
+          },
+          {
+            "key": "pai",
+            "label": "Periapical index (PAI)",
+            "type": "number",
+            "min": 1,
+            "max": 5,
+            "step": 1,
+            "hint": "1 normal · 5 severe, read from the X-ray",
+            "trend": true
+          },
+          {
+            "key": "healing",
+            "label": "Healing",
+            "type": "choice",
+            "options": [
+              "Healed",
+              "Healing",
+              "Not healed"
+            ]
+          }
+        ],
+        "stages": [
+          "Review"
+        ]
+      }
+    ],
+    "required": [
+      {
+        "stages": [
+          "Assessment"
+        ],
+        "key": "pulpDiagnosis",
+        "message": "Choose the pulp diagnosis."
+      },
+      {
+        "stages": [
+          "Assessment"
+        ],
+        "key": "apicalDiagnosis",
+        "message": "Choose the apical diagnosis."
+      },
+      {
+        "stages": [
+          "Cleaning and shaping",
+          "Root filling"
+        ],
+        "key": "canals",
+        "message": "Record at least one canal.",
+        "kinds": [
+          "Root canal treatment",
+          "Root canal retreatment"
+        ]
+      },
+      {
+        "stages": [
+          "Root filling"
+        ],
+        "key": "technique",
+        "message": "Record how the canals were filled.",
+        "kinds": [
+          "Root canal treatment",
+          "Root canal retreatment"
+        ]
+      },
+      {
+        "stages": [
+          "Pulp treatment"
+        ],
+        "key": "pulpProcedure",
+        "message": "Record the pulp procedure.",
+        "kinds": [
+          "Vital pulp therapy"
+        ]
+      },
+      {
+        "stages": [
+          "Review"
+        ],
+        "key": "healing",
+        "message": "Record whether it has healed."
+      }
+    ],
+    "actions": [
+      {
+        "stages": [
+          "Assessment"
+        ],
+        "label": "Plan the root canal treatment",
+        "kinds": [
+          "Root canal treatment",
+          "Root canal retreatment"
+        ],
+        "condition": "rct",
+        "chartStatus": "planned",
+        "procedure": "Root canal treatment",
+        "procedureStatus": "Planned"
+      },
+      {
+        "stages": [
+          "Root filling",
+          "Restoration"
+        ],
+        "label": "Root canal treatment done",
+        "kinds": [
+          "Root canal treatment",
+          "Root canal retreatment"
+        ],
+        "condition": "rct",
+        "chartStatus": "completed",
+        "procedure": "Root canal treatment",
+        "procedureStatus": "Completed"
+      }
+    ],
+    "awaiting": [],
+    "invasiveStages": [],
+    "imageKinds": []
+  },
+  {
+    "id": "implants",
+    "label": "Implants",
+    "summary": "From planning to yearly maintenance",
+    "teeth": "one",
+    "kinds": [
+      {
+        "name": "Dental implant"
+      }
+    ],
+    "stages": [
+      "Planning",
+      "Placement",
+      "Healing check",
+      "Uncovering",
+      "Crown fitted",
+      "Maintenance"
+    ],
+    "groups": [
+      {
+        "title": "Site and plan",
+        "fields": [
+          {
+            "key": "boneWidth",
+            "label": "Bone width",
+            "type": "number",
+            "min": 0,
+            "max": 25,
+            "step": 0.5,
+            "unit": "mm"
+          },
+          {
+            "key": "boneHeight",
+            "label": "Bone height",
+            "type": "number",
+            "min": 0,
+            "max": 40,
+            "step": 0.5,
+            "unit": "mm"
+          },
+          {
+            "key": "boneDensity",
+            "label": "Bone density",
+            "type": "choice",
+            "options": [
+              "D1",
+              "D2",
+              "D3",
+              "D4"
+            ]
+          },
+          {
+            "key": "nerveDistance",
+            "label": "Distance to nerve or sinus",
+            "type": "number",
+            "min": 0,
+            "max": 40,
+            "step": 0.5,
+            "unit": "mm"
+          },
+          {
+            "key": "imagingReviewed",
+            "label": "X-ray or CBCT reviewed",
+            "type": "flag"
+          },
+          {
+            "key": "timing",
+            "label": "Timing",
+            "type": "choice",
+            "options": [
+              "Immediate (type 1)",
+              "Early, soft tissue healed (type 2)",
+              "Early, partial bone healing (type 3)",
+              "Healed site (type 4)"
+            ]
+          },
+          {
+            "key": "smoking",
+            "label": "Smoking",
+            "type": "choice",
+            "options": [
+              "Non-smoker",
+              "Under 10 a day",
+              "10 or more a day"
+            ]
+          },
+          {
+            "key": "risksExplained",
+            "label": "Risks and alternatives explained",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Planning"
+        ]
+      },
+      {
+        "title": "Implant placed",
+        "fields": [
+          {
+            "key": "system",
+            "label": "Implant system",
+            "type": "text",
+            "hint": "Manufacturer and line",
+            "maxLength": 80
+          },
+          {
+            "key": "lot",
+            "label": "Lot number",
+            "type": "text",
+            "hint": "From the sticker, for recalls",
+            "maxLength": 40
+          },
+          {
+            "key": "diameter",
+            "label": "Diameter",
+            "type": "number",
+            "min": 2.5,
+            "max": 7,
+            "step": 0.1,
+            "unit": "mm"
+          },
+          {
+            "key": "length",
+            "label": "Length",
+            "type": "number",
+            "min": 4,
+            "max": 20,
+            "step": 0.5,
+            "unit": "mm"
+          },
+          {
+            "key": "torque",
+            "label": "Insertion torque",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+            "unit": "Ncm"
+          },
+          {
+            "key": "graft",
+            "label": "Bone graft",
+            "type": "choice",
+            "options": [
+              "None",
+              "Own bone",
+              "Donor bone",
+              "Animal bone",
+              "Synthetic"
+            ]
+          },
+          {
+            "key": "membrane",
+            "label": "Membrane",
+            "type": "choice",
+            "options": [
+              "None",
+              "Resorbable",
+              "Non-resorbable"
+            ]
+          },
+          {
+            "key": "sinusLift",
+            "label": "Sinus lift",
+            "type": "choice",
+            "options": [
+              "None",
+              "Crestal",
+              "Lateral window"
+            ]
+          },
+          {
+            "key": "healingPart",
+            "label": "Closed with",
+            "type": "choice",
+            "options": [
+              "Cover screw",
+              "Healing abutment",
+              "Immediate temporary crown"
+            ]
+          },
+          {
+            "key": "guided",
+            "label": "Surgical guide used",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Placement"
+        ]
+      },
+      {
+        "title": "Stability and healing",
+        "fields": [
+          {
+            "key": "isq",
+            "label": "Stability (ISQ)",
+            "type": "number",
+            "min": 1,
+            "max": 100,
+            "step": 1,
+            "trend": true
+          },
+          {
+            "key": "softTissue",
+            "label": "Gum healing",
+            "type": "choice",
+            "options": [
+              "Normal",
+              "Red or swollen",
+              "Open wound",
+              "Pus"
+            ]
+          },
+          {
+            "key": "implantProblems",
+            "label": "Problems",
+            "type": "multi",
+            "options": [
+              "Pain",
+              "Numbness",
+              "Mobility",
+              "Loose screw",
+              "Infection"
+            ]
+          }
+        ],
+        "stages": [
+          "Placement",
+          "Healing check",
+          "Uncovering"
+        ]
+      },
+      {
+        "title": "Crown on the implant",
+        "fields": [
+          {
+            "key": "retention",
+            "label": "Held by",
+            "type": "choice",
+            "options": [
+              "Screw",
+              "Cement"
+            ]
+          },
+          {
+            "key": "abutment",
+            "label": "Abutment",
+            "type": "text",
+            "maxLength": 80
+          },
+          {
+            "key": "crownMaterial",
+            "label": "Crown material",
+            "type": "choice",
+            "options": [
+              "Zirconia",
+              "Lithium disilicate",
+              "Metal-ceramic",
+              "Full metal"
+            ]
+          },
+          {
+            "key": "shade",
+            "label": "Shade",
+            "type": "choice",
+            "options": [
+              "BL1",
+              "BL2",
+              "BL3",
+              "BL4",
+              "A1",
+              "A2",
+              "A3",
+              "A3.5",
+              "A4",
+              "B1",
+              "B2",
+              "B3",
+              "B4",
+              "C1",
+              "C2",
+              "C3",
+              "C4",
+              "D2",
+              "D3",
+              "D4"
+            ]
+          },
+          {
+            "key": "finalTorque",
+            "label": "Final torque",
+            "type": "number",
+            "min": 0,
+            "max": 60,
+            "step": 1,
+            "unit": "Ncm"
+          },
+          {
+            "key": "seatingChecked",
+            "label": "Seating checked on an X-ray",
+            "type": "flag"
+          },
+          {
+            "key": "biteChecked",
+            "label": "Bite checked",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Crown fitted"
+        ]
+      },
+      {
+        "title": "Implant health",
+        "fields": [
+          {
+            "key": "implantProbing",
+            "label": "Deepest probing",
+            "type": "number",
+            "min": 0,
+            "max": 15,
+            "step": 1,
+            "unit": "mm",
+            "trend": true
+          },
+          {
+            "key": "boneLoss",
+            "label": "Bone loss since crown",
+            "type": "number",
+            "min": 0,
+            "max": 15,
+            "step": 0.1,
+            "unit": "mm",
+            "trend": true
+          },
+          {
+            "key": "implantBleeding",
+            "label": "Bleeding on probing",
+            "type": "flag"
+          },
+          {
+            "key": "implantPus",
+            "label": "Pus",
+            "type": "flag"
+          },
+          {
+            "key": "implantDiagnosis",
+            "label": "Dentist’s diagnosis",
+            "type": "choice",
+            "options": [
+              "Healthy",
+              "Peri-implant mucositis",
+              "Peri-implantitis",
+              "Failed implant"
+            ]
+          }
+        ],
+        "stages": [
+          "Maintenance"
+        ]
+      }
+    ],
+    "required": [
+      {
+        "stages": [
+          "Planning"
+        ],
+        "key": "imagingReviewed",
+        "message": "Confirm that an X-ray or CBCT was reviewed."
+      },
+      {
+        "stages": [
+          "Placement"
+        ],
+        "key": "system",
+        "message": "Record the implant system."
+      },
+      {
+        "stages": [
+          "Placement"
+        ],
+        "key": "lot",
+        "message": "Record the lot number, so the implant can be traced."
+      },
+      {
+        "stages": [
+          "Placement"
+        ],
+        "key": "diameter",
+        "message": "Record the implant diameter."
+      },
+      {
+        "stages": [
+          "Placement"
+        ],
+        "key": "length",
+        "message": "Record the implant length."
+      },
+      {
+        "stages": [
+          "Crown fitted"
+        ],
+        "key": "retention",
+        "message": "Record how the crown is held."
+      },
+      {
+        "stages": [
+          "Maintenance"
+        ],
+        "key": "implantDiagnosis",
+        "message": "Choose the diagnosis for this implant."
+      }
+    ],
+    "actions": [
+      {
+        "stages": [
+          "Planning"
+        ],
+        "label": "Plan the implant",
+        "condition": "implant",
+        "chartStatus": "planned",
+        "procedure": "Implant placement",
+        "procedureStatus": "Planned"
+      },
+      {
+        "stages": [
+          "Placement"
+        ],
+        "label": "Implant placed",
+        "condition": "implant",
+        "chartStatus": "completed",
+        "procedure": "Implant placement",
+        "procedureStatus": "Completed"
+      },
+      {
+        "stages": [
+          "Crown fitted"
+        ],
+        "label": "Implant crown fitted",
+        "condition": "crown",
+        "chartStatus": "completed",
+        "procedure": "Implant crown",
+        "procedureStatus": "Completed"
+      }
+    ],
+    "awaiting": [],
+    "invasiveStages": [
+      "Planning",
+      "Placement",
+      "Uncovering"
+    ],
+    "imageKinds": [
+      "panoramic",
+      "cbct"
+    ]
+  },
+  {
+    "id": "prosthodontics",
+    "label": "Prosthodontics",
+    "summary": "Crowns, bridges, veneers and dentures",
+    "teeth": "many",
+    "kinds": [
+      {
+        "name": "Crown"
+      },
+      {
+        "name": "Bridge"
+      },
+      {
+        "name": "Veneer"
+      },
+      {
+        "name": "Inlay or onlay"
+      },
+      {
+        "name": "Partial denture",
+        "stages": [
+          "Planning",
+          "First impression",
+          "Final impression",
+          "Bite registration",
+          "Try-in",
+          "Fitted",
+          "Adjustment"
+        ],
+        "teeth": "optional"
+      },
+      {
+        "name": "Complete denture",
+        "stages": [
+          "Planning",
+          "First impression",
+          "Final impression",
+          "Bite registration",
+          "Try-in",
+          "Fitted",
+          "Adjustment"
+        ],
+        "teeth": "none"
+      }
+    ],
+    "stages": [
+      "Planning",
+      "Preparation",
+      "Impression",
+      "Try-in",
+      "Fitted",
+      "Review"
+    ],
+    "groups": [
+      {
+        "title": "Design",
+        "fields": [
+          {
+            "key": "material",
+            "label": "Material",
+            "type": "choice",
+            "options": [
+              "Zirconia",
+              "Lithium disilicate",
+              "Metal-ceramic",
+              "Full metal",
+              "Composite"
+            ]
+          },
+          {
+            "key": "toothShade",
+            "label": "Shade",
+            "type": "choice",
+            "options": [
+              "BL1",
+              "BL2",
+              "BL3",
+              "BL4",
+              "A1",
+              "A2",
+              "A3",
+              "A3.5",
+              "A4",
+              "B1",
+              "B2",
+              "B3",
+              "B4",
+              "C1",
+              "C2",
+              "C3",
+              "C4",
+              "D2",
+              "D3",
+              "D4"
+            ]
+          },
+          {
+            "key": "stumpShade",
+            "label": "Shade of the prepared tooth",
+            "type": "choice",
+            "options": [
+              "ND1",
+              "ND2",
+              "ND3",
+              "ND4",
+              "ND5",
+              "ND6",
+              "ND7",
+              "ND8",
+              "ND9"
+            ]
+          },
+          {
+            "key": "units",
+            "label": "Teeth in the bridge",
+            "type": "table",
+            "hint": "Say which teeth carry the bridge and which are replaced",
+            "columns": [
+              {
+                "key": "tooth",
+                "label": "Tooth",
+                "type": "number",
+                "hint": "FDI number"
+              },
+              {
+                "key": "role",
+                "label": "Role",
+                "type": "choice",
+                "options": [
+                  "Abutment",
+                  "Pontic"
+                ]
+              },
+              {
+                "key": "condition",
+                "label": "Pulp",
+                "type": "choice",
+                "options": [
+                  "Vital",
+                  "Root filled",
+                  "Not applicable"
+                ]
+              },
+              {
+                "key": "ferrule",
+                "label": "Ferrule",
+                "type": "number",
+                "min": 0,
+                "max": 10,
+                "step": 0.5,
+                "unit": "mm"
+              }
+            ],
+            "maxRows": 14
+          }
+        ],
+        "stages": [
+          "Planning",
+          "Preparation",
+          "Impression"
+        ],
+        "kinds": [
+          "Crown",
+          "Bridge",
+          "Veneer",
+          "Inlay or onlay"
+        ]
+      },
+      {
+        "title": "Preparation",
+        "fields": [
+          {
+            "key": "margin",
+            "label": "Margin",
+            "type": "choice",
+            "options": [
+              "Chamfer",
+              "Shoulder",
+              "Knife edge"
+            ]
+          },
+          {
+            "key": "marginPosition",
+            "label": "Margin position",
+            "type": "choice",
+            "options": [
+              "Above the gum",
+              "At the gum",
+              "Below the gum"
+            ]
+          },
+          {
+            "key": "core",
+            "label": "Core",
+            "type": "choice",
+            "options": [
+              "Not needed",
+              "Composite",
+              "Fibre post",
+              "Cast post"
+            ]
+          },
+          {
+            "key": "provisional",
+            "label": "Temporary",
+            "type": "choice",
+            "options": [
+              "None",
+              "Chairside",
+              "Laboratory"
+            ]
+          }
+        ],
+        "stages": [
+          "Preparation",
+          "Impression"
+        ],
+        "kinds": [
+          "Crown",
+          "Bridge",
+          "Veneer",
+          "Inlay or onlay"
+        ]
+      },
+      {
+        "title": "Denture design",
+        "fields": [
+          {
+            "key": "arch",
+            "label": "Jaw",
+            "type": "choice",
+            "options": [
+              "Upper",
+              "Lower",
+              "Both"
+            ]
+          },
+          {
+            "key": "kennedy",
+            "label": "Kennedy class",
+            "type": "choice",
+            "options": [
+              "I",
+              "II",
+              "III",
+              "IV"
+            ]
+          },
+          {
+            "key": "base",
+            "label": "Base",
+            "type": "choice",
+            "options": [
+              "Acrylic",
+              "Cobalt chrome",
+              "Flexible"
+            ]
+          },
+          {
+            "key": "dentureShade",
+            "label": "Tooth shade",
+            "type": "choice",
+            "options": [
+              "BL1",
+              "BL2",
+              "BL3",
+              "BL4",
+              "A1",
+              "A2",
+              "A3",
+              "A3.5",
+              "A4",
+              "B1",
+              "B2",
+              "B3",
+              "B4",
+              "C1",
+              "C2",
+              "C3",
+              "C4",
+              "D2",
+              "D3",
+              "D4"
+            ]
+          },
+          {
+            "key": "clasps",
+            "label": "Clasps and rests",
+            "type": "text",
+            "maxLength": 200
+          }
+        ],
+        "stages": [
+          "Planning",
+          "First impression",
+          "Final impression"
+        ],
+        "kinds": [
+          "Partial denture",
+          "Complete denture"
+        ]
+      },
+      {
+        "title": "Impression and bite",
+        "fields": [
+          {
+            "key": "impression",
+            "label": "Impression",
+            "type": "choice",
+            "options": [
+              "Digital scan",
+              "Silicone",
+              "Polyether",
+              "Alginate"
+            ]
+          },
+          {
+            "key": "biteRecord",
+            "label": "Bite recorded",
+            "type": "choice",
+            "options": [
+              "Silicone",
+              "Wax rim",
+              "Digital scan",
+              "Not needed"
+            ]
+          },
+          {
+            "key": "ovd",
+            "label": "Bite height (OVD)",
+            "type": "number",
+            "min": 30,
+            "max": 100,
+            "step": 0.5,
+            "unit": "mm"
+          },
+          {
+            "key": "restHeight",
+            "label": "Rest height",
+            "type": "number",
+            "min": 30,
+            "max": 100,
+            "step": 0.5,
+            "unit": "mm"
+          }
+        ],
+        "stages": [
+          "Impression",
+          "First impression",
+          "Final impression",
+          "Bite registration"
+        ]
+      },
+      {
+        "title": "Laboratory",
+        "fields": [
+          {
+            "key": "lab",
+            "label": "Laboratory",
+            "type": "text",
+            "maxLength": 80
+          },
+          {
+            "key": "labSent",
+            "label": "Sent on",
+            "type": "date"
+          },
+          {
+            "key": "labDue",
+            "label": "Due back on",
+            "type": "date"
+          },
+          {
+            "key": "labReceived",
+            "label": "Received on",
+            "type": "date"
+          },
+          {
+            "key": "labNote",
+            "label": "Instructions",
+            "type": "text",
+            "maxLength": 300
+          }
+        ],
+        "stages": [
+          "Impression",
+          "Final impression",
+          "Bite registration",
+          "Try-in",
+          "Fitted"
+        ],
+        "hint": "Work that is out and not yet received appears in your Follow-ups."
+      },
+      {
+        "title": "Checks in the mouth",
+        "fields": [
+          {
+            "key": "fit",
+            "label": "Fit",
+            "type": "choice",
+            "options": [
+              "Good",
+              "Needs adjustment",
+              "Remake"
+            ]
+          },
+          {
+            "key": "contacts",
+            "label": "Contacts",
+            "type": "choice",
+            "options": [
+              "Good",
+              "Tight",
+              "Open"
+            ]
+          },
+          {
+            "key": "occlusion",
+            "label": "Bite",
+            "type": "choice",
+            "options": [
+              "Good",
+              "Adjusted",
+              "High"
+            ]
+          },
+          {
+            "key": "appearance",
+            "label": "Patient likes the look",
+            "type": "choice",
+            "options": [
+              "Yes",
+              "Changes wanted"
+            ]
+          }
+        ],
+        "stages": [
+          "Try-in",
+          "Fitted",
+          "Review",
+          "Adjustment"
+        ]
+      },
+      {
+        "title": "Cementing",
+        "fields": [
+          {
+            "key": "cement",
+            "label": "Fixed with",
+            "type": "choice",
+            "options": [
+              "Resin cement",
+              "Resin-modified glass ionomer",
+              "Glass ionomer",
+              "Zinc phosphate",
+              "Temporary cement"
+            ]
+          },
+          {
+            "key": "excessRemoved",
+            "label": "Excess cement removed",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Fitted"
+        ],
+        "kinds": [
+          "Crown",
+          "Bridge",
+          "Veneer",
+          "Inlay or onlay"
+        ]
+      },
+      {
+        "title": "Denture in use",
+        "fields": [
+          {
+            "key": "dentureRetention",
+            "label": "Hold",
+            "type": "choice",
+            "options": [
+              "Good",
+              "Fair",
+              "Poor"
+            ]
+          },
+          {
+            "key": "dentureStability",
+            "label": "Stability",
+            "type": "choice",
+            "options": [
+              "Good",
+              "Fair",
+              "Poor"
+            ]
+          },
+          {
+            "key": "soreSpots",
+            "label": "Sore spots",
+            "type": "text",
+            "maxLength": 200
+          },
+          {
+            "key": "careExplained",
+            "label": "Cleaning and night care explained",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Fitted",
+          "Adjustment"
+        ],
+        "kinds": [
+          "Partial denture",
+          "Complete denture"
+        ]
+      }
+    ],
+    "required": [
+      {
+        "stages": [
+          "Planning"
+        ],
+        "key": "units",
+        "message": "List the teeth of the bridge and their role.",
+        "kinds": [
+          "Bridge"
+        ]
+      },
+      {
+        "stages": [
+          "Planning"
+        ],
+        "key": "arch",
+        "message": "Choose the jaw.",
+        "kinds": [
+          "Partial denture",
+          "Complete denture"
+        ]
+      },
+      {
+        "stages": [
+          "Fitted"
+        ],
+        "key": "cement",
+        "message": "Record what it was fixed with.",
+        "kinds": [
+          "Crown",
+          "Bridge",
+          "Veneer",
+          "Inlay or onlay"
+        ]
+      },
+      {
+        "stages": [
+          "Fitted"
+        ],
+        "key": "fit",
+        "message": "Record how it fits."
+      }
+    ],
+    "actions": [
+      {
+        "stages": [
+          "Planning"
+        ],
+        "label": "Plan the crown",
+        "kinds": [
+          "Crown"
+        ],
+        "condition": "crown",
+        "chartStatus": "planned",
+        "procedure": "Crown",
+        "procedureStatus": "Planned"
+      },
+      {
+        "stages": [
+          "Fitted"
+        ],
+        "label": "Crown fitted",
+        "kinds": [
+          "Crown"
+        ],
+        "condition": "crown",
+        "chartStatus": "completed",
+        "procedure": "Crown",
+        "procedureStatus": "Completed"
+      },
+      {
+        "stages": [
+          "Planning"
+        ],
+        "label": "Plan the veneer",
+        "kinds": [
+          "Veneer"
+        ],
+        "condition": "veneer",
+        "chartStatus": "planned",
+        "procedure": "Veneer",
+        "procedureStatus": "Planned"
+      },
+      {
+        "stages": [
+          "Fitted"
+        ],
+        "label": "Veneer fitted",
+        "kinds": [
+          "Veneer"
+        ],
+        "condition": "veneer",
+        "chartStatus": "completed",
+        "procedure": "Veneer",
+        "procedureStatus": "Completed"
+      },
+      {
+        "stages": [
+          "Planning"
+        ],
+        "label": "Plan the bridge",
+        "kinds": [
+          "Bridge"
+        ],
+        "condition": "bridge",
+        "chartStatus": "planned",
+        "procedure": "Bridge",
+        "procedureStatus": "Planned"
+      },
+      {
+        "stages": [
+          "Fitted"
+        ],
+        "label": "Bridge fitted",
+        "kinds": [
+          "Bridge"
+        ],
+        "condition": "bridge",
+        "chartStatus": "completed",
+        "procedure": "Bridge",
+        "procedureStatus": "Completed"
+      },
+      {
+        "stages": [
+          "Fitted"
+        ],
+        "label": "Inlay or onlay fitted",
+        "kinds": [
+          "Inlay or onlay"
+        ],
+        "procedure": "Inlay or onlay",
+        "procedureStatus": "Completed"
+      },
+      {
+        "stages": [
+          "Fitted"
+        ],
+        "label": "Denture fitted",
+        "kinds": [
+          "Partial denture",
+          "Complete denture"
+        ],
+        "procedure": "Denture fitted",
+        "procedureStatus": "Completed"
+      }
+    ],
+    "awaiting": [
+      {
+        "label": "Laboratory work",
+        "sentKey": "labSent",
+        "dueKey": "labDue",
+        "receivedKey": "labReceived"
+      }
+    ],
+    "invasiveStages": [],
+    "imageKinds": [
+      "intraoral-photo"
+    ]
+  },
+  {
+    "id": "periodontics",
+    "label": "Periodontics",
+    "summary": "Gum disease: staging, treatment steps and recall",
+    "teeth": "none",
+    "kinds": [
+      {
+        "name": "Periodontal care"
+      }
+    ],
+    "stages": [
+      "Examination and diagnosis",
+      "Step 1: Home care and risk factors",
+      "Step 2: Cleaning below the gum",
+      "Re-examination",
+      "Step 3: Surgery",
+      "Supportive care"
+    ],
+    "groups": [
+      {
+        "title": "Diagnosis",
+        "fields": [
+          {
+            "key": "perioDiagnosis",
+            "label": "Diagnosis",
+            "type": "choice",
+            "options": [
+              "Periodontal health",
+              "Gingivitis",
+              "Periodontitis",
+              "Necrotising periodontal disease",
+              "Other"
+            ]
+          },
+          {
+            "key": "perioStage",
+            "label": "Stage",
+            "type": "choice",
+            "options": [
+              "I",
+              "II",
+              "III",
+              "IV"
+            ]
+          },
+          {
+            "key": "perioGrade",
+            "label": "Grade",
+            "type": "choice",
+            "options": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          {
+            "key": "extent",
+            "label": "Extent",
+            "type": "choice",
+            "options": [
+              "Localised",
+              "Generalised",
+              "Molar–incisor pattern"
+            ]
+          },
+          {
+            "key": "stability",
+            "label": "Current state",
+            "type": "choice",
+            "options": [
+              "Stable",
+              "In remission",
+              "Unstable"
+            ]
+          },
+          {
+            "key": "teethLost",
+            "label": "Teeth lost to gum disease",
+            "type": "number",
+            "min": 0,
+            "max": 32,
+            "step": 1
+          }
+        ],
+        "stages": [
+          "Examination and diagnosis",
+          "Re-examination",
+          "Supportive care"
+        ],
+        "hint": "You choose the stage and grade. The figures above are facts from this patient’s charts and X-rays."
+      },
+      {
+        "title": "Risk factors",
+        "fields": [
+          {
+            "key": "smoking",
+            "label": "Smoking",
+            "type": "choice",
+            "options": [
+              "Non-smoker",
+              "Former smoker",
+              "Under 10 a day",
+              "10 or more a day"
+            ]
+          },
+          {
+            "key": "hba1c",
+            "label": "HbA1c",
+            "type": "number",
+            "min": 3,
+            "max": 20,
+            "step": 0.1,
+            "unit": "%",
+            "trend": true
+          },
+          {
+            "key": "localFactors",
+            "label": "Local factors",
+            "type": "multi",
+            "options": [
+              "Calculus",
+              "Overhanging filling",
+              "Crowding",
+              "Dry mouth",
+              "Food trapping"
+            ]
+          }
+        ],
+        "stages": [
+          "Examination and diagnosis",
+          "Step 1: Home care and risk factors"
+        ]
+      },
+      {
+        "title": "Home care",
+        "fields": [
+          {
+            "key": "homeCare",
+            "label": "Taught or checked",
+            "type": "multi",
+            "options": [
+              "Brushing",
+              "Interdental brushes",
+              "Floss",
+              "Mouthwash",
+              "Stopping smoking"
+            ]
+          },
+          {
+            "key": "motivation",
+            "label": "Cooperation",
+            "type": "choice",
+            "options": [
+              "Good",
+              "Fair",
+              "Poor"
+            ]
+          },
+          {
+            "key": "cleaningAbove",
+            "label": "Cleaning above the gum done",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Step 1: Home care and risk factors",
+          "Re-examination",
+          "Supportive care"
+        ]
+      },
+      {
+        "title": "Treatment below the gum",
+        "fields": [
+          {
+            "key": "quadrants",
+            "label": "Areas treated",
+            "type": "multi",
+            "options": [
+              "Upper right",
+              "Upper left",
+              "Lower left",
+              "Lower right"
+            ]
+          },
+          {
+            "key": "instruments",
+            "label": "Instruments",
+            "type": "multi",
+            "options": [
+              "Ultrasonic",
+              "Hand"
+            ]
+          },
+          {
+            "key": "anaesthesia",
+            "label": "Anaesthesia",
+            "type": "choice",
+            "options": [
+              "None",
+              "Topical",
+              "Local"
+            ]
+          },
+          {
+            "key": "adjunct",
+            "label": "Additional medicine",
+            "type": "text",
+            "maxLength": 120
+          }
+        ],
+        "stages": [
+          "Step 2: Cleaning below the gum",
+          "Supportive care"
+        ]
+      },
+      {
+        "title": "Surgery",
+        "fields": [
+          {
+            "key": "surgery",
+            "label": "Operation",
+            "type": "choice",
+            "options": [
+              "Access flap",
+              "Bone reshaping",
+              "Regeneration",
+              "Gum graft",
+              "Crown lengthening"
+            ]
+          },
+          {
+            "key": "surgerySite",
+            "label": "Teeth",
+            "type": "text",
+            "maxLength": 80
+          },
+          {
+            "key": "perioMaterials",
+            "label": "Materials",
+            "type": "text",
+            "maxLength": 120
+          },
+          {
+            "key": "sutures",
+            "label": "Stitches",
+            "type": "choice",
+            "options": [
+              "None",
+              "Resorbable",
+              "Non-resorbable"
+            ]
+          }
+        ],
+        "stages": [
+          "Step 3: Surgery"
+        ]
+      }
+    ],
+    "required": [
+      {
+        "stages": [
+          "Examination and diagnosis"
+        ],
+        "key": "perioDiagnosis",
+        "message": "Choose the periodontal diagnosis."
+      },
+      {
+        "stages": [
+          "Examination and diagnosis"
+        ],
+        "key": "perioStage",
+        "message": "Choose the stage of periodontitis.",
+        "whenKey": "perioDiagnosis",
+        "whenValue": "Periodontitis"
+      },
+      {
+        "stages": [
+          "Examination and diagnosis"
+        ],
+        "key": "perioGrade",
+        "message": "Choose the grade of periodontitis.",
+        "whenKey": "perioDiagnosis",
+        "whenValue": "Periodontitis"
+      },
+      {
+        "stages": [
+          "Step 2: Cleaning below the gum"
+        ],
+        "key": "quadrants",
+        "message": "Record which areas were treated."
+      },
+      {
+        "stages": [
+          "Step 3: Surgery"
+        ],
+        "key": "surgery",
+        "message": "Record the operation."
+      }
+    ],
+    "actions": [
+      {
+        "stages": [
+          "Examination and diagnosis",
+          "Step 1: Home care and risk factors"
+        ],
+        "label": "Plan cleaning below the gum",
+        "procedure": "Scaling and root planing",
+        "procedureStatus": "Planned"
+      },
+      {
+        "stages": [
+          "Step 2: Cleaning below the gum"
+        ],
+        "label": "Cleaning below the gum done",
+        "procedure": "Scaling and root planing",
+        "procedureStatus": "Completed"
+      }
+    ],
+    "awaiting": [],
+    "invasiveStages": [
+      "Step 2: Cleaning below the gum",
+      "Step 3: Surgery"
+    ],
+    "imageKinds": [
+      "panoramic",
+      "bitewing"
+    ]
+  },
+  {
+    "id": "paediatric",
+    "label": "Paediatric dentistry",
+    "summary": "Children: behaviour, prevention, eruption and primary teeth",
+    "teeth": "none",
+    "kinds": [
+      {
+        "name": "Child dental care"
+      }
+    ],
+    "stages": [
+      "Assessment",
+      "Prevention",
+      "Treatment",
+      "Space and eruption",
+      "Recall"
+    ],
+    "groups": [
+      {
+        "title": "With the child",
+        "fields": [
+          {
+            "key": "accompaniedBy",
+            "label": "Came with",
+            "type": "choice",
+            "options": [
+              "Mother",
+              "Father",
+              "Legal guardian",
+              "Other relative",
+              "Came alone"
+            ]
+          },
+          {
+            "key": "guardianConsent",
+            "label": "Parent or guardian agreed to today’s care",
+            "type": "flag"
+          },
+          {
+            "key": "behaviour",
+            "label": "Behaviour (Frankl)",
+            "type": "choice",
+            "options": [
+              "1 Definitely negative",
+              "2 Negative",
+              "3 Positive",
+              "4 Definitely positive"
+            ]
+          },
+          {
+            "key": "techniques",
+            "label": "What helped",
+            "type": "multi",
+            "options": [
+              "Tell-show-do",
+              "Distraction",
+              "Praise",
+              "Parent in the room",
+              "Short visit",
+              "Nitrous oxide"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Risk and growth",
+        "fields": [
+          {
+            "key": "cariesRisk",
+            "label": "Caries risk",
+            "type": "choice",
+            "options": [
+              "Low",
+              "Moderate",
+              "High"
+            ]
+          },
+          {
+            "key": "riskFactors",
+            "label": "Risk factors",
+            "type": "multi",
+            "options": [
+              "Sweet snacks or drinks",
+              "Bottle or breast at night",
+              "No fluoride toothpaste",
+              "Visible plaque",
+              "Decay in the last year",
+              "Special health needs",
+              "Dry mouth"
+            ]
+          },
+          {
+            "key": "dentition",
+            "label": "Dentition",
+            "type": "choice",
+            "options": [
+              "Primary",
+              "Early mixed",
+              "Late mixed",
+              "Permanent"
+            ]
+          },
+          {
+            "key": "weight",
+            "label": "Weight",
+            "type": "number",
+            "min": 2,
+            "max": 150,
+            "step": 0.1,
+            "unit": "kg",
+            "trend": true
+          },
+          {
+            "key": "height",
+            "label": "Height",
+            "type": "number",
+            "min": 40,
+            "max": 210,
+            "step": 0.5,
+            "unit": "cm",
+            "trend": true
+          },
+          {
+            "key": "childHabits",
+            "label": "Habits",
+            "type": "multi",
+            "options": [
+              "Thumb sucking",
+              "Dummy",
+              "Mouth breathing",
+              "Tongue thrust",
+              "Grinding",
+              "Nail biting"
+            ]
+          }
+        ],
+        "stages": [
+          "Assessment",
+          "Recall"
+        ]
+      },
+      {
+        "title": "Prevention",
+        "fields": [
+          {
+            "key": "fluoride",
+            "label": "Fluoride",
+            "type": "choice",
+            "options": [
+              "None",
+              "Varnish 5%",
+              "Gel"
+            ]
+          },
+          {
+            "key": "advice",
+            "label": "Advice given",
+            "type": "multi",
+            "options": [
+              "Brushing twice a day",
+              "Fluoride toothpaste amount",
+              "Diet",
+              "Trauma and mouthguard",
+              "Stopping a habit"
+            ]
+          },
+          {
+            "key": "brushingShown",
+            "label": "Brushing practised with the child",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Prevention",
+          "Recall",
+          "Treatment"
+        ]
+      },
+      {
+        "title": "Teeth treated",
+        "fields": [
+          {
+            "key": "toothTreatment",
+            "label": "Teeth treated",
+            "type": "table",
+            "columns": [
+              {
+                "key": "tooth",
+                "label": "Tooth",
+                "type": "number",
+                "hint": "FDI number"
+              },
+              {
+                "key": "treatment",
+                "label": "Treatment",
+                "type": "choice",
+                "options": [
+                  "Fissure sealant",
+                  "Filling",
+                  "Silver diamine fluoride",
+                  "Pulpotomy",
+                  "Pulpectomy",
+                  "Stainless steel crown",
+                  "Hall crown",
+                  "Strip crown",
+                  "Extraction"
+                ]
+              },
+              {
+                "key": "detail",
+                "label": "Detail",
+                "type": "text",
+                "maxLength": 80
+              }
+            ],
+            "maxRows": 12
+          },
+          {
+            "key": "childAnaesthesia",
+            "label": "Anaesthetic and dose",
+            "type": "text",
+            "maxLength": 120
+          }
+        ],
+        "stages": [
+          "Treatment",
+          "Prevention"
+        ]
+      },
+      {
+        "title": "Space and eruption",
+        "fields": [
+          {
+            "key": "spaceMaintainer",
+            "label": "Space maintainer",
+            "type": "choice",
+            "options": [
+              "Not needed",
+              "Planned",
+              "Fitted today",
+              "In place",
+              "Removed"
+            ]
+          },
+          {
+            "key": "maintainerType",
+            "label": "Type",
+            "type": "choice",
+            "options": [
+              "Band and loop",
+              "Lingual arch",
+              "Nance",
+              "Distal shoe",
+              "Removable"
+            ]
+          },
+          {
+            "key": "maintainerSite",
+            "label": "Where",
+            "type": "text",
+            "maxLength": 60
+          },
+          {
+            "key": "eruptionConcern",
+            "label": "Eruption concern",
+            "type": "text",
+            "hint": "For example: 22 not erupted, 12 in place for a year",
+            "maxLength": 200
+          },
+          {
+            "key": "orthoOpinion",
+            "label": "Orthodontic opinion wanted",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Space and eruption",
+          "Recall"
+        ]
+      },
+      {
+        "title": "Dental injury",
+        "fields": [
+          {
+            "key": "trauma",
+            "label": "Injured teeth",
+            "type": "table",
+            "columns": [
+              {
+                "key": "tooth",
+                "label": "Tooth",
+                "type": "number",
+                "hint": "FDI number"
+              },
+              {
+                "key": "injury",
+                "label": "Injury",
+                "type": "choice",
+                "options": [
+                  "Enamel fracture",
+                  "Crown fracture without pulp",
+                  "Crown fracture with pulp",
+                  "Root fracture",
+                  "Concussion",
+                  "Subluxation",
+                  "Extrusion",
+                  "Lateral luxation",
+                  "Intrusion",
+                  "Avulsion"
+                ]
+              },
+              {
+                "key": "splint",
+                "label": "Splint",
+                "type": "choice",
+                "options": [
+                  "None",
+                  "Flexible",
+                  "Rigid"
+                ]
+              }
+            ],
+            "maxRows": 8
+          },
+          {
+            "key": "injuredOn",
+            "label": "Injured on",
+            "type": "date"
+          },
+          {
+            "key": "injuryHow",
+            "label": "How it happened",
+            "type": "text",
+            "maxLength": 200
+          }
+        ],
+        "stages": [
+          "Assessment",
+          "Treatment"
+        ]
+      }
+    ],
+    "required": [
+      {
+        "stages": [
+          "Assessment",
+          "Prevention",
+          "Treatment",
+          "Space and eruption",
+          "Recall"
+        ],
+        "key": "accompaniedBy",
+        "message": "Record who came with the child."
+      },
+      {
+        "stages": [
+          "Prevention",
+          "Treatment"
+        ],
+        "key": "guardianConsent",
+        "message": "Confirm that the parent or guardian agreed to today’s care."
+      },
+      {
+        "stages": [
+          "Assessment",
+          "Recall"
+        ],
+        "key": "cariesRisk",
+        "message": "Choose the caries risk."
+      }
+    ],
+    "actions": [
+      {
+        "stages": [
+          "Treatment",
+          "Prevention"
+        ],
+        "label": "Add the treated teeth",
+        "condition": "treatment",
+        "chartStatus": "completed",
+        "procedure": "treatment",
+        "procedureStatus": "Completed"
+      },
+      {
+        "stages": [
+          "Prevention",
+          "Recall"
+        ],
+        "label": "Fluoride applied",
+        "procedure": "Fluoride application",
+        "procedureStatus": "Completed"
+      }
+    ],
+    "awaiting": [],
+    "invasiveStages": [],
+    "imageKinds": [
+      "panoramic",
+      "bitewing",
+      "intraoral-photo"
+    ]
+  },
+  {
+    "id": "oral-surgery",
+    "label": "Oral surgery",
+    "summary": "Extractions, biopsies and minor surgery",
+    "teeth": "many",
+    "kinds": [
+      {
+        "name": "Simple extraction"
+      },
+      {
+        "name": "Surgical extraction"
+      },
+      {
+        "name": "Impacted tooth removal"
+      },
+      {
+        "name": "Apical surgery"
+      },
+      {
+        "name": "Tooth exposure"
+      },
+      {
+        "name": "Biopsy",
+        "teeth": "optional"
+      },
+      {
+        "name": "Cyst removal",
+        "teeth": "optional"
+      },
+      {
+        "name": "Incision and drainage",
+        "teeth": "optional"
+      },
+      {
+        "name": "Frenectomy",
+        "teeth": "none"
+      }
+    ],
+    "stages": [
+      "Assessment",
+      "Operation",
+      "Review"
+    ],
+    "groups": [
+      {
+        "title": "Before the operation",
+        "fields": [
+          {
+            "key": "indication",
+            "label": "Reason",
+            "type": "multi",
+            "options": [
+              "Pain",
+              "Infection",
+              "Decay that cannot be restored",
+              "Gum disease",
+              "Orthodontic",
+              "Cyst or lesion",
+              "Fracture",
+              "Prevention"
+            ]
+          },
+          {
+            "key": "asa",
+            "label": "ASA class",
+            "type": "choice",
+            "options": [
+              "I",
+              "II",
+              "III",
+              "IV"
+            ]
+          },
+          {
+            "key": "impaction",
+            "label": "Position (Winter)",
+            "type": "choice",
+            "options": [
+              "Vertical",
+              "Mesioangular",
+              "Horizontal",
+              "Distoangular",
+              "Not impacted"
+            ]
+          },
+          {
+            "key": "ramus",
+            "label": "Space (Pell & Gregory)",
+            "type": "choice",
+            "options": [
+              "I",
+              "II",
+              "III"
+            ]
+          },
+          {
+            "key": "depth",
+            "label": "Depth (Pell & Gregory)",
+            "type": "choice",
+            "options": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          {
+            "key": "nerveRelation",
+            "label": "Nerve canal on the X-ray",
+            "type": "choice",
+            "options": [
+              "Clear of the roots",
+              "Close",
+              "Overlapping",
+              "Not applicable"
+            ]
+          },
+          {
+            "key": "risks",
+            "label": "Risks explained",
+            "type": "multi",
+            "options": [
+              "Pain and swelling",
+              "Bleeding",
+              "Infection",
+              "Dry socket",
+              "Numb lip or tongue",
+              "Opening into the sinus",
+              "Damage to nearby teeth"
+            ]
+          },
+          {
+            "key": "consent",
+            "label": "Consent",
+            "type": "choice",
+            "options": [
+              "Spoken",
+              "Signed"
+            ]
+          }
+        ],
+        "stages": [
+          "Assessment"
+        ]
+      },
+      {
+        "title": "Safety check",
+        "fields": [
+          {
+            "key": "checks",
+            "label": "Checked just before starting",
+            "type": "multi",
+            "options": [
+              "Right patient",
+              "Right site",
+              "Allergies checked",
+              "X-ray on screen"
+            ]
+          }
+        ],
+        "stages": [
+          "Operation"
+        ]
+      },
+      {
+        "title": "Operation",
+        "fields": [
+          {
+            "key": "surgeryAnaesthesia",
+            "label": "Anaesthesia",
+            "type": "choice",
+            "options": [
+              "Local",
+              "Local and sedation",
+              "General"
+            ]
+          },
+          {
+            "key": "drug",
+            "label": "Anaesthetic",
+            "type": "text",
+            "hint": "Drug and strength",
+            "maxLength": 80
+          },
+          {
+            "key": "cartridges",
+            "label": "Cartridges",
+            "type": "number",
+            "min": 0,
+            "max": 12,
+            "step": 0.5
+          },
+          {
+            "key": "flap",
+            "label": "Flap",
+            "type": "choice",
+            "options": [
+              "None",
+              "Envelope",
+              "Triangular",
+              "Semilunar"
+            ]
+          },
+          {
+            "key": "boneRemoved",
+            "label": "Bone removed",
+            "type": "flag"
+          },
+          {
+            "key": "sectioned",
+            "label": "Tooth divided",
+            "type": "flag"
+          },
+          {
+            "key": "surgerySutures",
+            "label": "Stitches",
+            "type": "choice",
+            "options": [
+              "None",
+              "Resorbable",
+              "Non-resorbable"
+            ]
+          },
+          {
+            "key": "duration",
+            "label": "Duration",
+            "type": "number",
+            "min": 1,
+            "max": 480,
+            "step": 1,
+            "unit": "minutes"
+          },
+          {
+            "key": "bleedingControl",
+            "label": "Bleeding",
+            "type": "choice",
+            "options": [
+              "Controlled",
+              "Controlled with a dressing",
+              "Not controlled"
+            ]
+          },
+          {
+            "key": "complications",
+            "label": "Problems",
+            "type": "multi",
+            "options": [
+              "Root tip left",
+              "Sinus opened",
+              "Nerve seen",
+              "Nearby tooth damaged",
+              "Heavy bleeding",
+              "Jaw fracture"
+            ]
+          },
+          {
+            "key": "aftercare",
+            "label": "Aftercare explained, also in writing",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Operation"
+        ]
+      },
+      {
+        "title": "Tissue sample",
+        "fields": [
+          {
+            "key": "sampleSent",
+            "label": "Sent to the laboratory on",
+            "type": "date"
+          },
+          {
+            "key": "resultReceived",
+            "label": "Result received on",
+            "type": "date"
+          },
+          {
+            "key": "histology",
+            "label": "Result",
+            "type": "text",
+            "maxLength": 400
+          },
+          {
+            "key": "resultExplained",
+            "label": "Result explained to the patient",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Operation",
+          "Review"
+        ],
+        "kinds": [
+          "Biopsy",
+          "Cyst removal",
+          "Apical surgery"
+        ],
+        "hint": "A sample without a result stays in your Follow-ups."
+      },
+      {
+        "title": "Healing",
+        "fields": [
+          {
+            "key": "pain",
+            "label": "Pain now",
+            "type": "number",
+            "min": 0,
+            "max": 10,
+            "step": 1,
+            "unit": "/10",
+            "trend": true
+          },
+          {
+            "key": "surgerySwelling",
+            "label": "Swelling",
+            "type": "choice",
+            "options": [
+              "None",
+              "Mild",
+              "Moderate",
+              "Severe"
+            ]
+          },
+          {
+            "key": "opening",
+            "label": "Mouth opening",
+            "type": "number",
+            "min": 0,
+            "max": 80,
+            "step": 1,
+            "unit": "mm",
+            "trend": true
+          },
+          {
+            "key": "socket",
+            "label": "Wound",
+            "type": "choice",
+            "options": [
+              "Healing well",
+              "Slow healing",
+              "Dry socket",
+              "Infected",
+              "Opened"
+            ]
+          },
+          {
+            "key": "sensation",
+            "label": "Feeling in lip and tongue",
+            "type": "choice",
+            "options": [
+              "Normal",
+              "Reduced lip",
+              "Reduced tongue",
+              "Painful or altered"
+            ]
+          },
+          {
+            "key": "suturesRemoved",
+            "label": "Stitches removed",
+            "type": "flag"
+          }
+        ],
+        "stages": [
+          "Review"
+        ]
+      }
+    ],
+    "required": [
+      {
+        "stages": [
+          "Assessment"
+        ],
+        "key": "risks",
+        "message": "Record which risks were explained."
+      },
+      {
+        "stages": [
+          "Assessment"
+        ],
+        "key": "consent",
+        "message": "Record the consent."
+      },
+      {
+        "stages": [
+          "Operation"
+        ],
+        "key": "checks",
+        "message": "Tick all four safety checks.",
+        "all": true
+      },
+      {
+        "stages": [
+          "Operation"
+        ],
+        "key": "bleedingControl",
+        "message": "Record whether bleeding was controlled."
+      },
+      {
+        "stages": [
+          "Operation"
+        ],
+        "key": "aftercare",
+        "message": "Confirm that aftercare was explained."
+      },
+      {
+        "stages": [
+          "Operation"
+        ],
+        "key": "sampleSent",
+        "message": "Record when the sample was sent.",
+        "kinds": [
+          "Biopsy"
+        ]
+      },
+      {
+        "stages": [
+          "Review"
+        ],
+        "key": "socket",
+        "message": "Record how the wound is healing."
+      }
+    ],
+    "actions": [
+      {
+        "stages": [
+          "Assessment"
+        ],
+        "label": "Plan the extraction",
+        "kinds": [
+          "Simple extraction"
+        ],
+        "condition": "extraction",
+        "chartStatus": "planned",
+        "procedure": "Simple extraction",
+        "procedureStatus": "Planned"
+      },
+      {
+        "stages": [
+          "Operation"
+        ],
+        "label": "Tooth removed",
+        "kinds": [
+          "Simple extraction"
+        ],
+        "condition": "extraction",
+        "chartStatus": "completed",
+        "procedure": "Simple extraction",
+        "procedureStatus": "Completed"
+      },
+      {
+        "stages": [
+          "Assessment"
+        ],
+        "label": "Plan the extraction",
+        "kinds": [
+          "Surgical extraction",
+          "Impacted tooth removal"
+        ],
+        "condition": "extraction",
+        "chartStatus": "planned",
+        "procedure": "Surgical extraction",
+        "procedureStatus": "Planned"
+      },
+      {
+        "stages": [
+          "Operation"
+        ],
+        "label": "Tooth removed",
+        "kinds": [
+          "Surgical extraction",
+          "Impacted tooth removal"
+        ],
+        "condition": "extraction",
+        "chartStatus": "completed",
+        "procedure": "Surgical extraction",
+        "procedureStatus": "Completed"
+      },
+      {
+        "stages": [
+          "Operation"
+        ],
+        "label": "Operation done",
+        "kinds": [
+          "Apical surgery",
+          "Tooth exposure",
+          "Biopsy",
+          "Cyst removal",
+          "Incision and drainage",
+          "Frenectomy"
+        ],
+        "procedure": "kind",
+        "procedureStatus": "Completed"
+      }
+    ],
+    "awaiting": [
+      {
+        "label": "Biopsy result",
+        "sentKey": "sampleSent",
+        "receivedKey": "resultReceived"
+      }
+    ],
+    "invasiveStages": [
+      "Assessment",
+      "Operation"
+    ],
+    "imageKinds": [
+      "panoramic",
+      "cbct"
+    ]
+  }
+]

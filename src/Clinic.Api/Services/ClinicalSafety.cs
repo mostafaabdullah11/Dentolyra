@@ -10,8 +10,8 @@ public sealed record SafetyAlert(string Code, string Level, string Title, string
     public bool RequiresAcknowledgement => Level == ClinicalSafety.High;
 }
 
-/// <summary>What is being done in the visit, for context-dependent rules.</summary>
-public sealed record SafetyContext(IReadOnlyList<string> Procedures, IReadOnlyList<string> Prescriptions, int? BpSystolic = null, int? BpDiastolic = null)
+/// <summary>What is being done in the visit, for context-dependent rules. Invasive: care known to be invasive without looking it up (specialty records).</summary>
+public sealed record SafetyContext(IReadOnlyList<string> Procedures, IReadOnlyList<string> Prescriptions, int? BpSystolic = null, int? BpDiastolic = null, IReadOnlyList<string>? Invasive = null)
 {
     public static readonly SafetyContext None = new([], []);
 }
@@ -64,7 +64,7 @@ public static class ClinicalSafety
             else foreach (var f in hit.RiskFlags) Flag(f, m.Name);
         }
 
-        var invasive = context.Procedures.Where(p => Match(procedureCatalog, p) is { Invasive: true }).Distinct().ToList();
+        var invasive = context.Procedures.Where(p => Match(procedureCatalog, p) is { Invasive: true }).Concat(context.Invasive ?? []).Distinct().ToList();
         var rx = context.Prescriptions.Select(p => (name: p, entry: Match(medsCatalog, p))).ToList();
         var knownAllergies = history?.AllergyStatus == AllergyStatus.Known ? history.Allergies : [];
 
@@ -132,7 +132,7 @@ public static class ClinicalSafety
         var completedIds = v.Completions.Select(c => c.StepId).ToList();
         if (completedIds.Count > 0)
             procedures.AddRange(await db.TreatmentSteps.AsNoTracking().Where(s => completedIds.Contains(s.Id)).Select(s => s.Procedure).ToListAsync(ct));
-        return new(procedures, v.Prescriptions.Select(p => p.Medication).ToList(), v.Examination.BpSystolic, v.Examination.BpDiastolic);
+        return new(procedures, v.Prescriptions.Select(p => p.Medication).ToList(), v.Examination.BpSystolic, v.Examination.BpDiastolic, SpecialtyRecords.Invasive(v));
     }
 
     public static async Task<List<SafetyAlert>> ForVisit(ClinicDbContext db, Visit v, CancellationToken ct = default)

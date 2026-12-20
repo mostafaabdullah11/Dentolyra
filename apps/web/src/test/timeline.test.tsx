@@ -12,7 +12,7 @@ const ev = (id: string, type: TimelineType, date: string, title: string, extra: 
 });
 
 function timeline(events: TimelineEvent[]): PatientTimelineData {
-  const counts = { visit: 0, appointment: 0, treatment: 0, prescription: 0, referral: 0, history: 0, amendment: 0, safety: 0, ai: 0, imaging: 0, admin: 0 };
+  const counts = { visit: 0, appointment: 0, treatment: 0, specialty: 0, prescription: 0, referral: 0, history: 0, amendment: 0, safety: 0, ai: 0, imaging: 0, admin: 0 };
   for (const e of events) counts[e.type]++;
   return { events, truncated: false, counts };
 }

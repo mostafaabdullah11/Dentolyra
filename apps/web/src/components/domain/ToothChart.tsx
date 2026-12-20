@@ -63,6 +63,7 @@ export function ToothChart({
   state,
   dentition = 'permanent',
   highlight,
+  picked,
   label,
   showKey = true,
 }: {
@@ -72,6 +73,8 @@ export function ToothChart({
   dentition?: Dentition;
   /** Teeth to outline (e.g. changed between two dates, or changed today). */
   highlight?: ReadonlySet<number>;
+  /** Choosing several teeth: these are pressed, and the arrow keys only move the focus (Enter or Space chooses). */
+  picked?: ReadonlySet<number>;
   /** Accessible name prefix, e.g. "Chart on 2026-03-02". */
   label?: string;
   /** Hide the colour key (e.g. on the first of two charts shown together). */
@@ -102,7 +105,7 @@ export function ToothChart({
     else if (e.key === 'End') next = row.teeth[row.teeth.length - 1];
     if (next === undefined) return;
     e.preventDefault();
-    onSelect?.(next);
+    if (!picked) onSelect?.(next);
     refs.current.get(next)?.focus();
   }
 
@@ -127,8 +130,8 @@ export function ToothChart({
                   else refs.current.delete(n);
                 }}
                 type="button"
-                className={cx('odo__tooth', row.arch === 'lower' && 'odo__tooth--lower', highlight?.has(n) && 'odo__tooth--changed')}
-                aria-pressed={onSelect ? selected === n : undefined}
+                className={cx('odo__tooth', row.arch === 'lower' && 'odo__tooth--lower', highlight?.has(n) && 'odo__tooth--changed', picked?.has(n) && 'is-picked')}
+                aria-pressed={picked ? picked.has(n) : onSelect ? selected === n : undefined}
                 aria-label={`${toothName(n)}: ${summary}`}
                 data-finding={list.length ? 'true' : undefined}
                 tabIndex={focusable === n ? 0 : -1}

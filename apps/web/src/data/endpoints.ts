@@ -4,6 +4,7 @@
  */
 import { api } from '../lib/api';
 import type { ActiveCondition, ChartEvent, DraftChartEntry } from '../features/chart/chartModel';
+import type { SpecialtyDef, SpecialtyDraft, SpecialtyEntry, SpecialtyRecord } from '../features/specialty/specialtyModel';
 import type {
   Appointment,
   AppointmentEvent,
@@ -246,6 +247,8 @@ export interface DraftPayload {
   examination: Examination;
   /** Six-site periodontal chart of this visit (Phase 3c); null = none. */
   perio?: PerioChart | null;
+  /** Specialist care recorded in this visit (Phase 7). The server returns it beside the draft (VisitDetail.specialty). */
+  specialty?: SpecialtyDraft[];
 }
 
 /** Six-site periodontal chart (Phase 3c). Sites per tooth: DB, B, MB, DL, L, ML; null = not recorded. See features/perio/perioModel.ts. */
@@ -386,6 +389,10 @@ export interface VisitDetail {
   draft: DraftPayload;
   /** The latest periodontal chart signed before this visit (for comparison); null when there is none. */
   previousPerio?: PerioExam | null;
+  /** Specialist care recorded in this visit (older servers may omit it). */
+  specialty?: SpecialtyEntry[];
+  /** Specialty records from signed visits that this draft can continue (author's draft only). */
+  specialtyRecords?: SpecialtyRecord[];
   amendments: Amendment[];
   /** Rule-based safety prompts for this visit (server-computed; refreshed on every draft save). */
   alerts?: SafetyAlert[];
@@ -449,6 +456,7 @@ export interface VisitSummary {
   signedAt: string | null;
   signedBy: string | null;
   draft: DraftPayload;
+  specialty?: SpecialtyEntry[];
   completedSteps: CompletedStep[];
   assistantNote: RecordAssistantNote | null;
   amendments: Amendment[];
@@ -460,9 +468,11 @@ const toServerDraft = (d: DraftPayload) => ({
   plan: d.plan.map((p) => ({ ...p, tooth: p.tooth ? Number(p.tooth) : null })),
   // null on the server means "leave unchanged", so a cleared chart is sent as an empty one.
   perio: d.perio ?? { teeth: [], note: null },
+  // Likewise: a record that is not listed is removed from this visit.
+  specialty: d.specialty ?? [],
 });
 
-export type TimelineType = 'visit' | 'appointment' | 'treatment' | 'prescription' | 'referral' | 'history' | 'amendment' | 'safety' | 'ai' | 'imaging' | 'admin';
+export type TimelineType = 'visit' | 'appointment' | 'treatment' | 'specialty' | 'prescription' | 'referral' | 'history' | 'amendment' | 'safety' | 'ai' | 'imaging' | 'admin';
 export interface TimelineEvent {
   id: string;
   at: string;
@@ -507,6 +517,8 @@ export const clinicalApi = {
     api.get<{
       drafts: { visitId: string; appointmentId: string; patientId: string; patientName: string; patientCode: string; updatedAt: string }[];
       plannedTreatments: { stepId: string; procedure: string; tooth: number | null; patientId: string; patientName: string; patientCode: string; plannedAt: string | null; nextAppointment: string | null }[];
+      /** Specialist care you saw last: running, waiting for work or a result, or due for review. */
+      specialties?: SpecialtyFollowUp[];
     }>('/api/doctor/follow-ups'),
   openVisit: (appointmentId: string) => api.post<{ visitId: string }>('/api/visits', { appointmentId }),
   visit: (id: string) => api.get<VisitDetail>(`/api/visits/${id}`),
@@ -516,6 +528,36 @@ export const clinicalApi = {
   sign: (id: string, version: number, acknowledgements: { code: string; reason: string }[] = [], nextVisitDays?: number) =>
     api.post<{ status: string; signedAt: string }>(`/api/visits/${id}/sign`, { version, confirmed: true, acknowledgements, nextVisitDays }),
   amend: (id: string, reason: string, text: string) => api.post<{ id: string }>(`/api/visits/${id}/amendments`, { reason, text }),
+};
+
+/* ---------------- Specialist care (Phase 7) ---------------- */
+export interface SpecialtyFollowUp {
+  record: SpecialtyRecord;
+  patientId: string;
+  patientName: string;
+  patientCode: string;
+  nextAppointment: string | null;
+}
+
+/** Facts for a periodontal diagnosis: attachment loss (last signed chart) beside bone levels measured on X-rays. No stage is derived. */
+export interface PerioEvidenceData {
+  exam: { visitId: string; date: IsoDate; doctorName: string; summary: PerioSummary } | null;
+  missingTeeth: number[];
+  teeth: {
+    tooth: number;
+    maxPd: number | null;
+    interdentalCal: number | null;
+    mobility: number | null;
+    furcation: number | null;
+    bone: { percent: number; imageId: string; imageKind: string; takenOn: IsoDate } | null;
+  }[];
+}
+
+/** Entries are saved with the visit draft (clinicalApi.saveDraft); these read the forms and the patient's records. */
+export const specialtyApi = {
+  forms: () => api.get<SpecialtyDef[]>('/api/doctor/specialties'),
+  records: (patientId: string) => api.get<{ records: SpecialtyRecord[]; /** Reception checked a guardian’s identity on this day (null = none on file). */ guardianVerifiedOn?: IsoDate | null }>(`/api/doctor/patients/${patientId}/specialties`),
+  perioEvidence: (patientId: string) => api.get<PerioEvidenceData>(`/api/doctor/patients/${patientId}/perio-evidence`),
 };
 
 export interface AssistantNote {
@@ -916,7 +958,7 @@ export function fillConsent(template: string, signer: string, relationship: stri
 }
 
 /* ---------------- Printed documents and verification (Phase 2f) ---------------- */
-export type DocumentKind = 'prescription' | 'visit-summary' | 'plan';
+export type DocumentKind = 'prescription' | 'visit-summary' | 'plan' | 'perio-chart';
 export interface IssuedDocument {
   code: string;
   issuedAt: string;

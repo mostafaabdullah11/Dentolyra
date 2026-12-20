@@ -69,6 +69,8 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
     public DbSet<ImageCorrection> ImageCorrections => Set<ImageCorrection>();
     public DbSet<ImageAnnotationSet> ImageAnnotations => Set<ImageAnnotationSet>();
     public DbSet<ImageShare> ImageShares => Set<ImageShare>();
+    public DbSet<SpecialtyCase> SpecialtyCases => Set<SpecialtyCase>();
+    public DbSet<SpecialtyEntry> SpecialtyEntries => Set<SpecialtyEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -386,6 +388,36 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.HasMany(x => x.Referrals).WithOne().HasForeignKey(x => x.VisitId);
             e.HasMany(x => x.Amendments).WithOne().HasForeignKey(x => x.VisitId);
             e.HasMany(x => x.Completions).WithOne().HasForeignKey(x => x.VisitId);
+            e.HasMany(x => x.SpecialtyEntries).WithOne().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Phase 7: specialist care over several visits. Triggers (migration SpecialtyRecords) freeze both tables with their visit.
+        b.Entity<SpecialtyCase>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.Id).ValueGeneratedNever(); // chosen by the client, so a draft can be saved again safely
+            e.Property(x => x.Specialty).HasMaxLength(30);
+            e.Property(x => x.Kind).HasMaxLength(60);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Visit>().WithMany().HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<SpecialtyEntry>(e =>
+        {
+            e.HasIndex(x => new { x.CaseId, x.VisitId }).IsUnique(); // one entry per record and visit
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Stage).HasMaxLength(60);
+            e.Property(x => x.Status).HasMaxLength(10);
+            e.Property(x => x.StatusReason).HasMaxLength(Specialties.MaxReason);
+            e.Property(x => x.Note).HasMaxLength(Specialties.MaxNote);
+            e.Property(x => x.Values).HasColumnType("jsonb").HasConversion(Json.Converter<Dictionary<string, System.Text.Json.JsonElement>>(), Json.Comparer<Dictionary<string, System.Text.Json.JsonElement>>());
+            e.HasOne(x => x.Case).WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_specialty_status", "\"Status\" IN ('Active','Completed','Stopped')");
+                t.HasCheckConstraint("ck_specialty_review", "\"ReviewDays\" IS NULL OR \"ReviewDays\" BETWEEN 1 AND 365");
+            });
         });
 
         b.Entity<TreatmentStepCompletion>(e =>

@@ -5,6 +5,7 @@
 import type { DraftPayload, Examination, PerioChart } from '../../data/endpoints';
 import { bpeGuidance, chartIsEmpty } from '../perio/perioModel';
 import type { DraftChartEntry } from '../chart/chartModel';
+import { missing, titleOf, type SpecialtyDef, type SpecialtyDraft } from '../specialty/specialtyModel';
 
 /** Identity of a chart entry within a visit (mirrors the server's de-duplication). */
 export const entryKey = (f: DraftChartEntry) =>
@@ -64,6 +65,7 @@ export const emptyDraft = (): VisitDraft => ({
   completedSteps: [],
   examination: emptyExam(),
   perio: null,
+  specialty: [],
 });
 
 export type DraftAction =
@@ -85,6 +87,9 @@ export type DraftAction =
   | { type: 'setExam'; patch: Partial<Examination> }
   /** Replace the periodontal chart (null removes it). */
   | { type: 'setPerio'; chart: PerioChart | null }
+  /** Add or replace a specialty entry (same record). */
+  | { type: 'setSpecialty'; entry: SpecialtyDraft }
+  | { type: 'removeSpecialty'; caseId: string }
   /** status null removes the site (not examined). */
   | { type: 'setSoftTissue'; site: string; status: 'Normal' | 'Abnormal' | null; note?: string };
 
@@ -93,7 +98,13 @@ const update = <T,>(list: T[], index: number, patch: Partial<T>) => list.map((x,
 export function draftReducer(state: VisitDraft, action: DraftAction): VisitDraft {
   switch (action.type) {
     case 'load':
-      return { ...action.draft, completedSteps: action.draft.completedSteps ?? [], examination: { ...emptyExam(), ...action.draft.examination }, perio: action.draft.perio ?? null };
+      return { ...action.draft, completedSteps: action.draft.completedSteps ?? [], examination: { ...emptyExam(), ...action.draft.examination }, perio: action.draft.perio ?? null, specialty: action.draft.specialty ?? state.specialty ?? [] };
+    case 'setSpecialty': {
+      const list = state.specialty ?? [];
+      return { ...state, specialty: list.some((e) => e.caseId === action.entry.caseId) ? list.map((e) => (e.caseId === action.entry.caseId ? action.entry : e)) : [...list, action.entry] };
+    }
+    case 'removeSpecialty':
+      return { ...state, specialty: (state.specialty ?? []).filter((e) => e.caseId !== action.caseId) };
     case 'setExam':
       return { ...state, examination: { ...state.examination, ...action.patch } };
     case 'setPerio':
@@ -140,11 +151,15 @@ export function draftReducer(state: VisitDraft, action: DraftAction): VisitDraft
 }
 
 /** What must be completed before a visit can be signed. No prescription/procedure/referral is required. */
-export function finalizeBlockers(draft: VisitDraft) {
+export function finalizeBlockers(draft: VisitDraft, forms: readonly SpecialtyDef[] = []) {
   const blockers: { step: StepId; message: string }[] = [];
   if (!draft.historyReviewed) blockers.push({ step: 'history', message: 'Confirm the medical history review.' });
   if (!draft.complaints.length) blockers.push({ step: 'diagnosis', message: 'Select at least one chief complaint.' });
   if (!draft.category) blockers.push({ step: 'diagnosis', message: 'Select a clinical assessment in Diagnosis.' });
+  for (const e of draft.specialty ?? []) {
+    const def = forms.find((f) => f.id === e.specialty);
+    if (def) missing(def, e).forEach((m) => blockers.push({ step: 'specialty', message: `${titleOf(e.kind, e.teeth)}: ${m}` }));
+  }
   return blockers;
 }
 
@@ -174,6 +189,7 @@ export const STEPS = [
   { id: 'exam', label: 'Examination' },
   { id: 'diagnosis', label: 'Diagnosis' },
   { id: 'chart', label: 'Dental chart' },
+  { id: 'specialty', label: 'Specialist care' },
   { id: 'treatment', label: 'Treatment' },
   { id: 'prescription', label: 'Prescription' },
   { id: 'review', label: 'Review & sign' },
@@ -195,6 +211,8 @@ export function stepComplete(id: StepId, d: VisitDraft) {
       return d.complaints.length > 0 && d.category !== '';
     case 'chart':
       return d.toothFindings.length > 0;
+    case 'specialty':
+      return (d.specialty?.length ?? 0) > 0;
     case 'treatment':
       return d.plan.length > 0 || (d.completedSteps?.length ?? 0) > 0;
     case 'prescription':

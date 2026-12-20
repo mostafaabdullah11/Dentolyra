@@ -11,6 +11,7 @@ import { EmptyState } from '../../components/ui/States';
 export const TIMELINE_TYPES: Record<TimelineType, { label: string; icon: IconName }> = {
   visit: { label: 'Visits', icon: 'stethoscope' },
   treatment: { label: 'Treatment', icon: 'tooth' },
+  specialty: { label: 'Specialist care', icon: 'activity' },
   prescription: { label: 'Prescriptions', icon: 'pill' },
   referral: { label: 'Referrals', icon: 'referral' },
   history: { label: 'Medical history', icon: 'clipboard' },

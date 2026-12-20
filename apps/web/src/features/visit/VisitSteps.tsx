@@ -15,7 +15,8 @@ import { CheckboxField, SelectField, TextareaField, TextField } from '../../comp
 import { Icon } from '../../components/ui/Icon';
 import { EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
-import { SoapNote, examLines } from './SoapNote';
+import { SoapNote, examLines, specialtyRows } from './SoapNote';
+import { REVIEW_OPTIONS, soonestReview, type SpecialtyDef } from '../specialty/specialtyModel';
 import { SEVERITY, STEPS, examIsEmpty, finalizeBlockers, unrecordedChecks, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
 
 
@@ -31,6 +32,8 @@ export interface StepProps {
   onHistorySaved: (h: MedicalHistory) => void;
   stepHref: (step: StepId) => string;
   readOnly: boolean;
+  /** Specialty forms (empty until loaded, or when the server could not send them). */
+  forms: readonly SpecialtyDef[];
   onOpenAssistant?: () => void;
 }
 
@@ -38,14 +41,7 @@ const PERMANENT_OPTIONS = ALL_TEETH.map((n) => ({ value: String(n), label: tooth
 const PRIMARY_OPTIONS = ALL_PRIMARY_TEETH.map((n) => ({ value: String(n), label: toothName(n) }));
 /** Diagnosis/treatment selectors: permanent teeth first, then primary (child) teeth. */
 const TOOTH_OPTIONS = [...PERMANENT_OPTIONS, ...PRIMARY_OPTIONS];
-const NEXT_VISITS = [
-  { value: '', label: 'No next visit' },
-  { value: '7', label: 'In 1 week' },
-  { value: '14', label: 'In 2 weeks' },
-  { value: '30', label: 'In 1 month' },
-  { value: '90', label: 'In 3 months' },
-  { value: '180', label: 'In 6 months' },
-];
+const NEXT_VISITS = [{ value: '', label: 'No next visit' }, ...REVIEW_OPTIONS];
 
 export function StepIntro({ title, children, n }: { title: string; children: ReactNode; n: number }) {
   return (
@@ -463,7 +459,7 @@ export function TreatmentStep({ draft, dispatch, visit, catalog, alerts, readOnl
   const [doneToday, setDoneToday] = useState(false);
   return (
     <div className="stack">
-      <StepIntro n={5} title="Treatment plan">
+      <StepIntro n={6} title="Treatment plan">
         Add next steps linked to a tooth or the overall assessment. Optional when nothing is needed.
       </StepIntro>
       {!readOnly && <SafetyAlerts alerts={alerts.filter((a) => a.level !== 'info')} />}
@@ -534,7 +530,7 @@ export function PrescriptionStep({ draft, dispatch, history, catalog, alerts, re
   const [error, setError] = useState<string>();
   return (
     <div className="stack">
-      <StepIntro n={6} title="Prescription">
+      <StepIntro n={7} title="Prescription">
         Add medication only if needed. Concluding a visit with no prescription is a valid outcome.
       </StepIntro>
       <AllergyBanner history={history} context="prescribing" />
@@ -614,6 +610,7 @@ export function ReviewStep({
   history,
   stepHref,
   readOnly,
+  forms,
   confirmed,
   setConfirmed,
   signing,
@@ -634,7 +631,8 @@ export function ReviewStep({
   acks: Record<string, string>;
   setAck: (code: string, reason: string) => void;
 }) {
-  const blockers = finalizeBlockers(draft);
+  const blockers = finalizeBlockers(draft, forms);
+  const proposed = soonestReview(draft.specialty ?? []);
   const unrecorded = readOnly ? [] : unrecordedChecks(draft);
   const mustAcknowledge = readOnly ? [] : alerts.filter((a) => a.requiresAcknowledgement);
   const unacknowledged = mustAcknowledge.filter((a) => (acks[a.code] ?? '').trim().length < 5);
@@ -643,7 +641,7 @@ export function ReviewStep({
   const examRows = examLines(draft.examination);
   return (
     <div className="stack">
-      <StepIntro n={7} title={readOnly ? 'Signed visit' : 'Review & sign'}>
+      <StepIntro n={8} title={readOnly ? 'Signed visit' : 'Review & sign'}>
         {readOnly ? 'This visit is signed and can no longer be edited. Corrections are added as amendments.' : 'One final check. Confirm the patient and your entries before signing.'}
       </StepIntro>
       {readOnly && visit.historyChangedSinceSigning && (
@@ -661,7 +659,7 @@ export function ReviewStep({
         ]}
       />
       {view === 'soap' ? (
-        <SoapNote draft={draft} history={history} visit={visit} />
+        <SoapNote draft={draft} history={history} visit={visit} forms={forms} />
       ) : (
       <Summary
         items={[
@@ -673,6 +671,7 @@ export function ReviewStep({
           { label: 'Examination', value: examIsEmpty(draft.examination) ? 'Not recorded' : examRows.filter((r) => !/^Not (examined|recorded)$/.test(r.value)).map((r) => `${r.label}: ${r.value}`).join(' · ') },
           { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
           { label: 'Dental chart', value: draft.toothFindings.length ? `${draft.toothFindings.length} ${draft.toothFindings.length === 1 ? 'entry' : 'entries'} on ${new Set(draft.toothFindings.map((f) => f.tooth)).size} ${new Set(draft.toothFindings.map((f) => f.tooth)).size === 1 ? 'tooth' : 'teeth'}` : 'Nothing charted' },
+          ...specialtyRows(draft, visit, forms).map((r) => ({ label: r.label, value: r.stage })),
           { label: 'Treatment plan', value: draft.plan.length ? `${draft.plan.length} step(s)` : 'None' },
           ...((draft.completedSteps?.length ?? 0) > 0 ? [{ label: 'Completed from earlier plan', value: `${draft.completedSteps.length} step(s)` }] : []),
           { label: 'Prescription', value: draft.prescriptions.length ? `${draft.prescriptions.length} item(s)` : 'None' },
@@ -770,7 +769,7 @@ export function ReviewStep({
             <Alert tone="success">Required documentation is complete.</Alert>
           )}
           <div className="form-grid">
-            <SelectField label="Next visit" hint="Reception books it before the patient leaves." value={nextVisit} onChange={(e) => setNextVisit(e.target.value)} options={NEXT_VISITS} />
+            <SelectField label="Next visit" hint={proposed && nextVisit === proposed ? 'From the specialty record. Reception books it before the patient leaves.' : 'Reception books it before the patient leaves.'} value={nextVisit} onChange={(e) => setNextVisit(e.target.value)} options={NEXT_VISITS.some((o) => o.value === nextVisit) ? NEXT_VISITS : [...NEXT_VISITS, { value: nextVisit, label: `In ${nextVisit} days` }]} />
           </div>
           <CheckboxField
             checked={confirmed}

@@ -19,7 +19,7 @@ public sealed record ConfirmDetailRequest(string? Field, string? Value);
 /// </summary>
 public static class DocumentEndpoints
 {
-    public const string Prescription = "prescription", VisitSummary = "visit-summary", Plan = "plan";
+    public const string Prescription = "prescription", VisitSummary = "visit-summary", Plan = "plan", PerioChart = "perio-chart";
     const string Alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789"; // no 0/O, 1/I/L, U
 
     /// <summary>Facts: non-identifying counts shown publicly. Medicines: never shown, only used to confirm a detail typed from the paper.</summary>
@@ -33,7 +33,7 @@ public static class DocumentEndpoints
     static async Task<Content?> Load(ClinicDbContext db, ClinicTime time, string kind, Guid id)
     {
         var names = await Clinical.StaffNames(db);
-        if (kind is Prescription or VisitSummary)
+        if (kind is Prescription or VisitSummary or PerioChart)
         {
             var v = await Clinical.FullVisits(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (v is null || v.Status != VisitStatus.Signed) return null;
@@ -46,11 +46,24 @@ public static class DocumentEndpoints
                 var canonical = JsonSerializer.Serialize(new { v.Id, v.SignedAt, v.SignedBy, rx = rx.Select(p => new { p.Medication, p.Instructions }) });
                 return new Content(v.PatientId, canonical, date, doctor, "Prescription", [$"{rx.Count} medicine(s)"], rx.Select(p => p.Medication).ToArray());
             }
+            if (kind == PerioChart)
+            {
+                if (v.Perio is null) return null;
+                // Public facts say how much was charted, never what was found.
+                return new Content(v.PatientId, JsonSerializer.Serialize(new { v.Id, v.SignedAt, v.SignedBy, v.Perio }), date, doctor, "Periodontal chart", [v.Perio.Teeth.Count == 1 ? "1 tooth charted" : $"{v.Perio.Teeth.Count} teeth charted"], []);
+            }
             var summary = JsonSerializer.Serialize(new
             {
                 v.Id, v.SignedAt, v.SignedBy, draft = Clinical.DraftDto(v), v.SafetyAcknowledgements,
                 amendments = v.Amendments.OrderBy(a => a.CreatedAt).Select(a => new { a.Id, a.Reason, a.Text, a.CreatedAt }),
             });
+            // Added only when there are specialty entries, so summaries printed before Phase 7 still verify.
+            if (v.SpecialtyEntries.Count > 0)
+                summary += JsonSerializer.Serialize(v.SpecialtyEntries.OrderBy(e => e.CreatedAt).Select(e => new
+                {
+                    e.CaseId, e.Case.Specialty, e.Case.Kind, e.Case.Teeth, e.Stage, e.Status, e.StatusReason, e.Note, e.ReviewDays,
+                    values = new SortedDictionary<string, JsonElement>(e.Values, StringComparer.Ordinal),
+                }));
             // Public facts never include the diagnosis, notes or medicine names.
             return new Content(v.PatientId, summary, date, doctor, "Visit summary", [$"{v.Prescriptions.Count} medicine(s)", v.Amendments.Count == 0 ? "No amendments" : $"{v.Amendments.Count} amendment(s)"], v.Prescriptions.Select(p => p.Medication).ToArray());
         }
@@ -78,10 +91,10 @@ public static class DocumentEndpoints
     {
         app.MapPost("/api/documents/issue", async (IssueDocumentRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            if (body.Kind is not (Prescription or VisitSummary or Plan))
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Choose prescription, visit-summary or plan."] });
+            if (body.Kind is not (Prescription or VisitSummary or Plan or PerioChart))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Choose prescription, visit-summary, plan or perio-chart."] });
             var content = await Load(db, time, body.Kind, body.EntityId);
-            if (content is null) return Results.Problem("Only signed visits (with a prescription, for a prescription) and presented plans can be printed.", statusCode: 409, title: "Nothing to print yet");
+            if (content is null) return Results.Problem("Only signed visits (with a prescription, for a prescription; with a periodontal chart, for a chart) and presented plans can be printed.", statusCode: 409, title: "Nothing to print yet");
             if (!await Clinical.CanAccessPatient(db, http.User, content.PatientId, time.UtcNow)) return Results.Forbid();
             var hash = Hash(content.Canonical);
             var doc = await db.IssuedDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Kind == body.Kind && d.EntityId == body.EntityId && d.ContentHash == hash);

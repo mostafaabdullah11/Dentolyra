@@ -20,8 +20,8 @@ public sealed record TimelineEvent(
 public static class TimelineTypes
 {
     public const string Visit = "visit", Appointment = "appointment", Treatment = "treatment", Prescription = "prescription",
-        Referral = "referral", History = "history", Amendment = "amendment", Safety = "safety", Ai = "ai", Admin = "admin", Imaging = "imaging";
-    public static readonly string[] All = [Visit, Appointment, Treatment, Prescription, Referral, History, Amendment, Safety, Ai, Imaging, Admin];
+        Referral = "referral", History = "history", Amendment = "amendment", Safety = "safety", Ai = "ai", Admin = "admin", Imaging = "imaging", Specialty = "specialty";
+    public static readonly string[] All = [Visit, Appointment, Treatment, Specialty, Prescription, Referral, History, Amendment, Safety, Ai, Imaging, Admin];
 }
 
 /// <summary>
@@ -82,6 +82,12 @@ public static class PatientTimeline
                 var planned = stepPlannedAt.GetValueOrDefault(c.StepId);
                 events.Add(E($"done-{c.Id}", at, TimelineTypes.Treatment, $"Completed from earlier plan: {Proc(procedure, tooth)}",
                     planned is { } p ? $"Planned on {time.Date(p)}" : null, Name(c.CompletedBy) ?? doctor, v.Id, "success", rank: 2));
+            }
+            foreach (var e in v.SpecialtyEntries.OrderBy(e => e.CreatedAt))
+            {
+                var def = Specialties.Find(e.Case.Specialty)!;
+                events.Add(E($"spec-{e.Id}", at, TimelineTypes.Specialty, $"{Specialties.Title(e.Case.Kind, e.Case.Teeth)}: {e.Stage}", def.Label, doctor, v.Id,
+                    e.Status switch { SpecialtyStatus.Completed => "success", SpecialtyStatus.Stopped => "warning", _ => null }, Specialties.Lines(def, e), rank: 2));
             }
             foreach (var rx in v.Prescriptions.OrderBy(p => p.CreatedAt))
                 events.Add(E($"rx-{rx.Id}", at, TimelineTypes.Prescription, $"Prescribed: {rx.Medication}", rx.Instructions, doctor, v.Id, rank: 3));

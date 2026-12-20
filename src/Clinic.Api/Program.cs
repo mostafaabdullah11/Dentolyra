@@ -156,6 +156,7 @@ app.MapAppointmentEndpoints();
 app.MapSchedulingEndpoints();
 app.MapDoctorEndpoints();
 app.MapClinicalEndpoints();
+app.MapSpecialtyEndpoints();
 app.MapPortalEndpoints();
 app.MapAssistantEndpoints();
 app.MapSpeechEndpoints();

@@ -10,7 +10,7 @@ import { SelectField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { LoadingState } from '../../components/ui/States';
 
-const KIND: Record<string, string> = { prescription: 'Prescription', 'visit-summary': 'Visit summary', plan: 'Treatment plan' };
+const KIND: Record<string, string> = { prescription: 'Prescription', 'visit-summary': 'Visit summary', plan: 'Treatment plan', 'perio-chart': 'Periodontal chart' };
 const FIELD: Record<ConfirmField, { label: string; hint: string; placeholder: string }> = {
   patient: { label: 'Patient’s full name', hint: 'As printed on the document.', placeholder: 'Full name' },
   birthDate: { label: 'Date of birth', hint: 'As printed on the document.', placeholder: 'YYYY-MM-DD' },
@@ -31,7 +31,7 @@ export function VerifyPage() {
   return (
     <div className="public-container section section--tight stack verify" style={{ maxWidth: 760 }}>
       <h1 className="page-header__title">Check a printed document</h1>
-      <p className="muted">Scan the QR code on a Dental Clinic prescription, visit summary or treatment plan, or type the code printed under it.</p>
+      <p className="muted">Scan the QR code on a Dental Clinic prescription, visit summary, treatment plan or periodontal chart, or type the code printed under it.</p>
       <form
         className="row"
         style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}

@@ -1,0 +1,154 @@
+/* Specialist care (Phase 7): the visit step, the patient's records, trend lines and the printed gum chart. */
+
+/* ---------- Starting a record ---------- */
+.spec-add { display: flex; align-items: center; gap: var(--sp-3); }
+.spec-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.spec-card { display: grid; gap: 4px; align-content: start; padding: var(--sp-4); border: 1px solid var(--c-border); border-radius: 14px; background: var(--c-surface); color: var(--c-text); font: inherit; text-align: start; cursor: pointer; }
+.spec-card strong { color: var(--c-navy); }
+.spec-card span { color: var(--c-muted); font-size: var(--fs-sm); line-height: 1.35; }
+.spec-card:hover { border-color: var(--c-teal); background: #f5fbfa; }
+.odo__tooth.is-picked .odo__num { color: var(--c-teal); }
+
+/* ---------- One record in this visit ---------- */
+.spec-entry { border: 1px solid var(--c-border); border-radius: 14px; background: var(--c-surface); }
+.spec-entry.is-open { border-color: #a9d8d2; box-shadow: 0 0 0 3px rgba(8, 126, 131, 0.06); }
+.spec-entry__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding: var(--sp-3) var(--sp-4); }
+.spec-entry__head h3 { font-size: var(--fs-md); }
+.spec-entry__head p { color: var(--c-muted); font-size: var(--fs-sm); }
+.spec-entry__toggle { display: flex; align-items: center; gap: var(--sp-3); flex: 1 1 260px; min-width: 0; min-height: var(--h-control); padding: 4px; border: 0; border-radius: 10px; background: none; color: var(--c-text); font: inherit; text-align: start; cursor: pointer; }
+.spec-entry__toggle strong { display: block; color: var(--c-navy); font-size: var(--fs-md); }
+.spec-entry__toggle small { color: var(--c-muted); font-size: var(--fs-sm); }
+.spec-entry__toggle svg, .spec-more__toggle svg { flex: none; transition: transform 0.15s var(--ease); }
+.spec-entry__toggle[aria-expanded='true'] svg, .spec-more__toggle[aria-expanded='true'] svg { transform: rotate(90deg); }
+.spec-entry__body { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
+.spec-entry > .subcard { margin: 0 var(--sp-4) var(--sp-4); }
+
+.spec-group { padding-top: var(--sp-4); border-top: 1px solid #edf2f4; }
+.spec-group h4, .spec-images h4 { margin: 0 0 var(--sp-3); color: var(--c-navy); font-size: var(--fs-md); }
+.spec-group > .field__hint { margin: 0 0 var(--sp-3); }
+.spec-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-4) var(--sp-5); }
+.spec-fields > .field { min-width: 0; max-width: 100%; }
+.spec-fields > .spec-field--number { flex: 0 0 180px; }
+.spec-fields > .spec-field--date { flex: 0 0 190px; }
+.spec-fields > .spec-field--select { flex: 0 1 250px; }
+.spec-fields > .spec-field--select.is-wide { flex-basis: 360px; }
+.spec-fields > .spec-field--text { flex: 1 1 260px; max-width: 420px; }
+.spec-fields > .spec-field--wide { flex: 1 1 100%; }
+.spec-fields > .spec-field--flag { flex: 0 1 auto; align-self: flex-end; }
+.spec-last { color: #4a6473; }
+@media (max-width: 640px) { .spec-fields > .field { flex: 1 1 100%; max-width: none; } }
+
+/* ---------- Tables of canals, units and treated teeth ---------- */
+.spec-table { align-items: flex-start; }
+.spec-table__scroll { width: 100%; overflow-x: auto; }
+.spec-table table { border-collapse: collapse; }
+.spec-table th { padding: 0 6px 6px 0; color: var(--c-muted); font-size: var(--fs-xs); font-weight: 650; text-align: start; white-space: nowrap; }
+.spec-table td { padding: 0 6px 6px 0; vertical-align: middle; }
+.spec-table td .input { width: 96px; min-height: 40px; padding: 6px 10px; }
+.spec-table td .select { min-width: 132px; max-width: 230px; min-height: 40px; padding-block: 6px; }
+.spec-table td .input:not([type='number']) { width: 160px; }
+.spec-table td input[type='checkbox'] { width: 20px; height: 20px; margin: 0 10px; accent-color: var(--c-teal); }
+.spec-table__remove { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--c-muted); cursor: pointer; }
+.spec-table__remove:hover { background: var(--c-error-soft); color: var(--c-error); }
+
+/* ---------- Facts beside the form ---------- */
+.spec-facts { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-canvas); font-size: var(--fs-sm); }
+.spec-facts p { margin: 0; }
+.spec-facts summary { color: var(--c-teal); font-weight: 650; cursor: pointer; }
+.spec-tiles { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); margin: 0; }
+.spec-tiles dt { color: var(--c-muted); font-size: var(--fs-xs); }
+.spec-tiles dd { margin: 0; color: var(--c-navy); }
+.spec-tiles dd strong { font-size: var(--fs-lg); }
+.spec-tiles dd span { color: var(--c-muted); font-size: var(--fs-xs); }
+.spec-figures { margin-top: var(--sp-2); border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.spec-figures th, .spec-figures td { padding: 5px 16px 5px 0; border-bottom: 1px solid #e6eef1; text-align: start; white-space: nowrap; }
+.spec-figures thead th { color: var(--c-muted); font-size: var(--fs-xs); }
+.spec-images__all { display: inline-block; margin-top: var(--sp-2); font-size: var(--fs-sm); }
+.spec-images p { margin: 0; font-size: var(--fs-sm); }
+
+.spec-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
+.spec-actions > div { display: grid; gap: 4px; justify-items: start; }
+.spec-todo { padding: var(--sp-3) var(--sp-4); border-radius: 12px; background: var(--c-warning-soft); color: var(--c-warning); font-size: var(--fs-sm); }
+.spec-todo ul { margin: 4px 0 0; padding-inline-start: 20px; }
+
+.spec-others { display: grid; gap: var(--sp-2); }
+.spec-more { border: 1px solid var(--c-border); border-radius: 12px; }
+.spec-more__toggle { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--h-control); padding: 8px var(--sp-3); border: 0; border-radius: 12px; background: none; color: var(--c-navy); font: inherit; font-size: var(--fs-sm); font-weight: 650; text-align: start; cursor: pointer; }
+.spec-more__toggle:hover { background: #f0f7f8; }
+.spec-more__body { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
+
+/* ---------- Reading ---------- */
+.spec-lines { display: flex; flex-wrap: wrap; gap: 4px var(--sp-5); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.spec-lines li { min-width: 0; overflow-wrap: anywhere; }
+.spec-lines span { color: var(--c-muted); }
+.spec-lines strong { color: var(--c-navy); font-weight: 650; }
+.spec-history { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.spec-history > li { padding-inline-start: var(--sp-3); border-inline-start: 2px solid #cfe4e6; }
+.spec-history p { margin: 0 0 4px; color: var(--c-muted); font-size: var(--fs-sm); }
+.spec-history p strong { color: var(--c-navy); }
+
+.spec-record { display: grid; gap: var(--sp-4); padding: var(--sp-4); border: 1px solid var(--c-border); border-radius: 14px; scroll-margin-top: 90px; }
+.spec-record.is-marked { border-color: var(--c-teal); box-shadow: 0 0 0 3px rgba(8, 126, 131, 0.1); }
+.spec-record > * { min-width: 0; }
+.spec-record > .btn { justify-self: start; }
+.spec-record__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); }
+.spec-record__head h3 { font-size: var(--fs-lg); }
+.spec-record__head p { color: var(--c-muted); font-size: var(--fs-sm); }
+.spec-notes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.spec-track { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.spec-track li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px dashed #c8d8df; border-radius: var(--r-pill); color: var(--c-muted); font-size: var(--fs-xs); font-weight: 600; }
+.spec-track li > span[aria-hidden]:empty { display: none; }
+.spec-track .is-done { border-style: solid; border-color: #b9ddd4; background: var(--c-mint); color: #0b6b65; }
+.spec-track .is-now { border-color: var(--c-teal); box-shadow: inset 0 0 0 1px var(--c-teal); color: var(--c-navy); }
+.spec-latest { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp-3) var(--sp-5); margin: 0; font-size: var(--fs-sm); }
+.spec-latest dt { color: var(--c-muted); }
+.spec-latest dd { margin: 0; color: var(--c-navy); font-weight: 650; overflow-wrap: anywhere; }
+.spec-latest small { color: var(--c-muted); font-weight: 400; }
+
+.soap__record { margin-top: var(--sp-2); font-size: var(--fs-sm); }
+.soap__record p { margin: 0 0 2px; }
+.soap__record ul { margin: 0; padding-inline-start: 18px; }
+
+/* ---------- Trend lines: one measurement per chart, one hue ---------- */
+.spec-trends { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--sp-3); }
+.spec-trend { margin: 0; padding: var(--sp-3); border: 1px solid #edf2f4; border-radius: 12px; }
+.spec-trend figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: var(--fs-sm); }
+.spec-trend figcaption span { flex: 1 1 100%; color: var(--c-muted); font-size: var(--fs-xs); }
+.spec-trend figcaption strong { color: var(--c-navy); font-size: var(--fs-lg); }
+.spec-trend figcaption small { color: var(--c-muted); }
+.spec-trend svg { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.spec-trend text { fill: var(--c-muted); font-size: 10.5px; font-family: inherit; font-variant-numeric: tabular-nums; }
+.spec-trend__grid { stroke: #e6eef1; stroke-width: 1; }
+.spec-trend__cursor { stroke: #b9ccd5; stroke-width: 1; }
+.spec-trend__line { fill: none; stroke: var(--c-teal); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spec-trend__dot { fill: var(--c-teal); stroke: var(--c-surface); stroke-width: 2; }
+.spec-trend__hit { fill: transparent; }
+.spec-trend__point { outline: none; cursor: default; }
+.spec-trend__point:focus-visible .spec-trend__dot { stroke: var(--c-navy); }
+
+/* ---------- Printed gum chart (A4, landscape) ---------- */
+@page doc-a4-wide { size: A4 landscape; margin: 0; }
+/* Sized so that a full mouth, a long note and the verification code stay on one page. */
+.print-page--a4-wide .print-doc { width: 297mm; min-height: 210mm; padding: 8mm 10mm 7mm; gap: 2mm; font-size: 9pt; line-height: 1.35; page: doc-a4-wide; }
+.print-page--a4-wide .print-doc p { margin: 0; overflow-wrap: anywhere; }
+.print-page--a4-wide .print-doc__head { padding-bottom: 2mm; }
+.print-page--a4-wide .print-doc__foot { padding-top: 2mm; }
+.print-page--a4-wide .print-doc .print-demo { margin-top: 1mm; padding: 0.8mm 2mm; }
+.print-page--a4-wide .print-toolbar { max-width: 297mm; }
+.print-page--a4-wide .print-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.print-page--a4-wide .print-doc__verify .qr { width: 18mm; height: 18mm; }
+.print-page--a4-wide .print-url { max-width: 75mm; }
+.print-perio { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.5pt; line-height: 1.15; font-variant-numeric: tabular-nums; break-inside: avoid; }
+.print-perio th[scope='row'] { width: 27mm; padding: 0.2mm 1mm 0.2mm 0; font-weight: 600; text-align: start; white-space: nowrap; }
+.print-perio td { padding: 0.2mm 0; border-bottom: 1px solid #e3e9ec; text-align: center; overflow: hidden; }
+.print-perio td.is-edge { border-inline-start: 1px solid #b8c5cc; }
+.print-perio td.is-strong { background: #eceff1; font-weight: 800; }
+.print-perio__teeth th { padding: 0.6mm 0; border-block: 1.5px solid #333; font-size: 8.5pt; text-align: center; }
+.print-perio__teeth th[scope='row'] { text-align: start; }
+.print-perio__side th { padding: 0.5mm 0 0; color: #444; font-weight: 700; text-align: start; }
+.print-perio__figures { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1mm 4mm; margin: 0; }
+.print-perio__key { font-size: 7.5pt; }
+.print-perio__figures dt { color: #555; font-size: 8pt; }
+.print-perio__figures dd { margin: 0; font-weight: 650; }
+@media screen and (max-width: 900px) { .print-page--a4-wide .print-doc { width: auto; min-height: 0; overflow-x: auto; } .print-perio { min-width: 900px; } }
+@media print { .print-page--a4-wide .print-doc { min-height: 209mm; } }

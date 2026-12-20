@@ -18,7 +18,7 @@ describe('Phase 2 — structured examination and SOAP view', () => {
     });
     renderApp('/doctor/visits/v1/exam', fakeSession('Doctor'));
     expect(await screen.findByRole('heading', { name: 'Examination' })).toBeInTheDocument();
-    expect(screen.getByText('Step 2 of 7')).toBeInTheDocument();
+    expect(screen.getByText('Step 2 of 8')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Systolic (mmHg)'), '135');
     expect(await screen.findByText('Enter both systolic and diastolic pressure.')).toBeInTheDocument();

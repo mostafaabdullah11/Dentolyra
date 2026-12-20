@@ -1,0 +1,100 @@
+{
+  "about": "Shared by tests/Clinic.Api.Tests/SpecialtyTests.cs and apps/web/src/test/specialty.test.tsx: both sides must clean, describe and check specialty entries in the same way. 'errors' lists field keys that are refused; 'lines', 'missing' and 'invasive' describe the accepted values.",
+  "cases": [
+    {
+      "name": "endodontic assessment without the apical diagnosis",
+      "specialty": "endodontics", "kind": "Root canal treatment", "teeth": [36], "stage": "Assessment", "status": "Active", "note": "", "statusReason": "",
+      "values": { "cold": "Lingering pain", "ept": 32, "sinusTract": false, "pulpDiagnosis": "Symptomatic irreversible pulpitis" },
+      "errors": [],
+      "lines": ["Cold test: Lingering pain", "Electric pulp test: 32", "Pulp diagnosis: Symptomatic irreversible pulpitis"],
+      "missing": ["Choose the apical diagnosis."],
+      "invasive": null
+    },
+    {
+      "name": "canals table reads as one line and drops empty rows",
+      "specialty": "endodontics", "kind": "Root canal treatment", "teeth": [36], "stage": "Cleaning and shaping", "status": "Active", "note": "Patient comfortable.", "statusReason": "",
+      "values": {
+        "canals": [{ "canal": "MB", "length": 20.5, "reference": "MB cusp", "method": "Both", "file": 30, "taper": 4 }, {}, { "canal": "Distal", "length": 21, "filled": true }],
+        "irrigants": ["EDTA", "Sodium hypochlorite"], "isolation": "Rubber dam"
+      },
+      "errors": [],
+      "lines": ["Canals: MB: working length 20.5 mm, reference point MB cusp, measured with Both, file size 30, taper 4 %; Distal: working length 21 mm, filled", "Isolation: Rubber dam", "Irrigation: Sodium hypochlorite, EDTA", "Note: Patient comfortable."],
+      "missing": [],
+      "invasive": null
+    },
+    {
+      "name": "implant placement needs what makes it traceable",
+      "specialty": "implants", "kind": "Dental implant", "teeth": [46], "stage": "Placement", "status": "Active", "note": "", "statusReason": "",
+      "values": { "system": "Demo Implant Co., line A", "diameter": 4.1, "length": 10, "torque": 35, "isq": 72 },
+      "errors": [],
+      "lines": ["Implant system: Demo Implant Co., line A", "Diameter: 4.1 mm", "Length: 10 mm", "Insertion torque: 35 Ncm", "Stability (ISQ): 72"],
+      "missing": ["Record the lot number, so the implant can be traced."],
+      "invasive": "Dental implant · 46 (placement)"
+    },
+    {
+      "name": "periodontitis needs a stage and a grade from the dentist",
+      "specialty": "periodontics", "kind": "Periodontal care", "teeth": [], "stage": "Examination and diagnosis", "status": "Active", "note": "", "statusReason": "",
+      "values": { "perioDiagnosis": "Periodontitis", "perioStage": "III", "hba1c": 7.2 },
+      "errors": [],
+      "lines": ["Diagnosis: Periodontitis", "Stage: III", "HbA1c: 7.2 %"],
+      "missing": ["Choose the grade of periodontitis."],
+      "invasive": null
+    },
+    {
+      "name": "gingivitis needs neither stage nor grade",
+      "specialty": "periodontics", "kind": "Periodontal care", "teeth": [], "stage": "Examination and diagnosis", "status": "Active", "note": "", "statusReason": "",
+      "values": { "perioDiagnosis": "Gingivitis" },
+      "errors": [], "lines": ["Diagnosis: Gingivitis"], "missing": [], "invasive": null
+    },
+    {
+      "name": "surgery starts only with all four checks",
+      "specialty": "oral-surgery", "kind": "Impacted tooth removal", "teeth": [48], "stage": "Operation", "status": "Active", "note": "", "statusReason": "",
+      "values": { "checks": ["Right patient", "Right site", "Allergies checked"], "bleedingControl": "Controlled", "aftercare": true, "cartridges": 1.5 },
+      "errors": [],
+      "lines": ["Checked just before starting: Right patient, Right site, Allergies checked", "Cartridges: 1.5", "Bleeding: Controlled", "Aftercare explained, also in writing: Yes"],
+      "missing": ["Tick all four safety checks."],
+      "invasive": "Impacted tooth removal · 48 (operation)"
+    },
+    {
+      "name": "a primary tooth taken out counts as invasive care",
+      "specialty": "paediatric", "kind": "Child dental care", "teeth": [], "stage": "Treatment", "status": "Active", "note": "", "statusReason": "",
+      "values": { "accompaniedBy": "Mother", "guardianConsent": true, "toothTreatment": [{ "tooth": 75, "treatment": "Extraction" }, { "tooth": 85, "treatment": "Stainless steel crown", "detail": "Size 4" }] },
+      "errors": [],
+      "lines": ["Came with: Mother", "Parent or guardian agreed to today’s care: Yes", "Teeth treated: 75: treatment Extraction; 85: treatment Stainless steel crown, detail Size 4"],
+      "missing": [],
+      "invasive": "Extraction (75)"
+    },
+    {
+      "name": "stopped treatment needs a reason",
+      "specialty": "orthodontics", "kind": "Fixed braces", "teeth": [], "stage": "Aligning", "status": "Stopped", "note": "", "statusReason": "",
+      "values": { "overjet": -1.5, "wireUpper": "0.016 NiTi" },
+      "errors": [],
+      "lines": ["Overjet: -1.5 mm", "Upper wire: 0.016 NiTi", "Treatment stopped"],
+      "missing": ["Say why the treatment was stopped."],
+      "invasive": null
+    },
+    {
+      "name": "dates read as dates and completed care says so",
+      "specialty": "prosthodontics", "kind": "Crown", "teeth": [36], "stage": "Fitted", "status": "Completed", "note": "", "statusReason": "",
+      "values": { "labReceived": "2026-12-03", "fit": "Good", "cement": "Resin cement", "excessRemoved": true },
+      "errors": [],
+      "lines": ["Received on: Dec 3, 2026", "Fit: Good", "Fixed with: Resin cement", "Excess cement removed: Yes", "Treatment completed"],
+      "missing": [],
+      "invasive": null
+    },
+    {
+      "name": "nothing recorded",
+      "specialty": "orthodontics", "kind": "Clear aligners", "teeth": [], "stage": "Aligner review", "status": "Active", "note": " ", "statusReason": "",
+      "values": {}, "errors": [], "lines": [], "missing": ["Nothing is recorded. Fill in the form or remove it from this visit."], "invasive": null
+    },
+    {
+      "name": "values outside the form are refused",
+      "specialty": "endodontics", "kind": "Root canal treatment", "teeth": [36], "stage": "Assessment", "status": "Active", "note": "", "statusReason": "",
+      "values": { "ept": 81, "cold": "Icy", "sinusTract": "yes", "irrigants": ["Water"], "canals": [{ "length": 20 }], "pulpProcedure": "Direct pulp cap", "finalRestoration": "Crown" },
+      "errors": ["ept", "cold", "sinusTract", "irrigants", "canals", "pulpProcedure"],
+      "lines": ["Restoration: Crown"],
+      "missing": ["Choose the pulp diagnosis.", "Choose the apical diagnosis."],
+      "invasive": null
+    }
+  ]
+}

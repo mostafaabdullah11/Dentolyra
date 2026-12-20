@@ -11,7 +11,7 @@ import { DoctorTerminologyPage } from './pages/doctor/TerminologyPage';
 import { DoctorTemplatesPage } from './pages/doctor/TemplatesPage';
 import { PlanPage } from './features/plans/PlanPage';
 import { ExplainPage } from './features/explain/ExplainPage';
-import { ExplanationPrintPage, PlanPrintPage, PrescriptionPrintPage, VisitSummaryPrintPage } from './features/print/PrintPages';
+import { ExplanationPrintPage, PerioPrintPage, PlanPrintPage, PrescriptionPrintPage, VisitSummaryPrintPage } from './features/print/PrintPages';
 import { VerifyPage } from './pages/public/VerifyPage';
 import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
 import { AccountPage } from './pages/AccountPages';
@@ -123,6 +123,7 @@ export const routes: RouteObject[] = [
           { path: 'prescription/:visitId', element: <PrescriptionPrintPage /> },
           { path: 'visit/:visitId', element: <VisitSummaryPrintPage /> },
           { path: 'plan/:planId', element: <PlanPrintPage /> },
+          { path: 'perio/:visitId', element: <PerioPrintPage /> },
           { path: 'explanation/:id', element: <ExplanationPrintPage /> },
         ],
       },

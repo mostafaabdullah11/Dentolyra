@@ -95,6 +95,16 @@ public static class IntegrityTriggers
         return sql.ToString();
     }
 
+    /// <summary>
+    /// Freezes another table with a "VisitId" together with its visit. For tables added after the first migration
+    /// (<see cref="VisitChildren"/> is what that migration created and must not grow).
+    /// </summary>
+    public static string ProtectVisitChild(string table) => $"""
+        DROP TRIGGER IF EXISTS trg_protect_signed_child ON clinic."{table}";
+        CREATE TRIGGER trg_protect_signed_child BEFORE INSERT OR UPDATE OR DELETE ON clinic."{table}"
+          FOR EACH ROW EXECUTE FUNCTION clinic.fn_protect_signed_visit_child();
+        """;
+
     public static string Drop()
     {
         var sql = new System.Text.StringBuilder();

@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { resetCatalogCache } from '../data/catalog';
+import { resetSpecialtyForms } from '../features/specialty/forms';
 
 beforeEach(() => {
   // jsdom does not implement scrolling; the router's scroll restoration calls it on every navigation.
@@ -16,6 +17,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetCatalogCache();
+  resetSpecialtyForms();
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });

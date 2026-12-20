@@ -28,7 +28,9 @@ public sealed record DraftInput(
     /// <summary>Structured examination. Null = leave unchanged.</summary>
     ExaminationInput? Examination = null,
     /// <summary>Six-site periodontal chart. Null = leave unchanged; a chart with no teeth and no note clears it.</summary>
-    PerioInput? Perio = null);
+    PerioInput? Perio = null,
+    /// <summary>Specialty records updated in this visit (Phase 7). Null = leave unchanged; an entry that is not listed is removed.</summary>
+    SpecialtyInput[]? Specialty = null);
 public sealed record SoftTissueInput(string? Site, string? Status, string? Note);
 public sealed record ExaminationInput(
     int? BpSystolic, int? BpDiastolic, int? Pulse, string? FacialSymmetry, string? Tmj, string? LymphNodes, int? MaxOpeningMm,
@@ -273,7 +275,20 @@ public static class DoctorEndpoints
                     nextAppointment = db.Appointments.Where(a => a.PatientId == p.Id && a.StartsAt > now && a.Status == AppointmentStatus.Confirmed).Min(a => (DateTimeOffset?)a.StartsAt),
                 })
                 .OrderBy(x => x.plannedAt).ToListAsync();
-            return Results.Ok(new { drafts, plannedTreatments = planned });
+            // Specialist care this doctor saw last: still running, waiting for work or a result, or due for review (Phase 7).
+            var records = (await SpecialtyRecords.LastSeenByAsync(db, doctorId))
+                .Where(r => r.Status == SpecialtyStatus.Active || r.Awaiting.Count > 0 || r.ReviewDue is not null).ToList();
+            var ids = records.Select(r => r.Case.PatientId).Distinct().ToList();
+            var people = await db.Patients.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new
+            {
+                p.Id, p.FullName, p.Code,
+                next = db.Appointments.Where(a => a.PatientId == p.Id && a.StartsAt > now && a.Status == AppointmentStatus.Confirmed).Min(a => (DateTimeOffset?)a.StartsAt),
+            }).ToDictionaryAsync(p => p.Id);
+            return Results.Ok(new
+            {
+                drafts, plannedTreatments = planned,
+                specialties = records.Select(r => new { record = SpecialtyRecords.Dto(r, time), patientId = r.Case.PatientId, patientName = people[r.Case.PatientId].FullName, patientCode = people[r.Case.PatientId].Code, nextAppointment = people[r.Case.PatientId].next }),
+            });
         });
 
         return app;
@@ -378,6 +393,10 @@ public static class ClinicalEndpoints
                 // The latest signed periodontal chart before this visit, for comparison while charting.
                 previousPerio = (await Clinical.PerioExams(db, time, v.PatientId, v.Id, v.Status == VisitStatus.Signed ? v.SignedAt : null, take: 1)).FirstOrDefault(),
                 draft = Clinical.DraftDto(v),
+                // Beside the draft, not in it: printed visit summaries are verified against the draft's exact content.
+                specialty = SpecialtyRecords.VisitEntries(v),
+                // Records from signed visits that this (draft) visit can continue.
+                specialtyRecords = isAuthor && v.Status == VisitStatus.Draft ? (await SpecialtyRecords.LoadAsync(db, v.PatientId, v.Id)).Select(r => SpecialtyRecords.Dto(r, time)) : [],
                 amendments = v.Amendments.OrderBy(a => a.CreatedAt).Select(a => new { a.Id, author = names.GetValueOrDefault(a.AuthorId), a.CreatedAt, a.Reason, a.Text }),
             });
         });
@@ -408,12 +427,19 @@ public static class ClinicalEndpoints
                     return Results.ValidationProblem(new Dictionary<string, string[]> { ["completedSteps"] = ["Only steps planned in this patient's earlier signed visits, and not completed elsewhere, can be marked done."] });
             }
 
+            if (body.Draft.Specialty is { } specialty && await SpecialtyRecords.ApplyAsync(db, v, specialty, http.User.SubjectId(), time.UtcNow) is { } problems)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["specialty"] = problems });
+
             db.Entry(v).Property(x => x.Version).OriginalValue = body.Version;
             Clinical.ApplyDraft(db, v, body.Draft, http.User.SubjectId(), time.UtcNow);
             if (completed is not null) Clinical.ApplyCompletions(db, v, completed, http.User.SubjectId(), time.UtcNow);
             AuditLog.Add(db, http.User, "VisitDraftSaved", "Visit", v.Id);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException)
+            {
+                return Results.Problem("This visit was saved from another window. Reload to see the latest version.", statusCode: 409, title: "Changed elsewhere");
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_SpecialtyCases" or "IX_SpecialtyEntries_CaseId_VisitId" })
             {
                 return Results.Problem("This visit was saved from another window. Reload to see the latest version.", statusCode: 409, title: "Changed elsewhere");
             }
@@ -450,6 +476,7 @@ public static class ClinicalEndpoints
             if (v.HistoryReviewedAt is null) blockers.Add("Confirm the medical history review.");
             if (v.Complaints.Length == 0) blockers.Add("Select at least one chief complaint.");
             if (string.IsNullOrWhiteSpace(v.Category)) blockers.Add("Select a clinical assessment.");
+            blockers.AddRange(SpecialtyRecords.Missing(v));
             if (!body.Confirmed) blockers.Add("Confirm the entries belong to this patient.");
             if (blockers.Count > 0) return Results.Json(new { title = "Cannot sign yet", blockers }, statusCode: 422);
 
@@ -491,6 +518,7 @@ public static class ClinicalEndpoints
             if (v.Appointment.Status == AppointmentStatus.WithDoctor)
                 AppointmentTransitions.Apply(db, v.Appointment, AppointmentStatus.Completed, http.User, now, "Visit signed");
             AuditLog.Add(db, http.User, "VisitSigned", "Visit", v.Id);
+            foreach (var e in v.SpecialtyEntries) AuditLog.Add(db, http.User, "SpecialtyRecordSigned", "SpecialtyCase", e.CaseId, $"{e.Case.Specialty}:{e.Status}");
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException)
             {
@@ -528,6 +556,7 @@ public static class Clinical
     public static IQueryable<Visit> FullVisits(ClinicDbContext db) =>
         db.Visits.Include(v => v.Doctor).ThenInclude(d => d.User).Include(v => v.Patient)
             .Include(v => v.ToothFindings).Include(v => v.TreatmentSteps).Include(v => v.Prescriptions).Include(v => v.Referrals).Include(v => v.Amendments).Include(v => v.Completions)
+            .Include(v => v.SpecialtyEntries).ThenInclude(e => e.Case)
             .AsSplitQuery();
 
     /// <summary>A visit with everything the visit screen shows (shared with <see cref="Services.QueryWarmup"/>, so the query is compiled at startup).</summary>
@@ -662,6 +691,7 @@ public static class Clinical
         signedAt = v.SignedAt,
         signedBy = v.SignedBy is { } sb ? names.GetValueOrDefault(sb) : null,
         draft = DraftDto(v),
+        specialty = SpecialtyRecords.VisitEntries(v),
         completedSteps = CompletionDtos(v, steps ?? []),
         assistantNote,
         amendments = v.Amendments.OrderBy(a => a.CreatedAt).Select(a => new { a.Id, author = names.GetValueOrDefault(a.AuthorId), a.CreatedAt, a.Reason, a.Text }),

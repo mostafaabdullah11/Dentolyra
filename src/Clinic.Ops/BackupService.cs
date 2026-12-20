@@ -155,7 +155,17 @@ public sealed class BackupService(string connectionString, string? pgBin = null,
         NpgsqlConnection.ClearAllPools();
         await using var admin = new NpgsqlConnection(WithDatabase("postgres"));
         await admin.OpenAsync(ct);
-        await Exec(admin, null, $"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", ct);
+        for (var attempt = 1; ; attempt++)
+            try
+            {
+                await Exec(admin, null, $"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", ct);
+                return;
+            }
+            // PostgreSQL's own maintenance is often busy in a database that was just filled, and an ordinary role may not stop it.
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.InsufficientPrivilege && attempt < 20)
+            {
+                await Task.Delay(500, ct);
+            }
     }
 
     async Task<bool> DatabaseExists(string name, CancellationToken ct)

@@ -24,7 +24,11 @@ import { assistantApi } from '../../data/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { TemplateDialog } from '../templates/TemplateDialog';
 import { draftBackup, type DraftBackup } from './draftBackup';
+import { SpecialtyStep } from '../specialty/SpecialtyStep';
+import { loadSpecialtyForms } from '../specialty/forms';
+import { draftErrors, soonestReview, toDraft, type SpecialtyDef } from '../specialty/specialtyModel';
 
+const NO_FORMS: SpecialtyDef[] = [];
 const AUTOSAVE_MS = 1500;
 const RETRY_MS = 10000;
 
@@ -53,11 +57,17 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   const navigate = useNavigate();
   const toast = useToast();
   const readOnly = visit.status === 'Signed' || !visit.isAuthor;
-  const [draft, dispatch] = useReducer(draftReducer, visit.draft, (d: VisitDraft) => ({ ...emptyDraft(), ...d, examination: { ...emptyExam(), ...d.examination } }));
+  const [draft, dispatch] = useReducer(draftReducer, visit.draft, (d: VisitDraft) => ({ ...emptyDraft(), ...d, examination: { ...emptyExam(), ...d.examination }, specialty: (visit.specialty ?? []).map(toDraft) }));
+  // Loaded beside the visit: without the forms the rest of the visit still works.
+  const formsState = useAsync(loadSpecialtyForms, []);
+  const forms = formsState.data ?? NO_FORMS;
   const [history, setHistory] = useState<MedicalHistory>(visit.history);
   const [saveState, setSaveState] = useState<SaveState>('idle');
+  /** Why the server refused the draft (not a connection problem): retrying the same entries would not help. */
+  const [refused, setRefused] = useState<string>();
   const [savedAt, setSavedAt] = useState<string | null>(visit.updatedAt);
-  const [confirmed, setConfirmed] = useState(false);
+  /** The exact draft the doctor confirmed. */
+  const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
   const [signing, setSigning] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -65,7 +75,9 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   const [alerts, setAlerts] = useState<SafetyAlert[]>(visit.alerts ?? []);
   /** Reasons the doctor typed to acknowledge high alerts, by alert code. */
   const [acks, setAcks] = useState<Record<string, string>>({});
-  const [nextVisit, setNextVisit] = useState('');
+  /** null = not chosen yet: the soonest review asked for in the specialty records is proposed. */
+  const [chosenVisit, setNextVisit] = useState<string | null>(null);
+  const nextVisit = chosenVisit ?? soonestReview(draft.specialty ?? []);
   const version = useRef(visit.version);
   const savedJson = useRef(JSON.stringify(draft));
   const inFlight = useRef<Promise<boolean> | null>(null);
@@ -93,16 +105,20 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
     else draftBackup.clear(userId, visit.id);
   }, [json, dirty, readOnly, userId, restore, visit.id]);
 
-  // Any edit invalidates a previous "I confirm" tick.
-  useEffect(() => setConfirmed(false), [json]);
+  // Any edit invalidates a previous "I confirm" tick. Not in an effect: that would queue a second render for every key
+  // typed, and a fast-typed gum chart could then lose a digit to React's update limit.
+  if (confirmedFor !== null && confirmedFor !== json) setConfirmedFor(null);
+  const confirmed = confirmedFor === json;
+  const setConfirmed = (on: boolean) => setConfirmedFor(on ? json : null);
 
   const save = useCallback(async (): Promise<boolean> => {
     if (readOnly) return true;
-    if (inFlight.current) await inFlight.current;
+    // Edits made during a slow save wait here together; they go out one by one, each with the version the last one returned.
+    while (inFlight.current) await inFlight.current;
     const body = JSON.stringify(draft);
     if (body === savedJson.current) return true;
-    // Never send a half-typed examination value; the step shows what to fix.
-    if (Object.keys(examErrors(draft.examination)).length > 0) {
+    // Never send a half-typed value; the step shows what to fix.
+    if (Object.keys(examErrors(draft.examination)).length > 0 || draftErrors(draft.specialty ?? [], forms).length > 0) {
       setSaveState('invalid');
       return false;
     }
@@ -114,10 +130,12 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
         savedJson.current = body;
         if (res.alerts) setAlerts(res.alerts);
         setSavedAt(res.updatedAt);
+        setRefused(undefined);
         setSaveState('saved');
         return true;
       } catch (err) {
         setSaveState(err instanceof ApiError && err.isConflict ? 'conflict' : 'error');
+        setRefused(err instanceof ApiError && err.status === 400 ? err.message : undefined);
         return false;
       } finally {
         inFlight.current = null;
@@ -125,7 +143,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
     })();
     inFlight.current = run;
     return run;
-  }, [draft, readOnly, visit.id]);
+  }, [draft, forms, readOnly, visit.id]);
 
   // Debounced autosave: a draft is never more than a moment from the server. After a failure it retries
   // less often, and at once when the browser reports the connection is back.
@@ -153,7 +171,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   async function sign() {
     setSigning(true);
     try {
-      if (!(await save())) throw new Error(Object.keys(examErrors(draft.examination)).length ? 'Fix the examination values before signing.' : 'The draft could not be saved, so it was not signed. Your changes are kept in this tab and saving is retried automatically; sign again once it shows “Draft saved”.');
+      if (!(await save())) throw new Error(refused ? `The draft was not saved, so it was not signed: ${refused}` : Object.keys(examErrors(draft.examination)).length ? 'Fix the examination values before signing.' : draftErrors(draft.specialty ?? [], forms).length ? 'Fix the values in Specialist care before signing.' : 'The draft could not be saved, so it was not signed. Your changes are kept in this tab and saving is retried automatically; sign again once it shows “Draft saved”.');
       const required = alerts.filter((a) => a.requiresAcknowledgement);
       await clinicalApi.sign(visit.id, version.current, required.map((a) => ({ code: a.code, reason: (acks[a.code] ?? '').trim() })), nextVisit ? Number(nextVisit) : undefined);
       savedJson.current = JSON.stringify(draft);
@@ -184,7 +202,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
     },
     [visit.id],
   );
-  const props = { draft, dispatch, visit, catalog, alerts, history, onHistorySaved, stepHref, readOnly, onOpenAssistant: () => void openAssistant() };
+  const props = { draft, dispatch, visit, catalog, alerts, history, onHistorySaved, stepHref, readOnly, forms, onOpenAssistant: () => void openAssistant() };
   const go = (i: number) => navigate(stepHref(STEPS[i]!.id));
 
   return (
@@ -197,7 +215,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
           </span>
         </div>
         <AllergyBadge history={history} />
-        <SaveIndicator readOnly={readOnly} signed={visit.status === 'Signed'} state={saveState} dirty={dirty} savedAt={savedAt} onRetry={() => void save()} onReload={reload} />
+        <SaveIndicator readOnly={readOnly} signed={visit.status === 'Signed'} state={saveState} invalid={Object.keys(examErrors(draft.examination)).length > 0 ? 'examination' : 'specialist care'} dirty={dirty} savedAt={savedAt} onRetry={() => void save()} onReload={reload} />
       </div>
 
       <div className="page-header">
@@ -244,6 +262,11 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
         </div>
       </div>
 
+      {refused && saveState === 'error' && (
+        <Alert tone="error" title="The draft was not saved">
+          {refused} Your other changes are kept in this tab and are saved together once this is corrected.
+        </Alert>
+      )}
       {!visit.isAuthor && <Alert tone="info">You are viewing a visit signed by {visit.signedBy}. It is read-only.</Alert>}
       {restore && (
         <RestoreOffer
@@ -325,6 +348,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
             {step === 'exam' && <ExamStep {...props} />}
             {step === 'diagnosis' && <DiagnosisStep {...props} />}
             {step === 'chart' && <ChartStep {...props} />}
+            {step === 'specialty' && <SpecialtyStep {...props} formsState={formsState} />}
             {step === 'treatment' && <TreatmentStep {...props} />}
             {step === 'prescription' && <PrescriptionStep {...props} />}
             {step === 'review' && (
@@ -399,7 +423,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   );
 }
 
-function SaveIndicator({ readOnly, signed, state, dirty, savedAt, onRetry, onReload }: { readOnly: boolean; signed: boolean; state: SaveState; dirty: boolean; savedAt: string | null; onRetry: () => void; onReload: () => void }) {
+function SaveIndicator({ readOnly, signed, state, invalid, dirty, savedAt, onRetry, onReload }: { readOnly: boolean; signed: boolean; state: SaveState; /** Where the values that need correcting are. */ invalid: string; dirty: boolean; savedAt: string | null; onRetry: () => void; onReload: () => void }) {
   if (signed) return <Badge tone="success">Signed · locked</Badge>;
   if (readOnly) return <Badge tone="neutral">Read-only</Badge>;
   if (state === 'conflict')
@@ -423,7 +447,7 @@ function SaveIndicator({ readOnly, signed, state, dirty, savedAt, onRetry, onRel
   if (state === 'invalid' && dirty)
     return (
       <span role="status">
-        <Badge tone="warning">Not saved · check examination values</Badge>
+        <Badge tone="warning">Not saved · check {invalid} values</Badge>
       </span>
     );
   if (state === 'saving') return <Badge tone="info">Saving…</Badge>;

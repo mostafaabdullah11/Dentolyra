@@ -379,6 +379,8 @@ public sealed class Visit
     public List<VisitAmendment> Amendments { get; set; } = [];
     /// <summary>Earlier planned steps completed during this visit.</summary>
     public List<TreatmentStepCompletion> Completions { get; set; } = [];
+    /// <summary>Specialist records updated in this visit (Phase 7).</summary>
+    public List<SpecialtyEntry> SpecialtyEntries { get; set; } = [];
 }
 
 public sealed class ToothFinding

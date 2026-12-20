@@ -13,12 +13,13 @@ import { Async } from '../../components/ui/States';
 import { ApiError } from '../../lib/api';
 import type { AsyncState } from '../../lib/useAsync';
 import { SoapNote } from '../visit/SoapNote';
+import { PerioPrintBody } from './PerioPrint';
 /**
  * Printable documents. Opening one issues (or reuses) a verification code for exactly this content; the QR code on the
  * paper leads to the public check, which says whether the record still matches what was printed.
  * Labels on the prescription are bilingual (English · Arabic) for patients and pharmacies.
  */
-function PrintFrame({ back, size, children }: { back: string; size: 'a4' | 'a5'; children: ReactNode }) {
+function PrintFrame({ back, size, children }: { back: string; size: 'a4' | 'a5' | 'a4-wide'; children: ReactNode }) {
   return (
     <div className={`print-page print-page--${size}`}>
       <div className="print-toolbar">
@@ -205,6 +206,24 @@ export function VisitSummaryPrintPage() {
             </section>
           )}
           <Verification doc={doc} signedLine={`Signed by ${visit.signedBy ?? 'the doctor'} on ${visit.signedAt ? formatLongDate(visit.signedAt.slice(0, 10)) : '—'}. Contains confidential health information.`} />
+        </PrintFrame>
+      )}
+    </PrintAsync>
+  );
+}
+
+/** The signed six-point periodontal chart of one visit (Phase 7). */
+export function PerioPrintPage() {
+  const { visitId, state } = useVisitDocument('perio-chart');
+  const back = state.data ? `/doctor/patients/${state.data[0].patient.id}?view=perio` : `/doctor/visits/${visitId}/review`;
+  return (
+    <PrintAsync state={state} back={back} label="Preparing the periodontal chart">
+      {([visit, doc]) => (
+        <PrintFrame back={back} size="a4-wide">
+          <DocHeader title="Periodontal chart" />
+          <PatientFields visit={visit} />
+          <PerioPrintBody visit={visit} chart={visit.draft.perio!} />
+          <Verification doc={doc} signedLine={`Charted and signed by ${visit.signedBy ?? 'the doctor'} on ${visit.signedAt ? formatLongDate(visit.signedAt.slice(0, 10)) : '—'}. Contains confidential health information.`} />
         </PrintFrame>
       )}
     </PrintAsync>

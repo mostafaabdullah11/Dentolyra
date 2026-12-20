@@ -10,7 +10,8 @@ import { fakeSession, jsonResponse, renderApp } from './renderApp';
 
 beforeEach(() => resetReferenceCache());
 
-const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+/** Half a minute past the full minute: exactly on it, a clock that lags a few milliseconds would read one minute less. */
+const minutesAgo = (m: number) => new Date(Date.now() - (m + 0.5) * 60_000).toISOString();
 /** An appointment of today that started `m` minutes ago (negative = still to come). */
 const today = (m: number, over: Partial<Appointment> = {}) => appt({ date: todayIso(), startsAt: minutesAgo(m), ...over });
 const confirmed = (p: string, over: Partial<Appointment> = {}) => today(0, { id: p, patientId: p, patientName: p, ...over });

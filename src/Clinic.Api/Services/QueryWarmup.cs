@@ -50,6 +50,7 @@ public sealed class QueryWarmup(IServiceScopeFactory scopes, ILogger<QueryWarmup
             await PlanEndpoints.OpenItems(db, none, none);
             await Clinical.ChartEvents(db, time, none, none, null);
             await Clinical.ChartEvents(db, time, none, none, time.UtcNow);
+            await SpecialtyRecords.LoadAsync(db, none, none, ct: ct);
             await ClinicalSafety.LoadCatalog(db);
             await ClinicalSafety.ContextFor(db, draft, ct);
             log.LogInformation("Query warm-up finished in {Ms} ms", watch.ElapsedMilliseconds);

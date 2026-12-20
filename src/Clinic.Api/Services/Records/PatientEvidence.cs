@@ -144,6 +144,14 @@ public static partial class PatientEvidence
             foreach (var l in PatientTimeline.ExaminationLines(v.Examination)) items.Add(V(Topics.Exam, l));
             if (!string.IsNullOrWhiteSpace(v.Examination?.ExtraOralNote)) items.Add(V(Topics.Exam, $"Extra-oral note: {v.Examination.ExtraOralNote.Trim()}"));
             if (v.Perio is { } perio) items.Add(V(Topics.Perio, $"Periodontal chart: {Perio.SummaryLine(Perio.Summarize(perio))}"));
+            foreach (var e in v.SpecialtyEntries.OrderBy(e => e.CreatedAt))
+            {
+                // Planning and assessment are findings; later stages are care that was given. Gum care answers questions about the gums.
+                var def = Specialties.Find(e.Case.Specialty)!;
+                var topic = def.Id == "periodontics" ? Topics.Perio : def.StagesOf(e.Case.Kind)[0] == e.Stage ? Topics.Finding : Topics.Done;
+                var lines = Specialties.Lines(def, e);
+                items.Add(V(topic, $"{def.Label}, {Specialties.Title(e.Case.Kind, e.Case.Teeth)}, {e.Stage.ToLowerInvariant()}{(lines.Count == 0 ? "" : $": {string.Join("; ", lines)}")}", e.Case.Teeth));
+            }
             if (!string.IsNullOrWhiteSpace(v.Notes)) items.Add(V(Topics.Note, $"Dentist's notes: {v.Notes.Trim()}", TeethIn(v.Notes)));
             foreach (var t in v.TreatmentSteps.Where(t => t.Status == TreatmentStatus.Completed)) items.Add(V(Topics.Done, $"Performed: {Proc(t.Procedure, t.Tooth)}", Tooth(t.Tooth)) with { Term = t.Procedure });
             foreach (var c in v.Completions)

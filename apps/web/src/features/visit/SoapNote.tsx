@@ -3,6 +3,7 @@ import type { Examination, VisitDetail } from '../../data/endpoints';
 import type { MedicalHistory } from '../../data/model';
 import { EXAM, examIsEmpty, type VisitDraft } from './visitDraft';
 import { cleanChart, summarize, summaryLine } from '../perio/perioModel';
+import { entryLines, titleOf, type SpecialtyDef } from '../specialty/specialtyModel';
 
 /** Readable examination lines. Blank items are "not examined" and are summarised, never reported as normal. */
 export function examLines(e: Examination): { label: string; value: string }[] {
@@ -60,8 +61,9 @@ function Block({ letter, title, rows }: { letter: string; title: string; rows: {
 const tooth = (t: string | number | null | undefined) => (t ? ` (tooth ${t})` : '');
 
 /** The visit as a SOAP note: a different view of the same structured entries (nothing is generated). */
-export function SoapNote({ draft, history, visit }: { draft: VisitDraft; history: MedicalHistory; visit: VisitDetail }) {
+export function SoapNote({ draft, history, visit, forms = [] }: { draft: VisitDraft; history: MedicalHistory; visit: VisitDetail; /** Needed only for an unsigned draft; a signed visit brings its own lines. */ forms?: readonly SpecialtyDef[] }) {
   const done = (draft.completedSteps ?? []).map((id) => visit.completedSteps.find((c) => c.stepId === id) ?? visit.openPlannedSteps.find((s) => s.id === id)).filter(Boolean);
+  const specialist = specialtyRows(draft, visit, forms);
   const allergies = history.allergyStatus === 'Known' ? history.allergies.join(', ') : history.allergyStatus === 'None' ? 'No known allergies' : 'Not confirmed';
   return (
     <div className="soap" aria-label="SOAP note" role="region">
@@ -110,8 +112,39 @@ export function SoapNote({ draft, history, visit }: { draft: VisitDraft; history
           ...(draft.notes.trim() ? [{ label: 'Clinical notes', value: draft.notes }] : []),
         ]}
       />
+      {specialist.length > 0 && (
+        <section className="soap__block" aria-label="Specialist care">
+          <h3 className="soap__title">
+            <span className="soap__letter" aria-hidden="true">
+              +
+            </span>
+            Specialist care
+          </h3>
+          {specialist.map((r) => (
+            <div key={r.label} className="soap__record">
+              <p>
+                <strong>{r.label}</strong> · {r.stage}
+              </p>
+              <ul>
+                {r.lines.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
+}
+
+/** The specialty records of this visit: as signed, or as they stand in the draft. */
+export function specialtyRows(draft: VisitDraft, visit: VisitDetail, forms: readonly SpecialtyDef[]): { label: string; stage: string; lines: string[] }[] {
+  if (visit.status === 'Signed') return (visit.specialty ?? []).map((e) => ({ label: e.title, stage: e.stage, lines: e.lines }));
+  return (draft.specialty ?? []).flatMap((e) => {
+    const def = forms.find((f) => f.id === e.specialty);
+    return def ? [{ label: titleOf(e.kind, e.teeth), stage: e.stage, lines: entryLines(def, e) }] : [];
+  });
 }
 
 /** The periodontal chart as one factual line (the same wording as the record timeline). */

@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { clinicalApi, type PatientChart } from '../../data/endpoints';
 import { formatDate } from '../../data/dates';
 import { useAsync } from '../../lib/useAsync';
+import { buttonClass } from '../../components/ui/Button';
 import { SelectField } from '../../components/ui/Field';
+import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { PerioChartView, PerioSummaryPanel } from './PerioChart';
@@ -54,6 +57,9 @@ function Exams({ exams, chart }: { exams: PerioExam[]; chart: PatientChart }) {
           options={[{ value: '', label: 'No comparison' }, ...exams.filter((e) => e.visitId !== selected.visitId).map((e) => ({ value: e.visitId, label: label(e) }))]}
           onChange={(e) => setCompareId(e.target.value)}
         />
+        <Link to={`/print/perio/${selected.visitId}`} className={buttonClass('secondary')}>
+          <Icon name="printer" size={18} /> Print this chart
+        </Link>
       </div>
       <PerioSummaryPanel chart={selected.chart} previous={base} />
       <PerioChartView key={`${selected.visitId}-${base?.visitId ?? ''}`} chart={selected.chart} previous={base} absent={absent} label={`Periodontal chart of ${formatDate(selected.date)}`} />
