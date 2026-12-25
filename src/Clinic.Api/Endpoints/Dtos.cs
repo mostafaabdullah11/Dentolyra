@@ -2,7 +2,8 @@ using Clinic.Domain;
 
 namespace Clinic.Api.Endpoints;
 
-public sealed record DoctorDto(Guid Id, string Name, string Specialty, string Bio);
+/// <summary>Branch is null while the clinic has only one.</summary>
+public sealed record DoctorDto(Guid Id, string Name, string Specialty, string Bio, string? Branch = null);
 
 public sealed record ServiceDto(Guid Id, string Name, string Description, int DurationMinutes);
 
@@ -18,7 +19,7 @@ public sealed record AppointmentDto(
     Guid? VisitId, string? VisitStatus,
     DateTimeOffset StartsAt, int DurationMinutes, string EndTime, string? Room,
     DateTimeOffset? ArrivalReportedAt, DateTimeOffset? CheckedInAt, DateTimeOffset? WithDoctorAt, DateTimeOffset? CompletedAt, DateTimeOffset? CheckedOutAt,
-    bool Urgent, int? NextVisitDays);
+    bool Urgent, int? NextVisitDays, string? Branch = null, Guid? ChairId = null, string? Chair = null, Guid? BranchId = null);
 
 public sealed record PatientSummaryDto(Guid Id, string Code, string FullName, string? DateOfBirth, string? Phone, string? Email);
 
@@ -34,7 +35,7 @@ public static class DtoMapping
         includeContact ? a.ContactName : null, includeContact ? a.ContactPhone : null, includeContact ? a.ContactEmail : null,
         a.Version, visit?.Id, visit?.Status.ToString(),
         a.StartsAt, a.Minutes, t.Time(a.EndsAt), a.Doctor.Room,
-        a.ArrivalReportedAt, a.CheckedInAt, a.WithDoctorAt, a.CompletedAt, a.CheckedOutAt, a.Urgent, a.NextVisitDays);
+        a.ArrivalReportedAt, a.CheckedInAt, a.WithDoctorAt, a.CompletedAt, a.CheckedOutAt, a.Urgent, a.NextVisitDays, a.Branch?.Name, a.ChairId, a.Chair?.Name, a.BranchId);
 
     /// <summary>Contact details only for Reception (administrative role).</summary>
     public static PatientSummaryDto ToDto(this Patient p, bool includeContact) => new(

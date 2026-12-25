@@ -133,7 +133,8 @@ public static class SpecialtyRecords
         public EntryAt? Last => Signed.LastOrDefault();
         /// <summary>The last signed word on the treatment; a record that exists only in a draft is active.</summary>
         public string Status => Last?.Entry.Status ?? SpecialtyStatus.Active;
-        public DateTimeOffset? ReviewDue => Last is { Entry.ReviewDays: { } days } last && last.Entry.Status != SpecialtyStatus.Stopped ? last.At.AddDays(days) : null;
+        /// <summary>When the last entry was written and in how many days to review. Counted in calendar days by the caller: adding days to an instant moves the date across a change to summer time.</summary>
+        public (DateTimeOffset At, int Days)? Review => Last is { Entry.ReviewDays: { } days } last && last.Entry.Status != SpecialtyStatus.Stopped ? (last.At, days) : null;
         public List<Specialties.Awaited> Awaiting => Status == SpecialtyStatus.Stopped ? [] : Specialties.AwaitedFrom(Def, Signed.Select(e => e.Entry));
     }
 
@@ -193,7 +194,7 @@ public static class SpecialtyRecords
         openedOn = time.LocalDate(r.Entries[0].At).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         // Nothing is signed yet: only the viewer's own draft knows about it.
         draftOnly = r.Last is null,
-        reviewDue = r.ReviewDue is { } due ? time.LocalDate(due).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+        reviewDue = r.Review is { } review ? time.LocalDate(review.At).AddDays(review.Days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
         awaiting = r.Awaiting.Select(AwaitedDto),
         entries = r.Entries.Select(e => EntryFields(r.Case, e.Entry, r.Def, e.Entry.VisitId, time.LocalDate(e.At).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), e.Doctor, e.Draft)),
     };

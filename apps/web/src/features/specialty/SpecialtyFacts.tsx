@@ -1,4 +1,5 @@
 /** Facts from the rest of the record, shown beside a specialty form. They inform the dentist; nothing here fills in or suggests a diagnosis. */
+import { known } from '../../i18n/text';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ageFrom, formatDate } from '../../data/dates';
@@ -156,7 +157,7 @@ export function PerioEvidence({ visit, chart, findings }: { visit: VisitDetail; 
                   <td>
                     {t.bone ? (
                       <Link to={`/doctor/patients/${visit.patient.id}/images/${t.bone.imageId}`} target="_blank" rel="noopener">
-                        {t.bone.percent}% ({t.bone.imageKind.toLowerCase()}, {formatDate(t.bone.takenOn)})
+                        {t.bone.percent}% ({known(t.bone.imageKind).toLowerCase()}, {formatDate(t.bone.takenOn)})
                       </Link>
                     ) : (
                       '—'

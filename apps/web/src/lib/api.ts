@@ -1,3 +1,5 @@
+import { known } from '../i18n/text';
+
 /**
  * Fetch wrapper for the Dental Clinic API (proxied at /api in development).
  * Sessions are HttpOnly cookies (never readable by JavaScript). State-changing requests carry
@@ -42,6 +44,13 @@ export interface ProblemBody {
   detail?: string;
   errors?: Record<string, string[]>;
   [key: string]: unknown;
+}
+
+/** The server writes its messages in English; the reader sees them in their own language. */
+function inReadersLanguage(p: ProblemBody | undefined): ProblemBody | undefined {
+  if (!p) return p;
+  const errors = p.errors && Object.fromEntries(Object.entries(p.errors).map(([k, v]) => [k, Array.isArray(v) ? v.map(known) : v]));
+  return { ...p, title: known(p.title), detail: known(p.detail), ...(errors && { errors }) };
 }
 
 type UnauthorizedHandler = () => void;
@@ -111,7 +120,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, file, 
 
   if (!res.ok) {
     if (res.status === 401 && !quiet401) onUnauthorized?.();
-    const problem = data as ProblemBody | undefined;
+    const problem = inReadersLanguage(data as ProblemBody | undefined);
     const message =
       problem?.detail ??
       (problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined) ??

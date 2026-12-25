@@ -114,7 +114,7 @@ describe('Phase 4a — images in the patient record', () => {
     expect(within(library).getByRole('region', { name: 'Taken Sep 16, 2026' })).toBeInTheDocument();
 
     const [first, second] = within(november).getAllByRole('listitem').map((li) => within(li));
-    expect(first!.getByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026' })).toHaveAttribute('href', '/doctor/patients/p1/images/i1');
+    expect(first!.getByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026, DICOM' })).toHaveAttribute('href', '/doctor/patients/p1/images/i1');
     expect(first!.getByRole('link', { name: 'Download i1.dcm' })).toHaveAttribute('href', '/api/doctor/images/i1/file?download=1');
     expect(first!.getByText('Root-canal treated 16 (synthetic)')).toBeInTheDocument();
     expect(first!.getByRole('button', { name: 'Remove Periapical X-ray, teeth 15–17, Nov 22, 2026' })).toBeInTheDocument();
@@ -583,7 +583,7 @@ describe('Phase 4c — comparison, full-mouth mount and the images of a tooth', 
   it('mounts the radiographs as a full-mouth series and links each tile to its comparison', async () => {
     mockApi({ 'GET /api/doctor/patients/p1/record': record, 'GET /api/doctor/patients/p1/images': { patient, images: [pa, bw, photo, earlier, lower], removed: 0 } });
     renderApp('/doctor/patients/p1?view=images', fakeSession('Doctor'));
-    const tile = (await screen.findByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026' })).closest('li')!;
+    const tile = (await screen.findByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026, DICOM' })).closest('li')!;
     expect(within(tile).getByRole('link', { name: /^Compare .* with the periapical x-ray of Nov 20, 2025$/ })).toHaveAttribute('href', '/doctor/patients/p1/images/compare?before=i0&after=i1');
 
     await userEvent.click(screen.getByRole('button', { name: 'Full-mouth mount' }));

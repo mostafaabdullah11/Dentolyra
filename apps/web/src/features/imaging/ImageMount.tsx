@@ -106,7 +106,7 @@ function MountFilm({ image, label, all, patientId, showDate, wide = false }: { i
   const teeth = teethLabel(image.teeth);
   return (
     <div className={cx('mount__film', wide && 'is-wide')}>
-      <Link to={`images/${image.id}`} className="mount__thumb" aria-label={`Open ${image.kindLabel}${teeth ? `, teeth ${teeth}` : ''}, ${formatDate(image.takenOn)}`} title={`${label} · ${formatDate(image.takenOn)}`}>
+      <Link to={`images/${image.id}`} className="mount__thumb" aria-label={`Open ${image.kindLabel}${teeth ? `, teeth ${teeth}` : ''}, ${formatDate(image.takenOn)}${image.hasThumb && !broken ? '' : `, ${image.format.toUpperCase()}`}`} title={`${label} · ${formatDate(image.takenOn)}`}>
         {image.hasThumb && !broken ? <img src={imageThumbUrl(image.id)} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /> : <FormatGlyph format={image.format} />}
       </Link>
       {(showDate || earlier.length > 0) && (

@@ -1,0 +1,46 @@
+/* Messages, online forms and two-step sign-in */
+.messages { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: var(--sp-5); align-items: start; margin-top: var(--sp-4); }
+.messages__list ul { list-style: none; margin: 0; padding: 0; }
+.messages__list li + li { border-top: 1px solid var(--c-border); }
+.messages__list { max-height: 70vh; overflow-y: auto; }
+.messages__row { display: grid; gap: 4px; width: 100%; padding: var(--sp-3) var(--sp-4); background: none; border: 0; border-inline-start: 3px solid transparent; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.messages__row:hover { background: var(--c-canvas); }
+.messages__row[aria-current] { background: var(--c-sky); border-inline-start-color: var(--c-teal); }
+.messages__row:focus-visible { outline: 2px solid var(--c-focus); outline-offset: -2px; }
+.messages__top { display: flex; justify-content: space-between; gap: var(--sp-2); align-items: baseline; }
+.messages__top time { color: var(--c-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.messages__subject { font-weight: 600; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.messages__preview { color: var(--c-muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.messages__back { display: none; }
+
+.bubbles { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-3); }
+.bubbles li { max-width: 78%; justify-self: start; }
+.bubbles li[data-own] { justify-self: end; }
+.bubbles p { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-card); border-end-start-radius: 4px; background: var(--c-canvas); border: 1px solid var(--c-border); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubbles li[data-own] p { background: var(--c-mint); border-color: transparent; border-end-start-radius: var(--r-card); border-end-end-radius: 4px; }
+.bubbles small { display: block; margin-top: 4px; color: var(--c-muted); font-size: var(--fs-xs); }
+.bubbles li[data-own] small { text-align: end; }
+
+/* A choice inside a summary row. */
+.select--inline { min-height: 36px; padding-block: 4px; width: auto; max-width: 100%; }
+
+/* The number beside a menu item. */
+.ws__count { margin-inline-start: auto; min-width: 22px; padding: 0 6px; border-radius: var(--r-pill); background: var(--c-primary); color: #fff; font-size: var(--fs-xs); font-weight: 700; line-height: 22px; text-align: center; }
+
+/* The exact text a patient agrees to. */
+.consent-text { max-height: 46vh; overflow-y: auto; padding: var(--sp-4); border: 1px solid var(--c-border); border-radius: var(--r-control); background: var(--c-canvas); white-space: pre-wrap; line-height: 1.7; }
+.consent-text:focus-visible { outline: 2px solid var(--c-focus); }
+.signature-image { max-width: 280px; border: 1px solid var(--c-border); border-radius: var(--r-control); background: #fff; }
+
+.two-step__setup { display: flex; flex-wrap: wrap; gap: var(--sp-5); align-items: center; }
+.two-step__key { font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-md); letter-spacing: 0.06em; overflow-wrap: anywhere; }
+.recovery-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2); list-style: none; padding: var(--sp-4); margin: 0; border: 1px dashed var(--c-border); border-radius: var(--r-control); font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-md); }
+
+@media (max-width: 900px) {
+  .messages { grid-template-columns: 1fr; }
+  .messages[data-open='yes'] .messages__list { display: none; }
+  .messages[data-open='no'] .messages__thread { display: none; }
+  .messages__back { display: inline-flex; }
+  .messages__list { max-height: none; }
+  .bubbles li { max-width: 92%; }
+}

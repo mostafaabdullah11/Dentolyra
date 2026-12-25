@@ -11,6 +11,7 @@ import { EmptyState, LoadingState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { TranscriptReview } from '../voice/TranscriptReview';
 import { VoiceRecorder } from '../voice/VoiceRecorder';
+import { locale } from '../../i18n/language';
 
 const MAX_CONVERSATION = 4000;
 const INPUTS = ['Medical history and allergy status', 'Reason for visit and complaints you selected', 'Findings, tooth chart and your notes', 'Previous signed visits'];
@@ -219,7 +220,7 @@ export function AssistantPanel({ visitId, open, onClose, readOnly }: { visitId: 
                 />
               </div>
               <p className="field__hint">
-                Generated {new Date(pending.generatedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} in {(pending.generationMs / 1000).toFixed(0)} s. The model only reorganises
+                Generated {new Date(pending.generatedAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })} in {(pending.generationMs / 1000).toFixed(0)} s. The model only reorganises
                 what is documented (missing information = fields not yet documented in this visit); it does not diagnose or prescribe. {pending.fromConversation ? 'The conversation is not stored.' : 'Its original answer is kept for audit.'}
               </p>
             </>
@@ -423,7 +424,7 @@ export function ApprovedNote({ note }: { note: AssistantNote }) {
         </p>
       )}
       <p className="field__hint">
-        {note.model} · approved {note.approvedAt ? new Date(note.approvedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
+        {note.model} · approved {note.approvedAt ? new Date(note.approvedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : ''}
       </p>
     </section>
   );

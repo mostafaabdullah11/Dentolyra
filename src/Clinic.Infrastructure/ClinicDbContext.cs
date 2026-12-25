@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Clinic.Infrastructure;
 
-public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbContext(options), IDataProtectionKeyContext
+public sealed partial class ClinicDbContext(DbContextOptions<ClinicDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
     /// <summary>ASP.NET Core data-protection keys (cookie encryption), shared by every API instance.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -77,6 +77,8 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
         b.HasDefaultSchema("clinic");
         // Chart numbers (P-1001…) come from a sequence: concurrent registrations can never collide.
         b.HasSequence<long>(PatientCodeSequence).StartsAt(1001);
+        ConfigureBusiness(b);
+        ConfigurePatientServices(b);
 
         b.Entity<StaffUser>(e =>
         {
@@ -84,7 +86,7 @@ public sealed class ClinicDbContext(DbContextOptions<ClinicDbContext> options) :
             e.Property(x => x.Email).HasMaxLength(200);
             e.Property(x => x.FullName).HasMaxLength(120);
             e.Property(x => x.Role).HasMaxLength(20);
-            e.ToTable(t => t.HasCheckConstraint("ck_staff_role", "\"Role\" IN ('Doctor','Reception')"));
+            e.ToTable(t => t.HasCheckConstraint("ck_staff_role", "\"Role\" IN ('Doctor','Reception','Manager')"));
         });
 
         b.Entity<DoctorProfile>(e =>

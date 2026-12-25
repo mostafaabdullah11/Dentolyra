@@ -7,7 +7,7 @@ export const OMAR = 'omar.ali@dentalclinic.test';
 export const SARA = 'sara.ahmed@dentalclinic.test';
 
 /** Reads the newest one-time code sent to an address from the development mailbox. */
-export async function latestCode(request: APIRequestContext, email: string): Promise<string> {
+export async function latestCode(request: APIRequestContext, email: string, codesBefore = 0): Promise<string> {
   let code = '';
   await expect
     .poll(
@@ -15,7 +15,9 @@ export async function latestCode(request: APIRequestContext, email: string): Pro
         const res = await request.get(`${API}/api/dev/mailbox?to=${encodeURIComponent(email)}`);
         const messages = (await res.json()) as { body: string }[];
         // Appointment emails reach the same mailbox, so look for the newest message with a code.
-        code = messages.map((m) => m.body.match(/code is (\d{6})\b/)?.[1]).find(Boolean) ?? '';
+        const codes = messages.map((m) => m.body.match(/code is (\d{6})\b/)?.[1]).filter(Boolean) as string[];
+        // A second sign-in waits for its own code, not the one of the previous sign-in.
+        code = codes.length > codesBefore ? codes[0]! : '';
         return code;
       },
       { timeout: 10_000 },
@@ -51,9 +53,10 @@ export async function staffSignIn(page: Page, email: string) {
 export async function patientSignIn(page: Page, request: APIRequestContext, email: string) {
   await page.goto('/sign-in?as=patient');
   await page.getByLabel('Email address').fill(email);
+  const before = (await (await request.get(`${API}/api/dev/mailbox?to=${encodeURIComponent(email)}`)).json() as { body: string }[]).filter((m) => /code is \d{6}\b/.test(m.body)).length;
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect(page.getByLabel('6-digit code')).toBeVisible();
-  await page.getByLabel('6-digit code').fill(await latestCode(request, email));
+  await page.getByLabel('6-digit code').fill(await latestCode(request, email, before));
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible(); // nav may be inside the closed phone drawer
   await expect(page).toHaveURL(/\/patient/);

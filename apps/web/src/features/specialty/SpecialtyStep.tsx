@@ -40,6 +40,7 @@ import {
   type SpecialtyDraft,
   type SpecialtyRecord,
 } from './specialtyModel';
+import { known } from '../../i18n/text';
 
 export const STATUS_TONE: Record<CaseStatus, Tone> = { Active: 'info', Completed: 'success', Stopped: 'neutral' };
 
@@ -73,10 +74,10 @@ export function EntryLines({ lines }: { lines: readonly string[] }) {
         return (
           <li key={line}>
             {at < 0 ? (
-              <strong>{line}</strong>
+              <strong>{known(line)}</strong>
             ) : (
               <>
-                <span>{line.slice(0, at)}</span> <strong>{line.slice(at + 2)}</strong>
+                <span>{known(line.slice(0, at))}</span> <strong>{known(line.slice(at + 2))}</strong>
               </>
             )}
           </li>

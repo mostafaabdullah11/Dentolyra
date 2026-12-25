@@ -1,3 +1,4 @@
+import { known } from '../../i18n/text';
 import { useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Button, cx } from '../../components/ui/Button';
@@ -214,13 +215,13 @@ function ImageTile({
   const label = `${image.kindLabel}${teeth ? `, teeth ${teeth}` : ''}, ${formatDate(image.takenOn)}`;
   return (
     <li className={cx('image-tile', image.radiograph && 'is-xray')}>
-      <Link className="image-tile__preview" to={`images/${image.id}`} aria-label={`Open ${label}`}>
+      <Link className="image-tile__preview" to={`images/${image.id}`} aria-label={`Open ${label}${image.format === 'dicom' || !image.hasThumb || broken ? `, ${image.format.toUpperCase()}` : ''}`}>
         {image.hasThumb && !broken ? (
           <img src={imageThumbUrl(image.id)} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
         ) : (
           <FormatGlyph format={image.format} />
         )}
-        {image.format === 'dicom' && <span className="image-tile__format">DICOM</span>}
+        {image.format === 'dicom' && <span className="image-tile__format" aria-hidden="true">DICOM</span>}
       </Link>
       <div className="image-tile__body">
         <div className="image-tile__title">
@@ -259,7 +260,7 @@ function ImageTile({
         </div>
         <div className="image-tile__actions">
           {compareWith && (
-            <Link className="btn btn--ghost btn--sm image-tile__compare" to={compareUrl(patientId, image, compareWith)} aria-label={`Compare ${label} with the ${compareWith.kindLabel.toLowerCase()} of ${formatDate(compareWith.takenOn)}`} title={`Compare with ${formatDate(compareWith.takenOn)}`}>
+            <Link className="btn btn--ghost btn--sm image-tile__compare" to={compareUrl(patientId, image, compareWith)} aria-label={`Compare ${label} with the ${known(compareWith.kindLabel).toLowerCase()} of ${formatDate(compareWith.takenOn)}`} title={`Compare with ${formatDate(compareWith.takenOn)}`}>
               <Icon name="compare" size={16} /> Compare
             </Link>
           )}
@@ -426,7 +427,7 @@ function AddImagesDialog({ open, patient, visits, onClose, onAdded }: { open: bo
           ctl.signal,
         );
         added++;
-        update(p.key, { status: 'done', progress: 1, message: `Added as ${image.kindLabel.toLowerCase()}` });
+        update(p.key, { status: 'done', progress: 1, message: `Added as ${known(image.kindLabel).toLowerCase()}` });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           update(p.key, { status: 'ready', progress: 0 });

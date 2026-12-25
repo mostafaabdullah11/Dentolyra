@@ -10,7 +10,7 @@ import { SelectField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { LoadingState } from '../../components/ui/States';
 
-const KIND: Record<string, string> = { prescription: 'Prescription', 'visit-summary': 'Visit summary', plan: 'Treatment plan', 'perio-chart': 'Periodontal chart' };
+const KIND: Record<string, string> = { prescription: 'Prescription', 'visit-summary': 'Visit summary', plan: 'Treatment plan', 'perio-chart': 'Periodontal chart', invoice: 'Invoice', receipt: 'Receipt' };
 const FIELD: Record<ConfirmField, { label: string; hint: string; placeholder: string }> = {
   patient: { label: 'Patient’s full name', hint: 'As printed on the document.', placeholder: 'Full name' },
   birthDate: { label: 'Date of birth', hint: 'As printed on the document.', placeholder: 'YYYY-MM-DD' },

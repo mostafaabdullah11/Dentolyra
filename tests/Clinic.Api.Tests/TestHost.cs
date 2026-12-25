@@ -72,20 +72,23 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
     public FakeAssistantModel Assistant { get; } = new();
     public FakeSpeechModel Speech { get; } = new();
     protected virtual bool Reset => true;
+    protected virtual bool Demo => true;
+    protected virtual string Connection => TestConnection;
     protected virtual string Environment => "Testing";
     protected virtual int AuthPerMinute => 1000;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environment);
-        builder.UseSetting("ConnectionStrings:Clinic", TestConnection);
+        builder.UseSetting("ConnectionStrings:Clinic", Connection);
         builder.UseSetting("Otp:HashKey", "TEST-ONLY-otp-hash-key-for-dental-clinic-integration");
         builder.UseSetting("Storage:CurrentKey", "test-1");
         builder.UseSetting("Storage:Keys:test-1", TestVaultKey);
         builder.UseSetting("Sessions:CookieSecure", "SameAsRequest");
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:ResetOnStartup", Reset ? "true" : "false");
-        builder.UseSetting("Database:SeedDemoData", "true");
+        builder.UseSetting("Database:SeedDemoData", Demo ? "true" : "false");
+        builder.UseSetting("Clinic:DemoMode", Demo ? "true" : "false"); // synthetic data only; Production refuses demo accounts without it
         builder.UseSetting("Notices:Enabled", "false"); // tests run the outbox themselves
         builder.UseSetting("RateLimits:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimits:OtpPerMinute", "1000");
@@ -139,8 +142,8 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
         return a.Version;
     }
 
-    public Task<Api> Doctor() => Staff(Demo.Layla);
-    public Task<Api> Reception() => Staff(Demo.Sara);
+    public Task<Api> Doctor() => Staff(Tests.Demo.Layla);
+    public Task<Api> Reception() => Staff(Tests.Demo.Sara);
 
     public async Task<Api> Patient(string email)
     {

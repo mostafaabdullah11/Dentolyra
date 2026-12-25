@@ -27,6 +27,7 @@ import { draftBackup, type DraftBackup } from './draftBackup';
 import { SpecialtyStep } from '../specialty/SpecialtyStep';
 import { loadSpecialtyForms } from '../specialty/forms';
 import { draftErrors, soonestReview, toDraft, type SpecialtyDef } from '../specialty/specialtyModel';
+import { locale } from '../../i18n/language';
 
 const NO_FORMS: SpecialtyDef[] = [];
 const AUTOSAVE_MS = 1500;
@@ -454,7 +455,7 @@ function SaveIndicator({ readOnly, signed, state, invalid, dirty, savedAt, onRet
   if (dirty) return <Badge tone="warning">Unsaved changes</Badge>;
   return (
     <Badge tone="teal">
-      Draft saved{savedAt ? ` · ${new Date(savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}
+      Draft saved{savedAt ? ` · ${new Date(savedAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}` : ''}
     </Badge>
   );
 }
@@ -493,7 +494,7 @@ function Amendments({ visit, onAdded }: { visit: VisitDetail; onAdded: () => voi
                 {a.reason} — <span style={{ fontWeight: 400 }}>{a.text}</span>
               </>
             ),
-            meta: `${a.author} · ${new Date(a.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`,
+            meta: `${a.author} · ${new Date(a.createdAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}`,
           }))}
         />
       ) : (
@@ -526,7 +527,7 @@ function ApprovedAssistantInline({ visitId }: { visitId: string }) {
 
 /** Offers back changes that were made in this tab but never reached the server. Nothing is restored without the doctor’s choice. */
 function RestoreOffer({ backup, changedSince, onRestore, onDiscard }: { backup: DraftBackup; changedSince: boolean; onRestore: () => void; onDiscard: () => void }) {
-  const at = new Date(backup.savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const at = new Date(backup.savedAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
   return (
     <Alert tone="warning" title="Unsaved changes found" live>
       <p>

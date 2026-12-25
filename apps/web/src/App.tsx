@@ -5,37 +5,22 @@ import { RequireRole } from './auth/RequireRole';
 import type { Role } from './auth/roles';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { WorkspaceLayout, type RouteHandle } from './components/layout/WorkspaceLayout';
-import { VisitWorkspacePage } from './features/visit/VisitWorkspace';
-import { DoctorAuditPage, DoctorTeamPage } from './pages/doctor/AdminPages';
-import { DoctorTerminologyPage } from './pages/doctor/TerminologyPage';
-import { DoctorTemplatesPage } from './pages/doctor/TemplatesPage';
-import { PlanPage } from './features/plans/PlanPage';
-import { ExplainPage } from './features/explain/ExplainPage';
-import { ExplanationPrintPage, PerioPrintPage, PlanPrintPage, PrescriptionPrintPage, VisitSummaryPrintPage } from './features/print/PrintPages';
 import { VerifyPage } from './pages/public/VerifyPage';
-import { DoctorFollowUpsPage, DoctorPatientRecordPage, DoctorPatientsPage, DoctorSchedulePage } from './pages/doctor/DoctorPages';
-import { AccountPage } from './pages/AccountPages';
-import { DoctorTodayPage } from './pages/doctor/DoctorToday';
-import {
-  PatientAppointmentsPage,
-  PatientBookPage,
-  PatientCarePlanPage,
-  PatientOverviewPage,
-  PatientPrescriptionsPage,
-  PatientProfilePage,
-} from './pages/patient/PatientPages';
-import { PatientImagesPage } from './pages/patient/PatientImages';
+import { chunk } from './pages/chunk';
 import { BookPage } from './pages/public/BookPage';
 import { LandingPage } from './pages/public/LandingPage';
-import {
-  ReceptionCalendarPage,
-  ReceptionCheckInPage,
-  ReceptionFollowUpsPage,
-  ReceptionPatientsPage,
-  ReceptionTodayPage,
-} from './pages/reception/ReceptionPages';
 import { SignInPage } from './pages/SignInPage';
+import { STAFF_ROLES } from './auth/roles';
 import { ForbiddenPage, NotFoundPage, RouteErrorPage } from './pages/StatusPages';
+
+// Each workspace is its own download: a visitor of the public website gets none of them.
+export const chunks = {
+  staff: chunk(() => import('./pages/staffPages')),
+  doctor: chunk(() => import('./pages/doctorPages')),
+  print: chunk(() => import('./pages/printPages')),
+  portal: chunk(() => import('./pages/portalPages')),
+};
+const { staff, doctor, print, portal } = chunks;
 
 const crumb = (text: string): RouteHandle => ({ crumb: text });
 
@@ -67,6 +52,19 @@ const scanViewer = (
     <ScanViewerPage />
   </Suspense>
 );
+
+/** Business pages (Phase 8) under every staff workspace; each page shows what the person's permissions allow. */
+const businessRoutes: RouteObject[] = [
+  { path: 'billing', element: staff.page('BillingPage') },
+  { path: 'billing/patients/:patientId', element: staff.page('PatientAccountPage'), handle: crumb('Patient account') },
+  { path: 'billing/invoices/:invoiceId', element: staff.page('InvoicePage'), handle: crumb('Invoice') },
+  { path: 'insurance', element: staff.page('InsurancePage') },
+  { path: 'expenses', element: staff.page('ExpensesPage') },
+  { path: 'team-pay', element: staff.page('TeamPayPage') },
+  { path: 'supplies', element: staff.page('SuppliesPage') },
+  { path: 'reports', element: staff.page('ReportsPage') },
+  { path: 'settings', element: staff.page('SettingsPage') },
+];
 
 function workspace(role: Role, path: string, children: RouteObject[]): RouteObject {
   return {
@@ -115,56 +113,83 @@ export const routes: RouteObject[] = [
       {
         path: 'print',
         element: (
-          <RequireRole role="Doctor">
+          <RequireRole role={STAFF_ROLES}>
             <Outlet />
           </RequireRole>
         ),
         children: [
-          { path: 'prescription/:visitId', element: <PrescriptionPrintPage /> },
-          { path: 'visit/:visitId', element: <VisitSummaryPrintPage /> },
-          { path: 'plan/:planId', element: <PlanPrintPage /> },
-          { path: 'perio/:visitId', element: <PerioPrintPage /> },
-          { path: 'explanation/:id', element: <ExplanationPrintPage /> },
+          {
+            element: (
+              <RequireRole role="Doctor">
+                <Outlet />
+              </RequireRole>
+            ),
+            children: [
+              { path: 'prescription/:visitId', element: print.page('PrescriptionPrintPage') },
+              { path: 'visit/:visitId', element: print.page('VisitSummaryPrintPage') },
+              { path: 'plan/:planId', element: print.page('PlanPrintPage') },
+              { path: 'perio/:visitId', element: print.page('PerioPrintPage') },
+              { path: 'explanation/:id', element: print.page('ExplanationPrintPage') },
+            ],
+          },
+          { path: 'invoice/:invoiceId', element: print.page('InvoicePrintPage') },
+          { path: 'receipt/:entryId', element: print.page('ReceiptPrintPage') },
+          { path: 'lab/:orderId', element: print.page('LabSlipPrintPage') },
+          { path: 'payslip/:slipId', element: print.page('PayslipPrintPage') },
         ],
       },
 
       workspace('Doctor', 'doctor', [
-        { index: true, element: <DoctorTodayPage /> },
-        { path: 'visits/:visitId/:step?', element: <VisitWorkspacePage />, handle: crumb('Patient visit') },
-        { path: 'patients', element: <DoctorPatientsPage /> },
-        { path: 'patients/:patientId', element: <DoctorPatientRecordPage />, handle: crumb('Patient record') },
-        { path: 'patients/:patientId/explain', element: <ExplainPage />, handle: crumb('Explain to the patient') },
+        { index: true, element: doctor.page('DoctorTodayPage') },
+        { path: 'visits/:visitId/:step?', element: doctor.page('VisitWorkspacePage'), handle: crumb('Patient visit') },
+        { path: 'patients', element: doctor.page('DoctorPatientsPage') },
+        { path: 'patients/:patientId', element: doctor.page('DoctorPatientRecordPage'), handle: crumb('Patient record') },
+        { path: 'patients/:patientId/explain', element: doctor.page('ExplainPage'), handle: crumb('Explain to the patient') },
         { path: 'patients/:patientId/scans/:scanId', element: scanViewer, handle: crumb('3D scan') },
         { path: 'patients/:patientId/images/compare', element: imageCompare, handle: crumb('Compare images') },
         { path: 'patients/:patientId/images/:imageId', element: imageViewer, handle: crumb('Image') },
-        { path: 'plans/:planId', element: <PlanPage />, handle: crumb('Treatment plan') },
-        { path: 'schedule', element: <DoctorSchedulePage /> },
-        { path: 'follow-ups', element: <DoctorFollowUpsPage /> },
-        { path: 'templates', element: <DoctorTemplatesPage />, handle: crumb('Visit templates') },
-        { path: 'team', element: <DoctorTeamPage />, handle: crumb('Clinic team') },
-        { path: 'audit', element: <DoctorAuditPage />, handle: crumb('Audit log') },
-        { path: 'terminology', element: <DoctorTerminologyPage />, handle: crumb('Clinical terminology') },
-        { path: 'account', element: <AccountPage />, handle: crumb('My account') },
+        { path: 'plans/:planId', element: doctor.page('PlanPage'), handle: crumb('Treatment plan') },
+        { path: 'schedule', element: doctor.page('DoctorSchedulePage') },
+        { path: 'follow-ups', element: doctor.page('DoctorFollowUpsPage') },
+        { path: 'messages', element: staff.page('StaffMessagesPage') },
+        { path: 'consent-forms', element: staff.page('ConsentLibraryPage'), handle: crumb('Consent forms') },
+        { path: 'templates', element: doctor.page('DoctorTemplatesPage'), handle: crumb('Visit templates') },
+        { path: 'team', element: doctor.page('DoctorTeamPage'), handle: crumb('Clinic team') },
+        { path: 'audit', element: doctor.page('DoctorAuditPage'), handle: crumb('Audit log') },
+        { path: 'terminology', element: doctor.page('DoctorTerminologyPage'), handle: crumb('Clinical terminology') },
+        { path: 'account', element: staff.page('AccountPage'), handle: crumb('My account') },
+        ...businessRoutes,
       ]),
 
       workspace('Reception', 'reception', [
-        { index: true, element: <ReceptionTodayPage /> },
-        { path: 'calendar', element: <ReceptionCalendarPage /> },
-        { path: 'patients', element: <ReceptionPatientsPage /> },
-        { path: 'check-in', element: <ReceptionCheckInPage /> },
-        { path: 'follow-ups', element: <ReceptionFollowUpsPage /> },
-        { path: 'account', element: <AccountPage />, handle: crumb('My account') },
+        { index: true, element: staff.page('ReceptionTodayPage') },
+        { path: 'calendar', element: staff.page('ReceptionCalendarPage') },
+        { path: 'patients', element: staff.page('ReceptionPatientsPage') },
+        { path: 'check-in', element: staff.page('ReceptionCheckInPage') },
+        { path: 'follow-ups', element: staff.page('ReceptionFollowUpsPage') },
+        { path: 'messages', element: staff.page('StaffMessagesPage') },
+        { path: 'account', element: staff.page('AccountPage'), handle: crumb('My account') },
+        ...businessRoutes,
+      ]),
+
+      workspace('Manager', 'manager', [
+        { index: true, element: staff.page('ManagerOverviewPage') },
+        { path: 'account', element: staff.page('AccountPage'), handle: crumb('My account') },
+        ...businessRoutes,
       ]),
 
       workspace('Patient', 'patient', [
-        { index: true, element: <PatientOverviewPage /> },
-        { path: 'appointments', element: <PatientAppointmentsPage /> },
-        { path: 'care-plan', element: <PatientCarePlanPage /> },
-        { path: 'prescriptions', element: <PatientPrescriptionsPage /> },
-        { path: 'images', element: <PatientImagesPage /> },
+        { index: true, element: portal.page('PatientOverviewPage') },
+        { path: 'appointments', element: portal.page('PatientAppointmentsPage') },
+        { path: 'messages', element: portal.page('PatientMessagesPage') },
+        { path: 'forms', element: portal.page('PatientFormsPage') },
+        { path: 'care-plan', element: portal.page('PatientCarePlanPage') },
+        { path: 'prescriptions', element: portal.page('PatientPrescriptionsPage') },
+        { path: 'images', element: portal.page('PatientImagesPage') },
         { path: 'images/:shareId', element: portalImageViewer, handle: crumb('Image') },
-        { path: 'profile', element: <PatientProfilePage /> },
-        { path: 'book', element: <PatientBookPage />, handle: crumb('Book a visit') },
+        { path: 'bills', element: portal.page('PatientBillsPage') },
+        { path: 'profile', element: portal.page('PatientProfilePage') },
+        { path: 'book', element: portal.page('PatientBookPage'), handle: crumb('Book a visit') },
       ]),
     ],
   },

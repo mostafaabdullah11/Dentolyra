@@ -88,3 +88,13 @@ Needs your decision:
 1. A local commit of Phase 6. `CLAUDE.md` and `MASTER_ROADMAP.md` still carry your own earlier uncommitted workflow rules.
 2. Whether the doctor may call a waiting patient in directly. Today only Reception sends patients in, so this would change a role permission.
 3. A mail server for real emails, and whether SMS is wanted at all.
+
+## Gaps closed later (final mission, 2026-12-21, uncommitted)
+
+The roadmap items listed above as not built are now built, with migration `20261221191143_PatientServices`:
+- **Online forms and consent:** Reception asks for the health questions and chosen consent forms; the patient fills and signs them at home; the dentist reviews the answers into the medical history (nothing enters the record without that review); consent can be taken back, the signed copy stays. Consent wording is versioned and frozen once used.
+- **Secure messaging:** patient ↔ desk or the dentist who saw them; never the Manager; passing on between desk and doctor; the email says only that something is waiting, and only to patients who switched on clinic updates (so "Clinic updates" is no longer just a stored preference).
+- **Guardian and portal access:** Reception links a portal account after an identity check, with an optional end date; the patient sees who can open the record and can download it (FHIR R4).
+- **Bookable chairs:** chairs per branch, a usual chair per dentist, two bookings never share a chair (database constraint), moving a booking to a free chair. Visit types (service durations) are editable.
+
+Self check-in was already built in Phase 6 as "I'm here" in the portal; Reception still confirms the person and checks them in.

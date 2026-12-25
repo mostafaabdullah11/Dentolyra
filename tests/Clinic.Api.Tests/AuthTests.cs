@@ -11,10 +11,11 @@ namespace Clinic.Api.Tests;
 public sealed class AuthTests(ClinicApiFactory f)
 {
     [Fact]
-    public void Exactly_three_roles_exist()
+    public void Exactly_four_roles_exist()
     {
-        Assert.Equal(["Doctor", "Reception", "Patient"], Roles.All);
-        Assert.False(Roles.IsValid("Manager"));
+        // Manager was added by the owner in Phase 8; there is still no Admin, Moderator or Sales role.
+        Assert.Equal(["Doctor", "Reception", "Manager", "Patient"], Roles.All);
+        Assert.False(Roles.IsValid("Admin"));
         Assert.False(Roles.IsValid("doctor"));
     }
 
@@ -114,6 +115,10 @@ public sealed class AuthTests(ClinicApiFactory f)
         Assert.Equal((await Api.Body(r1)).Str("message"), (await Api.Body(r2)).Str("message"));
 
         var code = f.Email.LatestCode(email);
+        // Resend cooldown while the code is still unused: no second code.
+        var early = await Api.Body(await api.Post("/api/auth/patient/request-code", new { email }));
+        Assert.True(early.GetProperty("retryAfterSeconds").GetInt32() > 0);
+        Assert.Equal(code, f.Email.LatestCode(email));
         var wrong = code == "000000" ? "111111" : "000000";
         var bad = await api.Post("/api/auth/patient/verify", new { email, code = wrong });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
@@ -123,9 +128,11 @@ public sealed class AuthTests(ClinicApiFactory f)
         // One use only.
         Assert.Equal(HttpStatusCode.BadRequest, (await f.Client().Post("/api/auth/patient/verify", new { email, code })).StatusCode);
 
-        // Resend cooldown.
-        var again = await Api.Body(await api.Post("/api/auth/patient/request-code", new { email }));
-        Assert.True(again.GetProperty("retryAfterSeconds").GetInt32() > 0);
+        // Signed out and back in at once: the used code does not hold the next one back.
+        var again = await api.Post("/api/auth/patient/request-code", new { email });
+        Assert.Equal(HttpStatusCode.Accepted, again.StatusCode);
+        Assert.False((await Api.Body(again)).TryGetProperty("retryAfterSeconds", out var wait) && wait.ValueKind == System.Text.Json.JsonValueKind.Number && wait.GetInt32() > 0);
+        Assert.NotEqual(code, f.Email.LatestCode(email));
     }
 
     [Fact]
@@ -176,9 +183,11 @@ public sealed class AuthTests(ClinicApiFactory f)
         Assert.Equal(HttpStatusCode.Forbidden, (await other.Post("/api/staff", body)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reception.Post("/api/staff", body)).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await primary.Post("/api/staff", body)).StatusCode);
-        // No fourth role can be created.
+        // The clinical lead creates the manager's account (Phase 8); no other role exists.
         var manager = await primary.Post("/api/staff", new { fullName = "Some Manager", email = $"m-{Guid.NewGuid():N}@dentalclinic.test", role = "Manager", specialty = "", temporaryPassword = "TempPassw0rd!" });
-        Assert.Equal(HttpStatusCode.BadRequest, manager.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, manager.StatusCode);
+        foreach (var role in new[] { "Admin", "Patient", "manager" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await primary.Post("/api/staff", new { fullName = "Some Admin", email = $"a-{Guid.NewGuid():N}@dentalclinic.test", role, specialty = "", temporaryPassword = "TempPassw0rd!" })).StatusCode);
         // The new account can sign in.
         Assert.Equal(HttpStatusCode.OK, (await f.Client().Post("/api/auth/staff/login", new { email = body.email, password = body.temporaryPassword })).StatusCode);
     }

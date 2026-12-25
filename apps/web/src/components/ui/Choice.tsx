@@ -1,4 +1,6 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { language } from '../../i18n/language';
+import { known } from '../../i18n/text';
 import { Icon } from './Icon';
 
 /**
@@ -39,7 +41,7 @@ export function ChipMultiSelect({
               onClick={() => onChange(selected ? value.filter((v) => v !== opt) : [...value, opt])}
             >
               {selected && <Icon name="check" size={14} className="chip__tick" />}
-              {opt}
+              {known(opt)}
             </button>
           );
         })}
@@ -87,7 +89,8 @@ export function RadioChips<T extends string>({
     const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
     if (!keys.includes(e.key)) return;
     e.preventDefault();
-    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const forward = language() === 'ar' ? 'ArrowLeft' : 'ArrowRight';
+    const dir = e.key === forward || e.key === 'ArrowDown' ? 1 : -1;
     const idx = enabled.indexOf(current);
     const next = enabled[(idx + dir + enabled.length) % enabled.length];
     if (next === undefined) return;
@@ -125,7 +128,7 @@ export function RadioChips<T extends string>({
               onClick={() => onChange(opt)}
               onKeyDown={(e) => onKeyDown(e, opt)}
             >
-              {renderLabel ? renderLabel(opt) : opt}
+              {renderLabel ? renderLabel(opt) : known(opt)}
             </button>
           );
         })}
@@ -169,7 +172,7 @@ export function WizardSteps({ steps, current }: { steps: readonly string[]; curr
       {steps.map((s, i) => (
         <li key={s} data-state={i < current ? 'done' : i === current ? 'current' : 'todo'} aria-current={i === current ? 'step' : undefined}>
           <span>
-            {i + 1}. {s}
+            {i + 1}. {known(s)}
           </span>
         </li>
       ))}

@@ -8,7 +8,8 @@
   - The API serving the built web app in Production mode.
   - The strict CSP, checked in Edge with no violations.
   - Encrypted backup with a verified restore.
-- **The container images themselves have not been built or run**, because Docker is not installed on the development machine.
+- The first production day is rehearsed end to end by `node deploy/rehearse.mjs` (21 checks; see *Rehearsal* below).
+- **The container images themselves have not been built or run on this machine**, because Docker is not installed here. The `containers` job in `.github/workflows/ci.yml` builds them and validates the compose file and Caddyfile as soon as the project has a private repository.
 
 Nothing is deployed publicly, and no service is purchased, without the project owner's approval. Staging uses synthetic data only.
 
@@ -35,6 +36,8 @@ No separate web server is needed behind the TLS proxy. The Dockerfile `api` targ
 | `caddy` | `caddy:2` | The only service with published ports (80/443). Terminates TLS automatically and proxies to the API |
 | `api` | Dockerfile target `api` | ASP.NET Core API and web app; runs as a non-root user; health check on `/api/health/db` |
 | `db` | `postgres:18-bookworm` | PostgreSQL; stays on the private network |
+| `nightly` | Dockerfile target `ops` (profile `nightly`) | Verified backup every night at 02:00 UTC, with retention |
+| `prometheus` | `prom/prometheus` (profile `monitoring`) | Metrics and alert rules; reachable from the host only |
 | `ops` | Dockerfile target `ops` (profile `ops`) | One-shot `clinic-ops` backup/restore tool, built on the PostgreSQL 18 image so `pg_dump` matches the server |
 
 ### Starting staging
@@ -49,6 +52,28 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 
 ### Proxy trust
 `Proxy__TrustForwardedHeaders=true` makes the API trust `X-Forwarded-For`/`-Proto` from any peer. This is safe only because the API port is not published. **Never expose port 8080 directly** with this setting on.
+
+## First production day
+1. Set `SEED_SYNTHETIC_DATA=false`, `REQUIRE_TWO_STEP=true` and every secret. In Production the API **refuses to start** with demo data unless `Clinic__DemoMode=true` is set as well (a staging or demo server without real patients).
+2. Start the stack. The tables are created; there are no accounts, visit types, chairs or prices.
+3. Create the clinical lead's account. It works only while no staff account exists, and prints a temporary password once:
+   ```bash
+   clinic-ops first-account --name "Dr. …" --email … --specialty "…"
+   ```
+4. The clinical lead signs in, chooses a password, sets up the authenticator app, then adds staff, visit types and working hours. The Manager adds branches, chairs and prices.
+5. Check *Clinic administration → System*: database, last verified backup and waiting emails.
+
+## Rehearsal
+`node deploy/rehearse.mjs` (about two minutes, no Docker) builds the release and runs it in Production mode against throw-away databases on this computer: demo guard, first account, forced password change, cookies, headers, metrics token, nightly backup, restore into a new database, sign-in on the restored copy, then 40 simulated people for 30 seconds on a synthetic copy (limits: p95 500 ms, p99 1.5 s, no errors). It uses port 5190 and drops its databases.
+
+## Upgrades and going back
+1. Make a verified backup (`clinic-ops nightly`). 2. Start the new version; it applies its migrations. 3. Check *System* and sign in. To go back, restore that backup into a new database and start the old version on it; do not run migrations backwards on real data.
+
+## Monitoring
+- `GET /api/health` (process) and `/api/health/db` (process and database) are anonymous and carry no details.
+- `GET /metrics` (Prometheus format) exists only when `Ops__MetricsToken` is set and needs that bearer token. Caddy answers 404 for it from outside. It holds counts, times, route patterns and backup age; never names or record contents.
+- `deploy/monitoring/alerts.yml` covers: system down, database down, no verified backup for 36 hours, more than 1% errors, slow requests, stuck emails, many refused sign-ins. **Sending alerts to a phone or mailbox needs an Alertmanager with the clinic's own account** (owner decision).
+- Logs: `Logging__Console__FormatterName=json` gives structured logs. Request logs hold route patterns, status and time, never names, search words or bodies.
 
 ## Configuration (environment variables)
 
@@ -66,6 +91,8 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 | `Email__FromAddress`, `Email__Smtp__Host/Port/Security/Username/Password` | Any SMTP relay. Invalid settings stop startup |
 | `Notices__Enabled`, `Notices__IntervalSeconds` | Appointment emails: confirmed, moved, cancelled, reminder, next visit due (enabled by default, every 30 s). Nothing is sent while `Email__Provider` is `None` |
 | `Housekeeping__Enabled`, `Housekeeping__IntervalMinutes` | Background cleanup of expired OTP challenges, unconfirmed booking requests and old sessions (enabled by default) |
+| `Auth__RequireTwoStep` | `true`: staff cannot work until two-step sign-in is set up. Every staff member can turn it on themselves in any case |
+| `Ops__MetricsToken` | Turns on `/metrics` (32 or more random characters) |
 | `Assistant__ModelPath`, `Assistant__MaxConcurrent`, `Assistant__QueueTimeoutSeconds` | Local AI model (optional; mounted read-only at `/models`) |
 
 **Printed QR codes (Phase 2f).** The QR code on a printout points to `/verify/{code}` at the address the doctor's browser used to open the app. Doctors must therefore use the clinic's real address (not `localhost` or an internal IP) when printing, or patients and pharmacists can't open the check. The `/verify` page and `GET /api/public/verify/{code}` are anonymous and use the `public` rate limit. No extra setting is needed.
@@ -113,12 +140,18 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env run
 3. Point `ConnectionStrings__Clinic` at the restored database and start the API again.
 4. Keep the old database until the clinic has confirmed the restored data.
 
-### Operations still on the host
-- Schedule `backup` (for example daily) followed by `verify`.
-- Copy archives off-site.
-- Rotate old archives.
+### Every night
+```bash
+clinic-ops nightly --dir /backups --keep-daily 14 --keep-monthly 12
+```
+One command makes the backup, restores it into a scratch database, compares every table, drops the copy, writes `BackupVerified` to the audit log (this is what *System* and the alerts read) and only then removes archives past their time. An archive is never removed after a failed night. Exit code 1 means the night failed.
+- **Docker:** `--profile nightly` runs it at 02:00 UTC.
+- **Linux:** cron, `0 2 * * * clinic-ops nightly --dir /backups`, with the two secrets in a root-only environment file.
+- **Windows:** Task Scheduler, daily, "Run whether user is logged on or not", program `clinic-ops.exe`, arguments `nightly --dir D:\Backups`, with the secrets as machine environment variables readable by that account only.
 
-These steps are host-specific and are not automated here.
+### Still on the host (needs the clinic's own storage)
+- Copy archives to another place every night. A backup on the same machine does not survive the machine.
+- Keep the backup passphrase and the file vault keys offline, apart from the archives.
 
 ## Security headers (all responses)
 - `X-Content-Type-Options: nosniff`

@@ -28,7 +28,7 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/auth").AllowAnonymous();
 
-        auth.MapPost("/staff/login", async (StaffLoginRequest body, HttpContext http, ClinicDbContext db, ClinicTime time, IOptions<ClinicSessionOptions> opts) =>
+        auth.MapPost("/staff/login", async (StaffLoginRequest body, HttpContext http, ClinicDbContext db, ClinicTime time, IOptions<ClinicSessionOptions> opts, IConfiguration config, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection) =>
         {
             const string generic = "Email or password is incorrect, or the account is temporarily locked.";
             var email = Codes.NormalizeEmail(body.Email ?? "");
@@ -42,25 +42,25 @@ public static class AuthEndpoints
             }
             if (user.LockedUntil > time.UtcNow || !Passwords.Verify(body.Password ?? "", user.PasswordHash))
             {
-                if (!(user.LockedUntil > time.UtcNow) && ++user.FailedLogins >= MaxFailedLogins)
-                {
-                    user.LockedUntil = time.UtcNow.AddMinutes(15);
-                    user.FailedLogins = 0;
-                }
+                if (!(user.LockedUntil > time.UtcNow)) CountFailure(user, time.UtcNow);
                 AuditLog.Add(db, null, "StaffLoginFailed", "StaffUser", user.Id);
                 await db.SaveChangesAsync();
                 return Results.Problem(generic, statusCode: 401, title: "Sign-in failed");
             }
+            // The right password is only the first step. Wrong attempts keep counting until the code is right too, so the
+            // password cannot be used to get endless tries at the code.
+            var twoStep = await db.StaffTwoStep.AnyAsync(t => t.StaffId == user.Id && t.EnabledAt != null);
+            if (twoStep) return Results.Ok(new { twoStep = true, ticket = TwoStepEndpoints.Ticket(protection, user) });
             user.FailedLogins = 0;
             user.LockedUntil = null;
-            var expires = await StaffSignInAsync(http, db, time, opts.Value, user);
+            var payload = await CompleteStaffSignInAsync(http, db, time, opts.Value, user, twoStepMissing: TwoStepEndpoints.Required(config));
             AuditLog.Add(db, null, "StaffLogin", "StaffUser", user.Id);
             await db.SaveChangesAsync();
-            return Results.Ok(SessionPayload(user.Id, user.FullName, user.Role, expires, user.CanProvisionStaff, user.MustChangePassword));
+            return Results.Ok(payload);
         }).RequireRateLimiting("auth");
 
         // Signed-in staff choose a new password (required after a temporary one). Other sessions are signed out.
-        app.MapPost("/api/auth/staff/change-password", async (ChangePasswordRequest body, HttpContext http, ClinicDbContext db, ClinicTime time, IOptions<ClinicSessionOptions> opts) =>
+        app.MapPost("/api/auth/staff/change-password", async (ChangePasswordRequest body, HttpContext http, ClinicDbContext db, ClinicTime time, IOptions<ClinicSessionOptions> opts, IConfiguration config) =>
         {
             var user = await db.StaffUsers.Include(u => u.Doctor).FirstOrDefaultAsync(u => u.Id == http.User.SubjectId());
             if (user is null || !user.Active) return Results.Unauthorized();
@@ -77,9 +77,9 @@ public static class AuthEndpoints
             await RevokeStaffSessionsAsync(db, user.Id, time.UtcNow);
             AuditLog.Add(db, http.User, "StaffPasswordChanged", "StaffUser", user.Id);
             await db.SaveChangesAsync();
-            var expires = await StaffSignInAsync(http, db, time, opts.Value, user);
-            return Results.Ok(SessionPayload(user.Id, user.FullName, user.Role, expires, user.CanProvisionStaff, false));
-        }).RequireAuthorization(Policies.Staff);
+            var missing = TwoStepEndpoints.Required(config) && !await db.StaffTwoStep.AnyAsync(t => t.StaffId == user.Id && t.EnabledAt != null);
+            return Results.Ok(await CompleteStaffSignInAsync(http, db, time, opts.Value, user, missing));
+        }).RequireAuthorization(Policies.AnyStaff);
 
         // Password recovery by emailed one-time code. Same answer whether or not the account exists.
         auth.MapPost("/staff/forgot-password", async (OtpRequest body, ClinicDbContext db, OtpService otp, IEmailSender mail) =>
@@ -178,8 +178,9 @@ public static class AuthEndpoints
             var user = http.User;
             var s = await db.Sessions.AsNoTracking().FirstAsync(x => x.Id == user.SessionId());
             var expiresAt = DateTimeOffset.UtcNow + (s.ExpiresAt - time.UtcNow); // real-clock equivalent for the browser
+            var custom = s.SubjectType == "Staff" ? await db.StaffUsers.AsNoTracking().Where(u => u.Id == s.SubjectId).Select(u => u.Permissions).FirstOrDefaultAsync() : null;
             return Results.Ok(SessionPayload(user.SubjectId(), user.Identity!.Name ?? "", user.RoleName(), expiresAt,
-                user.HasClaim(ClinicClaims.CanProvision, "true"), user.HasClaim(ClinicClaims.MustChangePassword, "true")));
+                user.HasClaim(ClinicClaims.CanProvision, "true"), user.HasClaim(ClinicClaims.MustChangePassword, "true"), custom, user.HasClaim(ClinicClaims.MustSetUpTwoStep, "true")));
         });
 
         // ---- Staff accounts: primary Doctor with explicit permission only ----
@@ -189,7 +190,7 @@ public static class AuthEndpoints
                 .Select(u => new
                 {
                     u.Id, u.FullName, u.Email, u.Role, u.Active, specialty = u.Doctor != null ? u.Doctor.Specialty : null, u.CanProvisionStaff,
-                    u.MustChangePassword, u.DeactivatedAt, u.PasswordChangedAt, locked = u.LockedUntil != null,
+                    u.MustChangePassword, u.DeactivatedAt, u.PasswordChangedAt, locked = u.LockedUntil != null, twoStep = db.StaffTwoStep.Any(t => t.StaffId == u.Id && t.EnabledAt != null),
                 })
                 .ToListAsync()));
 
@@ -300,7 +301,7 @@ public static class AuthEndpoints
             var email = Codes.NormalizeEmail(body.Email ?? "");
             if (name.Length < 3) errors["fullName"] = ["Enter the full name."];
             if (!Validation.IsEmail(email)) errors["email"] = ["Enter a valid email address."];
-            if (body.Role is not (Roles.Doctor or Roles.Reception)) errors["role"] = ["Choose Doctor or Reception."];
+            if (!Roles.Staff.Contains(body.Role)) errors["role"] = ["Choose Doctor, Reception or Manager."];
             if (body.Role == Roles.Doctor && string.IsNullOrWhiteSpace(body.Specialty)) errors["specialty"] = ["Enter the specialty."];
             if (Passwords.Validate(body.TemporaryPassword ?? "") is { } pwError) errors["temporaryPassword"] = [pwError];
             if (errors.Count == 0 && await db.StaffUsers.AnyAsync(u => u.Email == email)) errors["email"] = ["A staff account with this email already exists."];
@@ -318,15 +319,29 @@ public static class AuthEndpoints
         return app;
     }
 
-    private static object SessionPayload(Guid id, string name, string role, DateTimeOffset expiresAt, bool canProvision, bool mustChangePassword = false) =>
-        new { user = new { id, displayName = name, role, canProvisionStaff = canProvision, mustChangePassword }, expiresAt };
+    private static object SessionPayload(Guid id, string name, string role, DateTimeOffset expiresAt, bool canProvision, bool mustChangePassword = false, string[]? custom = null, bool mustSetUpTwoStep = false) =>
+        new { user = new { id, displayName = name, role, canProvisionStaff = canProvision, mustChangePassword, mustSetUpTwoStep, permissions = Permissions.Of(role, custom) }, expiresAt };
 
-    private static Task<DateTimeOffset> StaffSignInAsync(HttpContext http, ClinicDbContext db, ClinicTime time, ClinicSessionOptions opts, StaffUser user)
+    internal static void CountFailure(StaffUser user, DateTimeOffset now)
+    {
+        if (++user.FailedLogins < MaxFailedLogins) return;
+        (user.LockedUntil, user.FailedLogins) = (now.AddMinutes(15), 0);
+    }
+
+    /// <summary>Starts the session (cookie plus server-side row) and returns what the web app needs to know about it.</summary>
+    internal static async Task<object> CompleteStaffSignInAsync(HttpContext http, ClinicDbContext db, ClinicTime time, ClinicSessionOptions opts, StaffUser user, bool twoStepMissing)
+    {
+        var expires = await StaffSignInAsync(http, db, time, opts, user, twoStepMissing);
+        return SessionPayload(user.Id, user.FullName, user.Role, expires, user.CanProvisionStaff, user.MustChangePassword, user.Permissions, twoStepMissing);
+    }
+
+    private static Task<DateTimeOffset> StaffSignInAsync(HttpContext http, ClinicDbContext db, ClinicTime time, ClinicSessionOptions opts, StaffUser user, bool twoStepMissing)
     {
         var extra = new List<Claim>();
         if (user.Doctor is not null) extra.Add(new Claim(ClinicClaims.DoctorId, user.Doctor.Id.ToString()));
         if (user.CanProvisionStaff) extra.Add(new Claim(ClinicClaims.CanProvision, "true"));
         if (user.MustChangePassword) extra.Add(new Claim(ClinicClaims.MustChangePassword, "true"));
+        if (twoStepMissing) extra.Add(new Claim(ClinicClaims.MustSetUpTwoStep, "true"));
         return AuthSetup.SignInAsync(http, db, time, "Staff", user.Id, user.Role, user.FullName, TimeSpan.FromHours(opts.StaffHours), extra);
     }
 

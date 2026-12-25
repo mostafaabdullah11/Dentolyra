@@ -1,4 +1,5 @@
 import type { Appointment } from '../../data/model';
+import { t } from '../../i18n/text';
 
 /** Late enough to mention it. */
 const LATE_FROM = 5;
@@ -42,10 +43,13 @@ export function waitLine(a: Appointment, all: Appointment[], now: Date): string 
       return [a.arrivalReportedAt && 'Says they are here', late && `${duration(late)} late`].filter(Boolean).join(' · ');
     case 'CheckedIn': {
       const waited = a.checkedInAt ? Math.max(0, minutesBetween(a.checkedInAt, now.getTime())) : 0;
-      return [a.urgent ? 'First in line' : placeInLine(a, all) === 1 ? 'Next' : `${placeInLine(a, all)} in line`, `waiting ${duration(waited)}`, late && `came ${duration(late)} late`].filter(Boolean).join(' · ');
+      return [a.urgent ? 'First in line' : placeInLine(a, all) === 1 ? t('Next') : `${placeInLine(a, all)} in line`, waited < 1 ? 'waiting under 1 min' : `waiting ${duration(waited)}`, late && `came ${duration(late)} late`].filter(Boolean).join(' · ');
     }
-    case 'WithDoctor':
-      return a.withDoctorAt ? `For ${duration(Math.max(0, minutesBetween(a.withDoctorAt, now.getTime())))}` : '';
+    case 'WithDoctor': {
+      if (!a.withDoctorAt) return '';
+      const spent = Math.max(0, minutesBetween(a.withDoctorAt, now.getTime()));
+      return spent < 1 ? 'Just started' : `For ${duration(spent)}`;
+    }
     default:
       return '';
   }

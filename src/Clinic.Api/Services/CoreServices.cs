@@ -107,12 +107,13 @@ public sealed class OtpService(ClinicDbContext db, IEmailSender email, ClinicTim
         var recent = await db.OtpChallenges
             .Where(c => c.Email == emailAddress && c.Purpose == purpose && c.CreatedAt > now.AddHours(-1))
             .OrderByDescending(c => c.CreatedAt)
-            .Select(c => c.CreatedAt)
+            .Select(c => new { c.CreatedAt, c.UsedAt })
             .ToListAsync();
-        if (recent.Count > 0 && (now - recent[0]).TotalSeconds < _o.ResendCooldownSeconds)
-            return _o.ResendCooldownSeconds - (int)(now - recent[0]).TotalSeconds;
+        // The wait protects a code that is still on its way; once it was used (signed in, then out again) a new one may go at once.
+        if (recent.Count > 0 && recent[0].UsedAt is null && (now - recent[0].CreatedAt).TotalSeconds < _o.ResendCooldownSeconds)
+            return _o.ResendCooldownSeconds - (int)(now - recent[0].CreatedAt).TotalSeconds;
         if (recent.Count >= _o.MaxPerHour)
-            return (int)Math.Ceiling((recent[^1].AddHours(1) - now).TotalSeconds);
+            return (int)Math.Ceiling((recent[^1].CreatedAt.AddHours(1) - now).TotalSeconds);
 
         var challenge = new OtpChallenge { Email = emailAddress, Purpose = purpose, BookingRequestId = bookingRequestId, CreatedAt = now, ExpiresAt = now.AddMinutes(_o.LifetimeMinutes) };
         var code = Codes.OtpCode();

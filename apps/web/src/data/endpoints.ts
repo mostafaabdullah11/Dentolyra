@@ -61,13 +61,11 @@ export const receptionApi = {
   bookFromWaitlist: (id: string, offer: { doctorId: string; date: IsoDate; time: ClockTime }) => api.post<Appointment>(`/api/reception/waitlist/${id}/book`, offer),
   removeFromWaitlist: (id: string) => api.del<void>(`/api/reception/waitlist/${id}`),
   patients: (search = '') => api.get<{ patient: PatientSummary; lastBooking: string | null }[]>(`/api/patients${q({ q: search })}`),
-  patient: (id: string) => api.get<{ patient: PatientSummary; appointments: Appointment[]; portalLinks: PortalLink[] }>(`/api/patients/${id}`),
+  patient: (id: string) => api.get<{ patient: PatientSummary; appointments: Appointment[]; portalLinks: PortalLink[]; age: number | null }>(`/api/patients/${id}`),
   register: (body: { fullName: string; phone: string; email?: string; dateOfBirth?: string; confirmDistinct: boolean }) => api.post<PatientSummary>('/api/patients', body),
   updateContact: (id: string, body: { fullName: string; phone: string; email?: string }) => api.put<PatientSummary>(`/api/patients/${id}`, body),
   correctIdentity: (id: string, body: { fullName: string; dateOfBirth?: string; reason: string }) => api.put<PatientSummary>(`/api/patients/${id}/identity`, body),
   identityHistory: (id: string) => api.get<IdentityCorrection[]>(`/api/patients/${id}/identity-history`),
-  linkPortal: (id: string, email: string, relationship: 'Self' | 'Guardian') =>
-    api.post<PortalLink>(`/api/patients/${id}/portal-links`, { email, relationship, identityConfirmed: true }),
   unlinkPortal: (id: string, linkId: string) => api.del<void>(`/api/patients/${id}/portal-links/${linkId}`),
   followUps: () => api.get<ReceptionFollowUps>('/api/reception/follow-ups'),
   markFollowUp: (kind: 'Appointment' | 'Referral', targetId: string, note?: string) => api.post<void>('/api/reception/follow-ups', { kind, targetId, note }),
@@ -88,7 +86,6 @@ export const doctorApi = {
     api.get<{ date: IsoDate; appointments: Appointment[]; safety: Record<string, MedicalHistory> }>(`/api/doctor/queue${q({ date })}`),
   schedule: (from: IsoDate, to: IsoDate) => api.get<Appointment[]>(`/api/appointments${q({ from, to })}`),
   /** Clinical lead only: how long a new booking of this service takes. */
-  setServiceLength: (serviceId: string, durationMinutes: number) => api.put<Service>(`/api/services/${serviceId}`, { durationMinutes }),
 };
 
 export interface StaffAccount {
@@ -103,6 +100,8 @@ export interface StaffAccount {
   deactivatedAt: string | null;
   passwordChangedAt: string | null;
   locked: boolean;
+  /** Two-step sign-in is on. */
+  twoStep?: boolean;
 }
 
 export const staffApi = {
@@ -111,7 +110,7 @@ export const staffApi = {
   deactivate: (id: string, confirm: boolean) => api.post<void>(`/api/staff/${id}/deactivate`, { confirm }),
   reactivate: (id: string) => api.post<void>(`/api/staff/${id}/reactivate`),
   resetPassword: (id: string, temporaryPassword: string) => api.post<void>(`/api/staff/${id}/reset-password`, { temporaryPassword }),
-  create: (body: { fullName: string; email: string; role: 'Doctor' | 'Reception'; specialty?: string; temporaryPassword: string }) => api.post<{ id: string }>('/api/staff', body),
+  create: (body: { fullName: string; email: string; role: 'Doctor' | 'Reception' | 'Manager'; specialty?: string; temporaryPassword: string }) => api.post<{ id: string }>('/api/staff', body),
 };
 
 export const accountApi = {
@@ -172,9 +171,9 @@ export interface AiProviderStatus {
 
 /** Clinical lead only. */
 export const auditApi = {
-  list: (filters: { action?: string; from?: IsoDate; to?: IsoDate; before?: number }) =>
+  list: (filters: { action?: string; from?: IsoDate; to?: IsoDate; who?: string; before?: number }) =>
     api.get<{ items: AuditItem[]; nextBefore: number | null }>(
-      `/api/audit${q({ action: filters.action, from: filters.from, to: filters.to, before: filters.before?.toString(), take: '50' })}`,
+      `/api/audit${q({ action: filters.action, actorId: filters.who, from: filters.from, to: filters.to, before: filters.before?.toString(), take: '50' })}`,
     ),
   actions: () => api.get<string[]>('/api/audit/actions'),
   emergencyAccess: () => api.get<EmergencyGrant[]>('/api/audit/emergency-access'),
@@ -511,7 +510,7 @@ export const clinicalApi = {
   perio: (patientId: string) => api.get<{ exams: PerioExam[] }>(`/api/doctor/patients/${patientId}/perio`),
   lookup: (code: string) => api.get<{ id: string; code: string; fullName: string; hasAccess: boolean }>(`/api/doctor/patients/lookup${q({ code })}`),
   emergencyAccess: (patientId: string, reason: string) => api.post<{ id: string; expiresAt: string }>(`/api/doctor/patients/${patientId}/emergency-access`, { reason }),
-  saveHistory: (patientId: string, h: { allergyStatus: MedicalHistory['allergyStatus']; allergies: string[]; conditions: string[]; medications?: Medication[]; notes?: string }) =>
+  saveHistory: (patientId: string, h: { allergyStatus: MedicalHistory['allergyStatus']; allergies: string[]; conditions: string[]; medications?: Medication[]; notes?: string; fromFormId?: string }) =>
     api.put<MedicalHistory>(`/api/doctor/patients/${patientId}/history`, h),
   followUps: () =>
     api.get<{
@@ -958,7 +957,7 @@ export function fillConsent(template: string, signer: string, relationship: stri
 }
 
 /* ---------------- Printed documents and verification (Phase 2f) ---------------- */
-export type DocumentKind = 'prescription' | 'visit-summary' | 'plan' | 'perio-chart';
+export type DocumentKind = 'prescription' | 'visit-summary' | 'plan' | 'perio-chart' | 'invoice' | 'receipt';
 export interface IssuedDocument {
   code: string;
   issuedAt: string;

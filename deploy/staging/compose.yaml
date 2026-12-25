@@ -40,6 +40,12 @@ services:
       Database__SeedDemoData: ${SEED_SYNTHETIC_DATA:-true}
       Clinic__DemoMode: ${SEED_SYNTHETIC_DATA:-true}
       Clinic__TimeZone: ${CLINIC_TIMEZONE:-Africa/Cairo}
+      # true = every staff member must set up two-step sign-in before working (recommended for real use).
+      Auth__RequireTwoStep: ${REQUIRE_TWO_STEP:-false}
+      # Turns on GET /metrics for Prometheus (bearer token). Caddy never forwards /metrics to the internet.
+      Ops__MetricsToken: ${METRICS_TOKEN:-}
+      # Structured logs for a log collector. Request logs hold route patterns, times and status codes, never names or bodies.
+      Logging__Console__FormatterName: json
       Email__Provider: ${EMAIL_PROVIDER:-None}
       Email__FromAddress: ${EMAIL_FROM:-}
       Email__FromName: Dental Clinic
@@ -66,6 +72,36 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
+  # Metrics and alerts: docker compose ... --profile monitoring up -d   (needs METRICS_TOKEN; http://localhost:9090 on the host only)
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    restart: unless-stopped
+    profiles: [monitoring]
+    depends_on: [api]
+    entrypoint: ["/bin/sh", "-c", "printf %s \"$$METRICS_TOKEN\" > /tmp/token && exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=30d"]
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ../monitoring:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+
+  # Backs up every night at 02:00 UTC, restores and compares the backup, and removes archives past their time.
+  # Copy BACKUP_DIR to another place (off-site): a backup on the same machine does not survive the machine.
+  nightly:
+    build: { context: ../.., target: ops }
+    image: dental-clinic-ops:staging
+    restart: unless-stopped
+    profiles: [nightly]
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: ["/bin/bash", "-c", "while true; do sleep $$(( $$(date -u -d 'tomorrow 02:00' +%s) - $$(date -u +%s) )); /opt/clinic-ops/clinic-ops nightly --dir /backups || echo 'NIGHTLY BACKUP FAILED' >&2; done"]
+    environment:
+      ConnectionStrings__Clinic: Host=db;Port=5432;Database=dental_clinic;Username=dental_clinic;Password=${DB_PASSWORD}
+      DENTAL_BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE (>= 16 characters)}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+
   # One-shot backup tool: docker compose ... run --rm ops backup --out /backups/clinic-$(date +%F).dcbak
   ops:
     build: { context: ../.., target: ops }
@@ -83,3 +119,4 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  prometheus_data:

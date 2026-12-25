@@ -1,0 +1,38 @@
+groups:
+  - name: dental-clinic
+    rules:
+      - alert: ClinicDown
+        expr: up{job="dental-clinic"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: 'The clinic system does not answer.' }
+      - alert: DatabaseDown
+        expr: clinic_database_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: 'The system runs but cannot reach its database.' }
+      - alert: NoVerifiedBackup
+        expr: time() - clinic_last_verified_backup_timestamp_seconds > 36 * 3600
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: 'No verified backup in the last 36 hours.' }
+      - alert: ServerErrors
+        expr: sum(rate(http_requests_total{status="5xx"}[5m])) / sum(rate(http_requests_total[5m])) > 0.01
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: 'More than 1% of requests fail.' }
+      - alert: SlowRequests
+        # Speech and assistant requests wait for a language model and are slow by nature.
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{route!~".*(assistant|speech|scribe|explanations|query|summary).*"}[10m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: 'The slowest 5% of requests take more than one second.' }
+      - alert: EmailsStuck
+        expr: clinic_oldest_email_age_seconds > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: 'Patient emails have been waiting for more than an hour.' }
+      - alert: ManyFailedSignIns
+        expr: sum(increase(http_requests_total{route=~"/api/auth/.*(login|verify|code).*",status="4xx"}[10m])) > 100
+        labels: { severity: warning }
+        annotations: { summary: 'Unusually many refused sign-ins.' }

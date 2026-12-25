@@ -1,11 +1,10 @@
-import { useMemo, useState, type Dispatch, type ReactNode } from 'react';
+import { useState, type Dispatch, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatInstant } from '../../data/clinicClock';
 import { formatDate } from '../../data/dates';
-import { clinicalApi, PLAN_PHASES, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
+import { PLAN_PHASES, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
 import { labels } from '../../data/catalog';
-import type { AllergyStatus, MedicalHistory, Medication } from '../../data/model';
-import { errorMessage } from '../../lib/api';
+import type { MedicalHistory } from '../../data/model';
 import { AllergyBanner, SafetyAlerts } from '../../components/domain/Clinical';
 import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName } from '../../components/domain/ToothChart';
 import { Button } from '../../components/ui/Button';
@@ -14,7 +13,7 @@ import { Alert, Badge, Summary } from '../../components/ui/Display';
 import { CheckboxField, SelectField, TextareaField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { EmptyState } from '../../components/ui/States';
-import { useToast } from '../../components/ui/Toast';
+import { HistoryEditor } from './HistoryEditor';
 import { SoapNote, examLines, specialtyRows } from './SoapNote';
 import { REVIEW_OPTIONS, soonestReview, type SpecialtyDef } from '../specialty/specialtyModel';
 import { SEVERITY, STEPS, examIsEmpty, finalizeBlockers, unrecordedChecks, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
@@ -67,127 +66,6 @@ function ShareToggle({ checked, onChange, disabled, label }: { checked: boolean;
 }
 
 /* ---------------- 1. History ---------------- */
-function HistoryEditor({ patientId, history, catalog, onSaved, onCancel }: { patientId: string; history: MedicalHistory; catalog: Catalog; onSaved: (h: MedicalHistory) => void; onCancel: () => void }) {
-  const toast = useToast();
-  const [status, setStatus] = useState<AllergyStatus>(history.allergyStatus);
-  const [allergies, setAllergies] = useState<string[]>(history.allergies);
-  const [conditions, setConditions] = useState<string[]>(history.conditions);
-  const [other, setOther] = useState('');
-  const [medications, setMedications] = useState<Medication[]>(history.medications ?? []);
-  const [medName, setMedName] = useState('');
-  const [medDose, setMedDose] = useState('');
-  const [medFrequency, setMedFrequency] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const allergyOptions = useMemo(() => labels(catalog.allergy, allergies), [catalog.allergy, allergies]);
-  const conditionOptions = useMemo(() => labels(catalog.condition, conditions), [catalog.condition, conditions]);
-
-  async function save() {
-    if (status === 'Known' && !allergies.length) {
-      setError('Select or add at least one allergy, or choose None / Unknown.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const saved = await clinicalApi.saveHistory(patientId, { allergyStatus: status, allergies: status === 'Known' ? allergies : [], conditions, medications });
-      toast('Medical history updated');
-      onSaved(saved);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="subcard stack" aria-label="Update medical history">
-      <RadioChips
-        label="Allergies"
-        hint="Unknown means not yet asked — never the same as None."
-        options={['Known', 'None', 'Unknown'] as const}
-        value={status}
-        onChange={setStatus}
-        renderLabel={(o) => (o === 'Known' ? 'Has allergies' : o === 'None' ? 'No known allergies' : 'Unknown')}
-      />
-      {status === 'Known' && (
-        <>
-          <ChipMultiSelect label="Allergy to" options={allergyOptions} value={allergies} onChange={setAllergies} />
-          <div className="row row--end">
-            <TextField className="field--grow" label="Other allergy" value={other} onChange={(e) => setOther(e.target.value)} />
-            <Button
-              variant="secondary"
-              disabled={!other.trim()}
-              onClick={() => {
-                setAllergies((a) => [...new Set([...a, other.trim()])]);
-                setOther('');
-              }}
-            >
-              Add
-            </Button>
-          </div>
-        </>
-      )}
-      <ChipMultiSelect label="Relevant conditions" options={conditionOptions} value={conditions} onChange={setConditions} />
-      <fieldset className="stack stack--sm">
-        <legend className="field__label">Current medicines</legend>
-        {medications.length ? (
-          <ul className="list list--boxed">
-            {medications.map((m) => (
-              <li key={m.name} className="list__item">
-                <div>
-                  <div className="list__title">{m.name}</div>
-                  <div className="list__meta">{[m.dose, m.frequency].filter(Boolean).join(' · ') || 'Dose not recorded'}</div>
-                </div>
-                <Button variant="link" size="sm" aria-label={`Remove ${m.name}`} onClick={() => setMedications((list) => list.filter((x) => x !== m))}>
-                  Remove
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">No current medicines recorded.</p>
-        )}
-        <div className="form-grid">
-          <TextField label="Medicine" list="medication-terms" autoComplete="off" value={medName} onChange={(e) => setMedName(e.target.value)} />
-          <TextField label="Dose" autoComplete="off" value={medDose} onChange={(e) => setMedDose(e.target.value)} />
-          <TextField label="How often" autoComplete="off" value={medFrequency} onChange={(e) => setMedFrequency(e.target.value)} />
-        </div>
-        <datalist id="medication-terms">
-          {catalog.medication.map((m) => (
-            <option key={m.label} value={m.label} />
-          ))}
-        </datalist>
-        <div>
-          <Button
-            variant="secondary"
-            disabled={medName.trim().length < 2}
-            onClick={() => {
-              const name = medName.trim();
-              setMedications((list) => [...list.filter((x) => x.name.toLowerCase() !== name.toLowerCase()), { name, dose: medDose.trim() || null, frequency: medFrequency.trim() || null }]);
-              setMedName('');
-              setMedDose('');
-              setMedFrequency('');
-            }}
-          >
-            Add medicine
-          </Button>
-        </div>
-        <p className="field__hint">Names from the clinic's medication list are checked by the safety rules; other names are recorded but not checked.</p>
-      </fieldset>
-      {error && <span className="field__error">{error}</span>}
-      <div className="row">
-        <Button loading={busy} onClick={() => void save()}>
-          Save history
-        </Button>
-        <Button variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      <p className="field__hint">Each update is kept as a new dated version with your name; earlier versions are never overwritten.</p>
-    </section>
-  );
-}
-
 export function HistoryStep({ draft, dispatch, visit, catalog, alerts, history, onHistorySaved, readOnly, onOpenAssistant }: StepProps) {
   const [editing, setEditing] = useState(false);
   return (
@@ -672,10 +550,10 @@ export function ReviewStep({
           { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
           { label: 'Dental chart', value: draft.toothFindings.length ? `${draft.toothFindings.length} ${draft.toothFindings.length === 1 ? 'entry' : 'entries'} on ${new Set(draft.toothFindings.map((f) => f.tooth)).size} ${new Set(draft.toothFindings.map((f) => f.tooth)).size === 1 ? 'tooth' : 'teeth'}` : 'Nothing charted' },
           ...specialtyRows(draft, visit, forms).map((r) => ({ label: r.label, value: r.stage })),
-          { label: 'Treatment plan', value: draft.plan.length ? `${draft.plan.length} step(s)` : 'None' },
-          ...((draft.completedSteps?.length ?? 0) > 0 ? [{ label: 'Completed from earlier plan', value: `${draft.completedSteps.length} step(s)` }] : []),
-          { label: 'Prescription', value: draft.prescriptions.length ? `${draft.prescriptions.length} item(s)` : 'None' },
-          { label: 'Shared with patient', value: shared ? `${shared} item(s)` : 'Nothing shared' },
+          { label: 'Treatment plan', value: draft.plan.length ? `${draft.plan.length} step${draft.plan.length === 1 ? '' : 's'}` : 'None' },
+          ...((draft.completedSteps?.length ?? 0) > 0 ? [{ label: 'Completed from earlier plan', value: `${draft.completedSteps.length} step${draft.completedSteps.length === 1 ? '' : 's'}` }] : []),
+          { label: 'Prescription', value: draft.prescriptions.length ? `${draft.prescriptions.length} item${draft.prescriptions.length === 1 ? '' : 's'}` : 'None' },
+          { label: 'Shared with patient', value: shared ? `${shared} item${shared === 1 ? '' : 's'}` : 'Nothing shared' },
         ]}
       />
       )}

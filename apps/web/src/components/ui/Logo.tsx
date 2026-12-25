@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 /** "Dental Clinic" wordmark. Exact product name — no prefix or alternate brand. */
 export function Logo({ to = '/', subtitle }: { to?: string; subtitle?: string }) {
   return (
-    <Link to={to} className="logo" aria-label="Dental Clinic — home">
+    <Link to={to} className="logo">
       <svg className="logo__mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
         <rect width="36" height="36" rx="11" fill="#087E83" />
         <path
@@ -14,6 +14,7 @@ export function Logo({ to = '/', subtitle }: { to?: string; subtitle?: string })
       <span className="logo__text">
         <span className="logo__name">Dental Clinic</span>
         {subtitle && <span className="logo__sub">{subtitle}</span>}
+        <span className="visually-hidden"> home page</span>
       </span>
     </Link>
   );

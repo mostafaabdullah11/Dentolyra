@@ -48,6 +48,10 @@ export interface Appointment {
   durationMinutes: number;
   /** Where the doctor sees patients, e.g. "Room 2". */
   room: string | null;
+  /** The chair kept free for this visit (null = the branch has no chairs set up). */
+  chairId?: string | null;
+  chair?: string | null;
+  branchId?: string;
   arrivalReportedAt: string | null;
   checkedInAt: string | null;
   withDoctorAt: string | null;
@@ -83,7 +87,13 @@ export interface PortalLink {
   id: string;
   email: string;
   relationship: string;
+  /** Name of a parent, guardian or carer, from their ID. */
+  personName?: string | null;
   verifiedAt: string;
+  until?: IsoDate | null;
+  ended?: boolean;
+  /** The child has grown up: ask whether this access is still wanted. */
+  needsReview?: boolean;
 }
 
 export interface ConflictBody {

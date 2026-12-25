@@ -5,7 +5,8 @@ Update this file at the end of every work session and phase. Future sessions res
 | Field | Value |
 |---|---|
 | Baseline | `e98a202` (2026-12-04): 55 API / 45 web / 19 E2E tests passing (re-verified 2026-12-11) |
-| Current phase | **Phase 4: Imaging centre done — 4a `d74df63`, 4b `791a2df`, 4c `673a7c1`, 4d (sharing chosen images with the patient portal) done `fca7f94`. Phase 5 (advanced AI) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
+| State (2026-12-21) | **All ten phases are built; nothing is deployed.** Phases 1–7 committed (last `fa01f14`, Phase 7). Phase 8, the Phase 6 gaps, Phase 9 and Phase 10 are uncommitted and waiting for the owner. Per-phase detail: `PHASE_5.md` … `PHASE_10.md`; final results and launch blockers: `FINAL_PROJECT_REPORT.md`. The rows below up to Phase 4 are the older detailed log |
+| Phase 4 entry (historical) | **Phase 4: Imaging centre done — 4a `d74df63`, 4b `791a2df`, 4c `673a7c1`, 4d (sharing chosen images with the patient portal) done `fca7f94`. Phase 5 (advanced AI) next.** Phase 3 done (3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3`). Phase 2 done (2a terminology, medicines, safety checks · 2b unified timeline · 2c examination, SOAP · 2d visit templates · 2e treatment plans, consent · 2f printing and verification). Independent-review fixes done (2026-12-12). Phase 3 follows `PHASE3_DESIGN.md` (approved) |
 | Last verified commit | `fca7f94` Phase 4d — 251 API / 289 web / E2E 45/45 (3.1 min), plus the Phase 4d evidence run. Before that `673a7c1` Phase 4c — 244 API / 280 web / E2E 44/44 (2.8 min). Before that `791a2df` Phase 4b — 244 / 248 / E2E 40/41 per run under heavy load |
 
 ## Phase checklist
@@ -19,12 +20,12 @@ Update this file at the end of every work session and phase. Future sessions res
 | Review fixes | Done (2026-12-12) | `4817723` | Independent-review findings; screenshots 01–11 in `docs/screenshots/review-fixes/` |
 | 3 Charting and visualization | Done: 3a–3d (2026-12-12), 3e (2026-12-14) | 3a `c863a23`, 3b `184e681`, 3c `20a4d2d`, 3d `4ff8204`, 3e `87789e3` | `PHASE3_DESIGN.md` (approved); 3a unified chart model, 2D anatomical chart with surfaces, mixed dentition, chart over time; screenshots 01–09 in `docs/screenshots/phase-3/`. 3b procedural 3D anatomy with surfaces, primary/mixed, X-ray, touch, measured on two GPUs; screenshots 01–13 in `docs/screenshots/phase-3b/`, perf `docs/perf/phase3b-3d.json`. 3c six-site periodontal chart with keyboard entry, graph, exam comparison and record history; screenshots 01–10 in `docs/screenshots/phase-3c/`, perf `docs/perf/phase3c-perio.json`. 3d cross-sections (diagram and 3D cut-away) driven by the chart and the perio readings, patient-education mode; screenshots 01–16 in `docs/screenshots/phase-3d/`, perf `docs/perf/phase3d-section.json`. 3e STL / PLY / OBJ scans in the record: checked uploads stored in chunks, viewer with measurement, cuts and profiles, two scans lined up and compared side by side or as a change map; screenshots 01–14 in `docs/screenshots/phase-3e/`, perf `docs/perf/phase3e-scans.json` |
 | 4 Imaging centre | Done: 4a and 4b (2026-12-15), 4c and 4d (2026-12-16) | 4a `d74df63`, 4b `791a2df`, 4c `673a7c1`, 4d `fca7f94` | `PHASE4_DESIGN.md`; 4a encrypted vault, images in the record, checked uploads with a DICOM wrong-patient check, browser DICOM decoding, first viewer; screenshots 01–11 in `docs/screenshots/phase-4a/` |
-| 5 Advanced AI | Not started | — | |
-| 6 Patients and reception | Not started | — | |
-| 7 Specialties | Not started | — | |
-| 8 Practice management | Not started | — | |
-| 9 UI/UX and i18n | Not started | — | |
-| 10 Production engineering | Not started | — | |
+| 5 Advanced AI | Done (2026-12-19) | `669a6f6` | `PHASE_5.md`: local model (Vulkan GPU), scribe, voice, record questions, patient explanations, evaluations |
+| 6 Patients and reception | Done (2026-12-20); gaps closed 2026-12-21 | `98bac50`; gaps uncommitted | `PHASE_6.md` |
+| 7 Specialties | Done (2026-12-20) | `fa01f14` | `PHASE_7.md` |
+| 8 Practice management | Done (2026-12-21) | uncommitted | `PHASE_8.md` |
+| 9 UI/UX and i18n | Done (2026-12-21) | uncommitted | `PHASE_9.md` |
+| 10 Production engineering | Done except remote CI, containers and hosting (2026-12-21) | uncommitted | `PHASE_10.md` |
 
 ## Phase 1 items (all verified 2026-12-11)
 

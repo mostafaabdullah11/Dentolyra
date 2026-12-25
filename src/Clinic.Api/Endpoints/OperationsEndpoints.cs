@@ -1,0 +1,118 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Clinic.Api.Auth;
+using Clinic.Api.Services;
+using Clinic.Api.Services.Records;
+using Clinic.Domain;
+using Clinic.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace Clinic.Api.Endpoints;
+
+/// <summary>Record export (FHIR), metrics for a monitoring system, and the state of the installation for the clinical lead.</summary>
+public static class OperationsEndpoints
+{
+    /// <summary>Written by <c>clinic-ops nightly</c> after a backup was restored and compared.</summary>
+    public const string BackupAction = "BackupVerified";
+
+    public static IEndpointRouteBuilder MapOperationsEndpoints(this IEndpointRouteBuilder app)
+    {
+        // The treating dentist exports the whole record (for a transfer, for example). Audited.
+        app.MapGet("/api/doctor/patients/{id:guid}/fhir", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time, CancellationToken ct) =>
+        {
+            if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
+            var bundle = await FhirExport.BundleAsync(db, time, id, shared: false, ct);
+            AuditLog.Add(db, http.User, "RecordExported", "Patient", id, "FHIR R4");
+            await db.SaveChangesAsync(ct);
+            return Results.Text(bundle.ToJsonString(), FhirExport.ContentType);
+        }).RequireAuthorization(Policies.DoctorOnly).RequireRateLimiting("search");
+
+        // The patient downloads what the portal shows them, in the same standard format.
+        app.MapGet("/api/portal/fhir", async (Guid patientId, HttpContext http, ClinicDbContext db, ClinicTime time, CancellationToken ct) =>
+        {
+            if (!await PortalEndpoints.IsLinked(db, http.User.SubjectId(), patientId, time)) return Results.Forbid();
+            var bundle = await FhirExport.BundleAsync(db, time, patientId, shared: true, ct);
+            AuditLog.Add(db, http.User, "PortalRecordDownloaded", "Patient", patientId, "FHIR R4");
+            await db.SaveChangesAsync(ct);
+            return Results.Text(bundle.ToJsonString(), FhirExport.ContentType);
+        }).RequireAuthorization(Policies.PatientOnly).RequireRateLimiting("search");
+
+        // Prometheus text format. Off (404) until Ops:MetricsToken is set; then only with that token. Counts only, no patient data.
+        app.MapGet("/metrics", async (HttpContext http, IConfiguration config, ClinicDbContext db, ClinicTime time, RequestTimings timings, CancellationToken ct) =>
+        {
+            var token = config["Ops:MetricsToken"];
+            if (string.IsNullOrWhiteSpace(token)) return Results.NotFound();
+            var given = http.Request.Headers.Authorization.ToString();
+            if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(given)), SHA256.HashData(Encoding.UTF8.GetBytes("Bearer " + token)))) return Results.Unauthorized();
+            return Results.Text(await MetricsAsync(db, time, timings, ct), "text/plain; version=0.0.4; charset=utf-8");
+        }).AllowAnonymous().RequireRateLimiting("public");
+
+        app.MapGet("/api/ops/status", async (HttpContext http, ClinicDbContext db, ClinicTime time, IEmailSender email, IConfiguration config, FileVault vault, IHostEnvironment env, CancellationToken ct) =>
+        {
+            var facts = await FactsAsync(db, time, ct);
+            return Results.Ok(new
+            {
+                version = typeof(OperationsEndpoints).Assembly.GetName().Version?.ToString(3), environment = env.EnvironmentName, databaseMegabytes = facts.Bytes / 1024 / 1024,
+                lastBackup = facts.LastBackup, emailsWaiting = facts.Waiting, emailsFailed = facts.Failed,
+                checks = new[]
+                {
+                    new { name = "Email", ok = email.IsConfigured, detail = email.IsConfigured ? "Codes, reminders and notices can be sent." : "Not set up: patients cannot sign in and nobody gets reminders." },
+                    new { name = "Encryption key", ok = vault.Configured, detail = vault.Configured ? $"Files are encrypted (key {vault.CurrentKeyId})." : "Not set up: images and two-step sign-in are switched off." },
+                    new { name = "Backup", ok = facts.LastBackup is { } b && time.UtcNow - b < TimeSpan.FromHours(36), detail = facts.LastBackup is null ? "No verified backup was recorded yet." : "The last backup was restored and compared." },
+                    new { name = "Two-step sign-in", ok = facts.WithoutTwoStep == 0, detail = facts.WithoutTwoStep == 0 ? "Every staff account uses it." : $"{facts.WithoutTwoStep} staff account(s) sign in with a password only." },
+                    new { name = "Demo data", ok = !config.GetValue<bool>("Database:SeedDemoData"), detail = config.GetValue<bool>("Database:SeedDemoData") ? "Demo data is on: never use this server for real patients." : "Off." },
+                },
+            });
+        }).RequireAuthorization(Policies.StaffProvisioning);
+
+        return app;
+    }
+
+    private sealed record Facts(long Bytes, DateTimeOffset? LastBackup, int Waiting, int Failed, int Sessions, int WithoutTwoStep, DateTimeOffset? Oldest);
+
+    private static async Task<Facts> FactsAsync(ClinicDbContext db, ClinicTime time, CancellationToken ct)
+    {
+        var now = time.UtcNow;
+        var bytes = (await db.Database.SqlQuery<long>($"SELECT pg_database_size(current_database()) AS \"Value\"").ToListAsync(ct)).Single();
+        var backup = await db.Audit.Where(a => a.Action == BackupAction).MaxAsync(a => (DateTimeOffset?)a.At, ct);
+        var waiting = await db.AppointmentNotices.CountAsync(n => n.SentAt == null && n.SkippedReason == null && n.Attempts < Notices.MaxAttempts, ct)
+            + await db.PortalNotices.CountAsync(n => n.SentAt == null && n.SkippedReason == null && n.Attempts < Notices.MaxAttempts, ct);
+        var failed = await db.AppointmentNotices.CountAsync(n => n.SentAt == null && n.Attempts >= Notices.MaxAttempts, ct) + await db.PortalNotices.CountAsync(n => n.SentAt == null && n.Attempts >= Notices.MaxAttempts, ct);
+        var sessions = await db.Sessions.CountAsync(s => s.RevokedAt == null && s.ExpiresAt > now, ct);
+        var without = await db.StaffUsers.CountAsync(u => u.Active && !db.StaffTwoStep.Any(t => t.StaffId == u.Id && t.EnabledAt != null), ct);
+        var oldest = await db.AppointmentNotices.Where(n => n.SentAt == null && n.SkippedReason == null && n.Attempts < Notices.MaxAttempts).MinAsync(n => (DateTimeOffset?)n.DueAt, ct);
+        return new(bytes, backup, waiting, failed, sessions, without, oldest);
+    }
+
+    private static async Task<string> MetricsAsync(ClinicDbContext db, ClinicTime time, RequestTimings timings, CancellationToken ct)
+    {
+        var sb = new StringBuilder();
+        void Metric(string name, string type, string help, params (string Labels, double Value)[] values)
+        {
+            sb.Append("# HELP ").Append(name).Append(' ').Append(help).Append('\n').Append("# TYPE ").Append(name).Append(' ').Append(type).Append('\n');
+            foreach (var (labels, value) in values) sb.Append(name).Append(labels).Append(' ').Append(value.ToString("0.######", CultureInfo.InvariantCulture)).Append('\n');
+        }
+        timings.WriteTo(sb);
+        try
+        {
+            var f = await FactsAsync(db, time, ct);
+            Metric("clinic_database_up", "gauge", "1 when the database answers.", ("", 1));
+            Metric("clinic_database_bytes", "gauge", "Size of the database.", ("", f.Bytes));
+            Metric("clinic_sessions_active", "gauge", "People signed in now.", ("", f.Sessions));
+            Metric("clinic_emails_waiting", "gauge", "Emails that still have to be sent.", ("", f.Waiting));
+            Metric("clinic_emails_failed", "gauge", "Emails given up after all attempts.", ("", f.Failed));
+            Metric("clinic_oldest_email_age_seconds", "gauge", "How long the oldest unsent email has been due.", ("", f.Oldest is { } o ? Math.Max(0, (time.UtcNow - o).TotalSeconds) : 0));
+            Metric("clinic_last_verified_backup_timestamp_seconds", "gauge", "When the last verified backup finished (0 = never).", ("", f.LastBackup?.ToUnixTimeSeconds() ?? 0));
+            Metric("clinic_staff_without_two_step", "gauge", "Active staff accounts without two-step sign-in.", ("", f.WithoutTwoStep));
+        }
+        catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException or TimeoutException)
+        {
+            Metric("clinic_database_up", "gauge", "1 when the database answers.", ("", 0));
+        }
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        Metric("process_resident_memory_bytes", "gauge", "Memory used by the API.", ("", me.WorkingSet64));
+        Metric("process_start_time_seconds", "gauge", "When the API started.", ("", new DateTimeOffset(me.StartTime).ToUnixTimeSeconds()));
+        return sb.ToString();
+    }
+}

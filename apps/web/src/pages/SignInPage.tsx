@@ -11,7 +11,10 @@ import { Logo } from '../components/ui/Logo';
 import { DevMailboxHint } from '../components/ui/DevMailboxHint';
 import { ApiError, errorMessage } from '../lib/api';
 import { isEmail } from '../lib/validation';
+import { SecondStepForm } from '../features/account/TwoStep';
 import { StaffPasswordReset } from './AccountPages';
+import { LanguageSwitch } from '../components/ui/LanguageSwitch';
+import { ThemeSwitch } from '../components/ui/ThemeSwitch';
 
 type Mode = 'staff' | 'patient';
 
@@ -30,6 +33,10 @@ export function SignInPage() {
 
   return (
     <div className="auth">
+      <div className="auth__tools">
+        <ThemeSwitch />
+        <LanguageSwitch />
+      </div>
       <main id="main" className="auth__panel stack">
         <div className="auth__head">
           <Logo />
@@ -79,6 +86,7 @@ function StaffForm({ onDone, onForgot }: { onDone: (role: Role) => void; onForgo
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [ticket, setTicket] = useState<string>();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -90,12 +98,27 @@ function StaffForm({ onDone, onForgot }: { onDone: (role: Role) => void; onForgo
     setError(undefined);
     try {
       const s = await signInStaff(email.trim(), password);
-      onDone(s.user.role);
+      if ('ticket' in s) {
+        setTicket(s.ticket);
+        setBusy(false);
+      } else onDone(s.user.role);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 429 ? 'Too many attempts. Please wait a minute and try again.' : errorMessage(err));
       setBusy(false);
     }
   }
+
+  if (ticket)
+    return (
+      <SecondStepForm
+        ticket={ticket}
+        onDone={onDone}
+        onBack={() => {
+          setTicket(undefined);
+          setPassword('');
+        }}
+      />
+    );
 
   return (
     <form className="stack" onSubmit={submit} noValidate>

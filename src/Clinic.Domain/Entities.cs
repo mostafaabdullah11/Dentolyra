@@ -4,14 +4,14 @@ namespace Clinic.Domain;
 // Identity & access
 // ============================================================================
 
-/// <summary>Clinic staff account (Doctor or Reception). Patients never get a staff account.</summary>
+/// <summary>Clinic staff account (Doctor, Reception or Manager). Patients never get a staff account.</summary>
 public sealed class StaffUser
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     /// <summary>Lower-cased, trimmed. Unique.</summary>
     public string Email { get; set; } = "";
     public string FullName { get; set; } = "";
-    /// <summary><see cref="Roles.Doctor"/> or <see cref="Roles.Reception"/> only.</summary>
+    /// <summary>One of <see cref="Roles.Staff"/>.</summary>
     public string Role { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public bool Active { get; set; } = true;
@@ -24,6 +24,10 @@ public sealed class StaffUser
     public bool MustChangePassword { get; set; }
     public DateTimeOffset? PasswordChangedAt { get; set; }
     public DateTimeOffset? DeactivatedAt { get; set; }
+    /// <summary>Where the person normally works. Empty = the main branch (database default).</summary>
+    public Guid BranchId { get; set; }
+    /// <summary>Business permissions chosen for this person; null = the defaults of the role (see <see cref="Domain.Permissions"/>).</summary>
+    public string[]? Permissions { get; set; }
     public DoctorProfile? Doctor { get; set; }
 }
 
@@ -43,6 +47,8 @@ public sealed class DoctorProfile
     public TimeOnly? BreakEnd { get; set; } = new(13, 30);
     /// <summary>Where the doctor sees patients, e.g. "Room 2". Shown to staff and on the handoff.</summary>
     public string? Room { get; set; }
+    /// <summary>The chair the doctor normally works at; another free one is used when it is taken.</summary>
+    public Guid? ChairId { get; set; }
 
     public bool WorksOn(DayOfWeek day) => (WorkDays & (1 << (int)day)) != 0;
 }
@@ -71,6 +77,12 @@ public sealed class PortalIdentityLink
     public Guid VerifiedByUserId { get; set; }
     public DateTimeOffset VerifiedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? RevokedAt { get; set; }
+    /// <summary>Name of the person who has this access, as checked at the desk (parents, guardians, carers).</summary>
+    public string? PersonName { get; set; }
+    /// <summary>The access ends by itself at this moment (for example a carer for a few weeks).</summary>
+    public DateTimeOffset? EndsAt { get; set; }
+    /// <summary>Reception confirmed that this access should continue although the patient has grown up.</summary>
+    public DateTimeOffset? ReviewedAt { get; set; }
 }
 
 /// <summary>Server-side session so sign-out and expiry are enforced, not just cookie deletion.</summary>
@@ -194,6 +206,12 @@ public sealed class Appointment
     public DoctorProfile Doctor { get; set; } = null!;
     public Guid ServiceId { get; set; }
     public Service Service { get; set; } = null!;
+    /// <summary>Where it takes place: the doctor's branch when it was booked or moved to them.</summary>
+    public Guid BranchId { get; set; }
+    public Branch? Branch { get; set; }
+    /// <summary>Given when the booking is saved, if the branch has chairs.</summary>
+    public Guid? ChairId { get; set; }
+    public Chair? Chair { get; set; }
     public DateTimeOffset StartsAt { get; set; }
     public DateTimeOffset EndsAt { get; set; }
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Confirmed;

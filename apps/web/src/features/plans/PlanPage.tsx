@@ -21,6 +21,8 @@ import {
 } from '../../data/endpoints';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
+import { patientMoneyApi, type PlanEstimate } from '../../data/business';
+import { formatMoney } from '../../lib/money';
 import { SafetyAlerts } from '../../components/domain/Clinical';
 import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName } from '../../components/domain/ToothChart';
 import { Button, buttonClass, cx } from '../../components/ui/Button';
@@ -33,6 +35,7 @@ import { Async } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { SignaturePad } from './SignaturePad';
 import { LeaveGuard } from '../../components/ui/LeaveGuard';
+import { locale } from '../../i18n/language';
 
 export const PLAN_STATUS: Record<PlanStatus, { label: string; tone: Tone }> = {
   Draft: { label: 'Draft', tone: 'neutral' },
@@ -45,7 +48,7 @@ export const PLAN_STATUS: Record<PlanStatus, { label: string; tone: Tone }> = {
 };
 const PRIORITY_TONE: Record<PlanPriority, Tone> = { Urgent: 'danger', High: 'warning', Routine: 'info', Elective: 'neutral' };
 const TEETH = [...ALL_TEETH, ...ALL_PRIMARY_TEETH].map((n) => ({ value: String(n), label: toothName(n) }));
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 export function PlanPage() {
   const { planId = '' } = useParams();
@@ -215,19 +218,51 @@ export function PlanProgress({ done, total }: { done: number; total: number }) {
   );
 }
 
+/** What the option would cost at today's prices: a fee estimate for the conversation, not part of the clinical decision. */
+function CostEstimate({ cost, estimate }: { cost: PlanEstimate['options'][number]; estimate: PlanEstimate }) {
+  return (
+    <div className="plan-cost" aria-label="Cost estimate">
+      <dl className="plan-facts">
+        <div>
+          <dt>Estimated fee</dt>
+          <dd>{formatMoney(cost.total)}</dd>
+        </div>
+        {estimate.insurer && (
+          <div>
+            <dt>
+              Insurance ({estimate.insurer.company}, {estimate.insurer.coverPercent}%)
+            </dt>
+            <dd>{formatMoney(cost.insurer)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Patient pays</dt>
+          <dd>{formatMoney(cost.patient)}</dd>
+        </div>
+      </dl>
+      {cost.unpriced.length > 0 && <p className="field__hint">No price yet for: {cost.unpriced.join(', ')} (not included).</p>}
+      {estimate.severalPolicies && <p className="field__hint">The patient has more than one insurance; the first valid one is used here.</p>}
+      <p className="field__hint">Estimate from today’s price list. Payment can be split into installments.</p>
+    </div>
+  );
+}
+
 /* ---------------- Side-by-side comparison of the options ---------------- */
 function PlanComparison({ plan }: { plan: TreatmentPlan }) {
   const decided = plan.acceptedOptionId;
+  // Fees from today's price list and the patient's insurance (Phase 8). Only a cost estimate, never a recommendation.
+  const estimate = useAsync(() => patientMoneyApi.estimate(plan.id).catch(() => null), [plan]);
   return (
     <div className={cx('plan-compare', plan.options.length === 1 && 'plan-compare--single')}>
       {plan.options.map((o) => (
-        <OptionCard key={o.id} option={o} chosen={decided === o.id} dimmed={!!decided && decided !== o.id} />
+        <OptionCard key={o.id} option={o} chosen={decided === o.id} dimmed={!!decided && decided !== o.id} estimate={estimate.data && Array.isArray(estimate.data.options) ? estimate.data : undefined} />
       ))}
     </div>
   );
 }
 
-function OptionCard({ option: o, chosen, dimmed }: { option: PlanOption; chosen: boolean; dimmed: boolean }) {
+function OptionCard({ option: o, chosen, dimmed, estimate }: { option: PlanOption; chosen: boolean; dimmed: boolean; estimate?: PlanEstimate }) {
+  const cost = estimate?.options.find((x) => x.optionId === o.id);
   const byPhase = PLAN_PHASES.map((name, i) => ({ name, items: o.items.filter((it) => it.phase === i + 1) })).filter((p) => p.items.length);
   return (
     <section className={cx('plan-option', chosen && 'is-chosen', dimmed && 'is-dimmed')} aria-label={`Option: ${o.title}`}>
@@ -252,6 +287,7 @@ function OptionCard({ option: o, chosen, dimmed }: { option: PlanOption; chosen:
           <dd>{o.summary.teeth.length ? o.summary.teeth.join(', ') : '—'}</dd>
         </div>
       </dl>
+      {cost && <CostEstimate cost={cost} estimate={estimate!} />}
       {o.summary.invasive.length > 0 && (
         <p className="plan-option__flag">
           <Icon name="alert" size={16} /> Includes invasive or surgical care: {o.summary.invasive.join(', ')}
@@ -592,7 +628,7 @@ function ConsentDialog({ plan, onClose, onDecided }: { plan: TreatmentPlan; onCl
                   {o.recommended ? ' (recommended)' : ''}
                   <span className="list__meta">
                     {' '}
-                    — {o.summary.items} item(s), about {o.summary.visits} visit(s)
+                    — {o.summary.items} item{o.summary.items === 1 ? '' : 's'}, about {o.summary.visits} visit{o.summary.visits === 1 ? '' : 's'}
                   </span>
                 </span>
               </label>

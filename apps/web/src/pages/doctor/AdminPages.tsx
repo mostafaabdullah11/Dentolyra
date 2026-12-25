@@ -12,9 +12,11 @@ import { CheckboxField, SelectField, TextField } from '../../components/ui/Field
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
+import { opsApi, twoStepApi } from '../../data/care';
 import { passwordProblem } from '../AccountPages';
+import { locale } from '../../i18n/language';
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 /* ---------------- Clinic team: create, edit, deactivate, reset ---------------- */
 export function DoctorTeamPage() {
@@ -26,6 +28,7 @@ export function DoctorTeamPage() {
   const [editing, setEditing] = useState<StaffAccount>();
   const [resetting, setResetting] = useState<StaffAccount>();
   const [deactivating, setDeactivating] = useState<StaffAccount>();
+  const [lostPhone, setLostPhone] = useState<StaffAccount>();
 
   return (
     <>
@@ -48,6 +51,7 @@ export function DoctorTeamPage() {
                         {s.canProvisionStaff && <Badge tone="info">Clinical lead</Badge>}
                         {!s.active && <Badge tone="danger">Deactivated</Badge>}
                         {s.active && s.mustChangePassword && <Badge tone="warning">Temporary password</Badge>}
+                        {s.active && (s.twoStep ? <Badge tone="success">Two-step sign-in</Badge> : <Badge>Password only</Badge>)}
                         {s.locked && <Badge tone="warning">Locked after failed sign-ins</Badge>}
                       </span>
                     </div>
@@ -60,6 +64,11 @@ export function DoctorTeamPage() {
                           <Button variant="secondary" size="sm" onClick={() => setResetting(s)} aria-label={`Reset password for ${s.fullName}`}>
                             Reset password
                           </Button>
+                          {s.twoStep && (
+                            <Button variant="ghost" size="sm" onClick={() => setLostPhone(s)} aria-label={`Remove two-step sign-in of ${s.fullName}`}>
+                              Lost phone
+                            </Button>
+                          )}
                           <Button variant="ghost" size="sm" onClick={() => setDeactivating(s)} aria-label={`Deactivate ${s.fullName}`}>
                             Deactivate
                           </Button>
@@ -93,6 +102,7 @@ export function DoctorTeamPage() {
       </div>
       {editing && <EditStaffDialog account={editing} self={editing.id === session?.user.id} onClose={() => setEditing(undefined)} onSaved={refresh} />}
       {resetting && <ResetPasswordDialog account={resetting} onClose={() => setResetting(undefined)} onSaved={refresh} />}
+      {lostPhone && <LostPhoneDialog account={lostPhone} onClose={() => setLostPhone(undefined)} onSaved={refresh} />}
       {deactivating && <DeactivateDialog account={deactivating} onClose={() => setDeactivating(undefined)} onSaved={refresh} />}
     </>
   );
@@ -100,7 +110,7 @@ export function DoctorTeamPage() {
 
 function CreateStaffCard({ onCreated }: { onCreated: () => void }) {
   const toast = useToast();
-  const empty = { fullName: '', email: '', role: 'Reception' as 'Doctor' | 'Reception', specialty: '', temporaryPassword: '' };
+  const empty = { fullName: '', email: '', role: 'Reception' as 'Doctor' | 'Reception' | 'Manager', specialty: '', temporaryPassword: '' };
   const [form, setForm] = useState(empty);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState(false);
@@ -131,10 +141,12 @@ function CreateStaffCard({ onCreated }: { onCreated: () => void }) {
           label="Role"
           value={form.role}
           error={errors.role}
-          onChange={(e) => setForm({ ...form, role: e.target.value as 'Doctor' | 'Reception' })}
+          onChange={(e) => setForm({ ...form, role: e.target.value as 'Doctor' | 'Reception' | 'Manager' })}
+          hint={form.role === 'Manager' ? 'Practice manager: money, team, stock and reports. No access to patient records.' : undefined}
           options={[
             { value: 'Reception', label: 'Reception' },
             { value: 'Doctor', label: 'Doctor' },
+            { value: 'Manager', label: 'Practice manager' },
           ]}
         />
         {form.role === 'Doctor' && <TextField label="Specialty" value={form.specialty} error={errors.specialty} onChange={(e) => setForm({ ...form, specialty: e.target.value })} />}
@@ -265,6 +277,44 @@ function ResetPasswordDialog({ account, onClose, onSaved }: { account: StaffAcco
   );
 }
 
+function LostPhoneDialog({ account, onClose, onSaved }: { account: StaffAccount; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  async function reset() {
+    setBusy(true);
+    try {
+      await twoStepApi.reset(account.id);
+      toast(`${account.fullName} signs in with the password only until they set it up again`);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Remove two-step sign-in of ${account.fullName}?`}
+      description="Only when the phone and the recovery codes are lost. Check in person that it is really them. They are signed out everywhere."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={busy} onClick={() => void reset()}>
+            Remove it
+          </Button>
+        </>
+      }
+    >
+      {error && <Alert tone="error">{error}</Alert>}
+    </Dialog>
+  );
+}
+
 function DeactivateDialog({ account, onClose, onSaved }: { account: StaffAccount; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [warning, setWarning] = useState<string>();
@@ -314,7 +364,7 @@ function DeactivateDialog({ account, onClose, onSaved }: { account: StaffAccount
 
 /* ---------------- Audit log (clinical lead) ---------------- */
 export function DoctorAuditPage() {
-  const [tab, setTab] = useState<'log' | 'emergency' | 'performance' | 'ai'>('log');
+  const [tab, setTab] = useState<'log' | 'emergency' | 'performance' | 'ai' | 'system'>('log');
   return (
     <>
       <PageHeader
@@ -331,18 +381,20 @@ export function DoctorAuditPage() {
               { value: 'emergency', label: 'Emergency access' },
               { value: 'performance', label: 'Performance' },
               { value: 'ai', label: 'AI' },
+              { value: 'system', label: 'System' },
             ]}
           />
         }
       />
-      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : tab === 'ai' ? <AiProviderCard /> : <PerformanceCard />}
+      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : tab === 'ai' ? <AiProviderCard /> : tab === 'system' ? <SystemCard /> : <PerformanceCard />}
     </>
   );
 }
 
 function AuditLogCard() {
   const actions = useAsync(() => auditApi.actions(), []);
-  const [filters, setFilters] = useState<{ action?: string; from?: string; to?: string }>({});
+  const staff = useAsync(() => staffApi.list(), []);
+  const [filters, setFilters] = useState<{ action?: string; who?: string; from?: string; to?: string }>({});
   const [pages, setPages] = useState<AuditItem[][]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -351,7 +403,7 @@ function AuditLogCard() {
     setPages([r.items]);
     setNext(r.nextBefore);
     return r;
-  }, [filters.action, filters.from, filters.to]);
+  }, [filters.action, filters.who, filters.from, filters.to]);
 
   async function more() {
     if (next === null) return;
@@ -367,7 +419,14 @@ function AuditLogCard() {
 
   return (
     <Card padded={false}>
-      <div className="card__body form-grid form-grid--3">
+      <div className="card__body form-grid form-grid--4">
+        <SelectField
+          label="Person"
+          placeholder="Everyone"
+          value={filters.who ?? ''}
+          onChange={(e) => setFilters({ ...filters, who: e.target.value || undefined })}
+          options={(staff.data ?? []).map((s) => ({ value: s.id, label: s.fullName }))}
+        />
         <SelectField
           label="Action"
           placeholder="All actions"
@@ -470,6 +529,48 @@ function AiProviderCard() {
                 {ai.server ? 'A separate AI server on this computer is used.' : 'The model runs inside the clinic’s own server.'}
               </Alert>
             )}
+          </div>
+        </Card>
+      )}
+    </Async>
+  );
+}
+
+/** Is everything the clinic depends on set up and working? */
+function SystemCard() {
+  const state = useAsync(() => opsApi.status(), []);
+  return (
+    <Async state={state}>
+      {(s) => (
+        <Card
+          title="System status"
+          subtitle={`Version ${s.version ?? '—'} · ${s.environment}`}
+          actions={
+            <Button variant="secondary" size="sm" onClick={state.reload}>
+              Check again
+            </Button>
+          }
+        >
+          <div className="stack">
+            <ul className="list list--boxed">
+              {s.checks.map((c) => (
+                <li key={c.name} className="list__item">
+                  <div>
+                    <div className="list__title">{c.name}</div>
+                    <div className="list__meta">{c.detail}</div>
+                  </div>
+                  <Badge tone={c.ok ? 'success' : 'warning'}>{c.ok ? 'Fine' : 'Needs attention'}</Badge>
+                </li>
+              ))}
+            </ul>
+            <Summary
+              items={[
+                { label: 'Last verified backup', value: s.lastBackup ? when(s.lastBackup) : 'Never' },
+                { label: 'Database size', value: `${s.databaseMegabytes} MB` },
+                { label: 'Emails waiting', value: s.emailsWaiting },
+                { label: 'Emails given up', value: s.emailsFailed },
+              ]}
+            />
           </div>
         </Card>
       )}

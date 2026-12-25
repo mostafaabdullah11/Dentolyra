@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { publicApi } from './endpoints';
+import { locale } from '../i18n/language';
 
 /**
  * The clinic's own calendar: dates come from the server's clinic time zone, not the browser's,
@@ -48,7 +49,7 @@ export function clinicNow(): Date {
 
 /** An instant shown in the clinic's time zone, whatever zone the device is set to: "Dec 20, 2026, 10:00 AM". */
 export function formatInstant(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone });
+  return new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone });
 }
 
 /** Today's date (yyyy-MM-dd) in the clinic's time zone. */
@@ -59,6 +60,25 @@ export function clinicToday(): string {
     return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
   }
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** The instant of a wall-clock date and time (yyyy-MM-dd, HH:mm) in a time zone; the device's own zone when none is given. */
+export function zonedInstant(date: string, time: string, zone: string | undefined): Date {
+  if (!zone) return new Date(`${date}T${time}:00`);
+  const wall = Date.parse(`${date}T${time}:00Z`); // the same digits read as UTC
+  const offset = (at: number) => {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(at);
+    const n = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - at;
+  };
+  // Two passes: the second settles the days the clocks change.
+  const first = wall - offset(wall);
+  return new Date(wall - offset(first));
+}
+
+/** The instant a clinic-local date and time starts, whatever zone the device is set to. */
+export function clinicInstant(date: string, time: string): Date {
+  return zonedInstant(date, time, timeZone);
 }
 
 /** Has a clinic-local date/time already started? */

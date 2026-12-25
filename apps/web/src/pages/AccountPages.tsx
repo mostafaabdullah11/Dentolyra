@@ -9,6 +9,10 @@ import { DevMailboxHint } from '../components/ui/DevMailboxHint';
 import { accountApi } from '../data/endpoints';
 import { ApiError, errorMessage } from '../lib/api';
 import { isEmail } from '../lib/validation';
+import { TwoStepCard } from '../features/account/TwoStep';
+import { MyWorkCard } from '../features/business/TeamPages';
+import { LanguageSwitch } from '../components/ui/LanguageSwitch';
+import { ThemeSwitch } from '../components/ui/ThemeSwitch';
 
 /** Same rule as the server (Passwords.Validate); the server remains the authority. */
 export function passwordProblem(pw: string): string | undefined {
@@ -89,6 +93,10 @@ export function ForcedPasswordChange() {
   const navigate = useNavigate();
   return (
     <div className="auth">
+      <div className="auth__tools">
+        <ThemeSwitch />
+        <LanguageSwitch />
+      </div>
       <main id="main" className="auth__panel stack">
         <div className="auth__head">
           <Logo />
@@ -126,10 +134,14 @@ export function AccountPage() {
         <Card title="Change password" subtitle="Changing your password signs you out on every other device.">
           <ChangePasswordForm />
         </Card>
-        <Alert tone="info" icon="shield" title="Forgot your password?">
-          Use “Forgot password” on the sign-in page to receive a one-time code by email, or ask the clinical lead to reset it.
-        </Alert>
+        <div className="stack">
+          <TwoStepCard />
+          <Alert tone="info" icon="shield" title="Forgot your password?">
+            Use “Forgot password” on the sign-in page to receive a one-time code by email, or ask the clinical lead to reset it.
+          </Alert>
+        </div>
       </div>
+      <MyWorkCard />
     </>
   );
 }

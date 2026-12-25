@@ -3,6 +3,8 @@
 {$SITE_ADDRESS} {
 	tls {$CADDY_TLS}
 	encode zstd gzip
+	# Metrics are for the monitoring service on the private network only.
+	respond /metrics 404
 	reverse_proxy api:8080 {
 		header_up X-Forwarded-Proto {scheme}
 	}

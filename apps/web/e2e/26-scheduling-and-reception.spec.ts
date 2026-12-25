@@ -52,6 +52,15 @@ async function setup() {
   return { api, today: today as string, doctor, service, patient, book, newDoctor };
 }
 
+/** The clinical lead changes the length of a visit type. */
+async function visitLength(page: Page, minutes: number) {
+  await page.getByRole('button', { name: 'Change Implant consultation' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change Implant consultation' });
+  await dialog.getByLabel('Length').selectOption(String(minutes));
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(`Implant consultation saved · ${minutes} minutes`)).toBeVisible();
+}
+
 test('booking → confirmation → check-in → waiting → doctor → visit → completed → next visit booked', async ({ page, request, browser }) => {
   const id = run();
   const name = `Salma Journey ${id}`;
@@ -104,7 +113,7 @@ test('booking → confirmation → check-in → waiting → doctor → visit →
   await page.getByRole('dialog', { name: 'Confirm identity' }).getByRole('button', { name: 'Register as new patient' }).click();
   await page.getByRole('dialog', { name: 'Register a patient' }).getByRole('button', { name: 'Register patient' }).click();
   await expect(row.getByText('Checked in')).toBeVisible();
-  await expect(row.getByText(/waiting 0 min/)).toBeVisible();
+  await expect(row.getByText(/waiting under 1 min/)).toBeVisible();
 
   // Waiting → doctor. The doctor sees who is waiting before and after the handoff.
   await row.getByRole('button', { name: 'Send to doctor' }).click();
@@ -320,16 +329,14 @@ test('the doctor reads the week, the lead sets visit lengths, and long visits bl
   await expect(page.getByRole('heading', { name: new RegExp(name) }).first()).toBeVisible();
 
   await page.getByRole('link', { name: 'Schedule' }).click();
-  await page.getByLabel('Implant consultation').selectOption('90');
-  await expect(page.getByText('Implant consultation now takes 90 minutes')).toBeVisible();
+  await visitLength(page, 90);
   await page.getByLabel(/^Room/).fill('Room 7');
   await page.getByRole('button', { name: 'Save working hours' }).click();
   await expect(page.getByText(/Working hours saved|Availability saved/i).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel('Implant consultation')).toHaveValue('90');
+  await expect(page.getByRole('row', { name: /Implant consultation/ })).toContainText('90 minutes');
   await expect(page.getByLabel(/^Room/)).toHaveValue('Room 7');
-  await page.getByLabel('Implant consultation').selectOption('30');
-  await expect(page.getByText('Implant consultation now takes 30 minutes')).toBeVisible();
+  await visitLength(page, 30);
   await signOut(page);
 
   // Reception's calendar shows the hour as taken; nothing can start in its second half.

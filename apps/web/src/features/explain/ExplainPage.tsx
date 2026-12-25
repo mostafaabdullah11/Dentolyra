@@ -10,6 +10,7 @@ import { Alert, Badge, Card, PageHeader } from '../../components/ui/Display';
 import { CheckboxField, TextareaField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
+import { known } from '../../i18n/text';
 
 const GROUPS: { title: string; kinds: ExplainFact['kind'][] }[] = [
   { title: 'Findings', kinds: ['found', 'noted'] },
@@ -146,7 +147,7 @@ function Writer({ patientId, facts, maxItems, aiAvailable, aiExternal, onSaved }
             <ul className="explain-sources" aria-label="Sources">
               {draft.sources.map((s) => (
                 <li key={`${s.kind}${s.text}`}>
-                  {s.text} · <Link to={s.link}>{s.source}</Link>
+                  {known(s.text)} · <Link to={s.link}>{known(s.source)}</Link>
                 </li>
               ))}
             </ul>
@@ -187,7 +188,7 @@ function Writer({ patientId, facts, maxItems, aiAvailable, aiExternal, onSaved }
                       checked={keys.includes(f.key)}
                       disabled={busy !== null || (!keys.includes(f.key) && keys.length >= maxItems)}
                       onChange={(on) => setChosen(on ? [...keys, f.key] : keys.filter((k) => k !== f.key))}
-                      label={f.text}
+                      label={known(f.text)}
                     />
                     <p className="field__hint">
                       {f.date} · <Link to={f.link}>{f.source}</Link>

@@ -10,7 +10,7 @@ namespace Clinic.Api.Endpoints;
 /// <summary>Room: null leaves it unchanged, empty clears it.</summary>
 public sealed record AvailabilityRequest(int WorkDays, string? WorkStart, string? WorkEnd, string? BreakStart, string? BreakEnd, string? Room = null);
 public sealed record MedicationInput(string? Name, string? Dose, string? Frequency);
-public sealed record HistoryRequest(string? AllergyStatus, string[]? Allergies, string[]? Conditions, string? Notes, MedicationInput[]? Medications = null);
+public sealed record HistoryRequest(string? AllergyStatus, string[]? Allergies, string[]? Conditions, string? Notes, MedicationInput[]? Medications = null, Guid? FromFormId = null);
 public sealed record OpenVisitRequest(Guid AppointmentId);
 public sealed record ToothFindingInput(int Tooth, string? Finding, string? Note, string? Condition = null, string? Surfaces = null, string? Status = null, string? Material = null, string? Detail = null)
 {
@@ -251,6 +251,14 @@ public static class DoctorEndpoints
                 PatientId = id, AllergyStatus = status, Allergies = allergies, Conditions = Clean(body.Conditions, 30, 120), Medications = medications,
                 Notes = PublicEndpoints.Trim(body.Notes, 1000), RecordedBy = http.User.SubjectId(), RecordedAt = time.UtcNow,
             };
+            // The doctor took the patient's online answers into account: they are marked as read in the same step.
+            if (body.FromFormId is { } formId)
+            {
+                var form = await db.PatientForms.FirstOrDefaultAsync(f => f.Id == formId && f.PatientId == id && f.Kind == FormKind.Health && f.SubmittedAt != null);
+                if (form is null) return Results.NotFound();
+                if (form.ReviewedAt is not null) return Results.Problem("Another doctor has already reviewed these answers. Reload the record.", statusCode: 409, title: "Already reviewed");
+                FormEndpoints.MarkReviewed(form, http.User.SubjectId(), time.UtcNow, FormEndpoints.Added);
+            }
             db.MedicalHistory.Add(entry); // append-only: earlier versions are retained
             AuditLog.Add(db, http.User, "MedicalHistoryUpdated", "Patient", id);
             await db.SaveChangesAsync();
@@ -277,7 +285,7 @@ public static class DoctorEndpoints
                 .OrderBy(x => x.plannedAt).ToListAsync();
             // Specialist care this doctor saw last: still running, waiting for work or a result, or due for review (Phase 7).
             var records = (await SpecialtyRecords.LastSeenByAsync(db, doctorId))
-                .Where(r => r.Status == SpecialtyStatus.Active || r.Awaiting.Count > 0 || r.ReviewDue is not null).ToList();
+                .Where(r => r.Status == SpecialtyStatus.Active || r.Awaiting.Count > 0 || r.Review is not null).ToList();
             var ids = records.Select(r => r.Case.PatientId).Distinct().ToList();
             var people = await db.Patients.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new
             {
@@ -341,7 +349,9 @@ public static class ClinicalEndpoints
             if (existing is not null) return Results.Ok(new { visitId = existing.Id });
             if (a.Status != AppointmentStatus.WithDoctor || a.PatientId is null)
                 return Results.Problem("Reception sends the patient to you after check-in; the visit opens then.", statusCode: 409, title: "Patient not ready");
-            var v = new Visit { AppointmentId = a.Id, PatientId = a.PatientId.Value, DoctorId = a.DoctorId, OpenedAt = time.UtcNow, UpdatedAt = time.UtcNow };
+            // One clock reading: "untouched" (back to the waiting room) means UpdatedAt == OpenedAt.
+            var opened = time.UtcNow;
+            var v = new Visit { AppointmentId = a.Id, PatientId = a.PatientId.Value, DoctorId = a.DoctorId, OpenedAt = opened, UpdatedAt = opened };
             db.Visits.Add(v);
             AuditLog.Add(db, http.User, "VisitOpened", "Visit", v.Id);
             await db.SaveChangesAsync(); // a second click waits for the row lock above and then finds this visit
@@ -567,6 +577,7 @@ public static class Clinical
 
     public static Task<List<Appointment>> QueueAppointments(ClinicDbContext db, Guid doctorId, DateTimeOffset start, DateTimeOffset end) =>
         db.Appointments.AsNoTracking().Include(a => a.Doctor).ThenInclude(x => x.User).Include(a => a.Service).Include(a => a.Patient)
+.Include(a => a.Chair)
             .Where(a => a.DoctorId == doctorId && a.StartsAt >= start && a.StartsAt < end && a.PatientId != null)
             .OrderBy(a => a.StartsAt).ToListAsync();
 

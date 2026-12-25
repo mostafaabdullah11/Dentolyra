@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { formatLongDate, formatTime, greeting, todayIso } from '../../data/dates';
+import { Link } from 'react-router';
+import { formApi } from '../../data/care';
 import { doctorApi } from '../../data/endpoints';
 import type { Appointment, AppointmentStatus } from '../../data/model';
 import { useAsync } from '../../lib/useAsync';
@@ -30,6 +32,7 @@ export function DoctorTodayPage() {
   const [tick, setTick] = useState(0);
   const state = useAsync(() => doctorApi.queue(), [tick], { keepPrevious: true });
   useInterval(() => setTick((t) => t + 1), 20000);
+  const forms = useAsync(() => formApi.toReview(), [tick], { keepPrevious: true });
 
   const lastName = session?.user.displayName.replace(/^Dr\.?\s+/i, '').split(' ').slice(-1)[0];
 
@@ -131,7 +134,12 @@ export function DoctorTodayPage() {
                           Ask and record at this visit.
                         </Alert>
                       ))}
-                      {!allergyAlerts.length && !unknown.length && <p className="muted">No reminders for today.</p>}
+                      {(forms.data ?? []).map((f) => (
+                        <Alert key={f.id} tone="info" icon="form" title={`Health answers · ${f.patientName}`}>
+                          <Link to={`/doctor/patients/${f.patientId}`}>Read them before the visit</Link>
+                        </Alert>
+                      ))}
+                      {!allergyAlerts.length && !unknown.length && !forms.data?.length && <p className="muted">No reminders for today.</p>}
                     </div>
                   </Card>
                 </div>

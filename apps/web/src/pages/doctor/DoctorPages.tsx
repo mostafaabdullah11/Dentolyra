@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useAuth } from '../../auth/AuthContext';
 import { formatInstant } from '../../data/clinicClock';
 import { ageFrom, formatDate, formatDay, formatLongDate, formatTime, todayIso, weekOf } from '../../data/dates';
-import { clinicalApi, doctorApi, publicApi, timeOffApi, type VisitSummary } from '../../data/endpoints';
+import { clinicalApi, doctorApi, timeOffApi, type VisitSummary } from '../../data/endpoints';
 import type { Appointment, Availability, IsoDate, TimeOff } from '../../data/model';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
@@ -19,7 +19,6 @@ import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
-import { resetReferenceCache } from '../../data/useReference';
 import { PatientTimeline } from '../../features/timeline/PatientTimeline';
 import { AskRecord } from '../../features/records/AskRecord';
 import { PatientChartView } from '../../features/chart/PatientChartView';
@@ -28,8 +27,13 @@ import { SpecialtyFollowUps, SpecialtyHistory } from '../../features/specialty/S
 import { PatientPlans } from '../../features/plans/PatientPlans';
 import { ImageLibrary } from '../../features/imaging/ImageLibrary';
 import { ScanLibrary } from '../../features/scans/ScanLibrary';
+import { PatientFormsCard } from '../../features/forms/StaffForms';
+import { opsApi, saveJson } from '../../data/care';
+import { VisitTypesCard } from './VisitTypesCard';
 import { TimeOffPanel } from '../../features/reception/TimeOffPanel';
 import { DoctorAppointmentAction } from './doctorShared';
+import { locale } from '../../i18n/language';
+import { t } from '../../i18n/text';
 
 /* ---------------- Patients directory ---------------- */
 export function DoctorPatientsPage() {
@@ -67,7 +71,7 @@ export function DoctorPatientsPage() {
                         <Person name={p.fullName} meta={`${p.code}${age !== undefined ? ` · ${age} yrs` : ''}`} />
                         {emergencyAccessUntil && (
                           <span>
-                            <Badge tone="warning">Emergency access until {new Date(emergencyAccessUntil).toLocaleTimeString('en-US', { timeStyle: 'short' })}</Badge>
+                            <Badge tone="warning">Emergency access until {new Date(emergencyAccessUntil).toLocaleTimeString(locale(), { timeStyle: 'short' })}</Badge>
                           </span>
                         )}
                       </span>
@@ -159,7 +163,7 @@ function EmergencyAccessForm({ patient, onGranted }: { patient: { id: string; co
     setError(undefined);
     try {
       const g = await clinicalApi.emergencyAccess(patient.id, reason.trim());
-      toast(`Emergency access until ${new Date(g.expiresAt).toLocaleTimeString('en-US', { timeStyle: 'short' })}`);
+      toast(`Emergency access until ${new Date(g.expiresAt).toLocaleTimeString(locale(), { timeStyle: 'short' })}`);
       onGranted();
     } catch (err) {
       setError(errorMessage(err));
@@ -238,6 +242,9 @@ export function DoctorPatientRecordPage() {
             <div className="page-header">
               <PatientIdentity patient={patient} asHeading />
               <div className="page-header__actions">
+                <Link to={`/doctor/messages?to=${patientId}`} className={buttonClass('secondary')}>
+                  <Icon name="mail" size={16} /> Message
+                </Link>
                 <Link to={`/doctor/patients/${patientId}/explain`} className={buttonClass('secondary')}>
                   <Icon name="edit" size={16} /> Explain to the patient
                 </Link>
@@ -354,9 +361,11 @@ export function DoctorPatientRecordPage() {
                     <p className="muted">No current medicines recorded.</p>
                   )}
                   <p className="field__hint" style={{ marginTop: 'var(--sp-3)' }}>
-                    {history.recordedAt ? `Updated ${formatDate(history.recordedAt.slice(0, 10))} by ${history.recordedBy} · ${historyVersions} version(s) kept` : 'Not recorded yet. Update it during the next visit.'}
+                    {history.recordedAt ? `Updated ${formatDate(history.recordedAt.slice(0, 10))} by ${history.recordedBy} · ${historyVersions} version${historyVersions === 1 ? '' : 's'} kept` : 'Not recorded yet. Update it during the next visit.'}
                   </p>
                 </Card>
+                <PatientFormsCard patientId={patientId} history={history} onHistory={() => setAttempt((n) => n + 1)} />
+                <ExportCard patientId={patientId} code={patient.code} />
                 {identityCorrections.length > 0 && (
                   <Card title="Identity corrections" subtitle="Made by Reception with a documented reason.">
                     <ul className="list">
@@ -367,7 +376,7 @@ export function DoctorPatientRecordPage() {
                               {c.field === 'FullName' ? 'Name' : 'Date of birth'}: {c.oldValue ?? '—'} → {c.newValue ?? '—'}
                             </div>
                             <div className="list__meta">
-                              {c.reason} · {c.changedBy}, {new Date(c.changedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                              {c.reason} · {c.changedBy}, {new Date(c.changedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
                             </div>
                           </div>
                         </li>
@@ -384,6 +393,33 @@ export function DoctorPatientRecordPage() {
         );
       }}
     </Async>
+  );
+}
+
+/** The whole record as an HL7 FHIR file, for a transfer to another clinic. */
+function ExportCard({ patientId, code }: { patientId: string; code: string }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    try {
+      saveJson(await opsApi.doctorExport(patientId), `${code}-fhir.json`);
+      toast('Record exported. The export is in the audit log.');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card title="Hand over the record" subtitle="Signed visits, history, treatment and prescriptions as an HL7 FHIR file. Images are listed, not included.">
+      <Button variant="secondary" loading={busy} icon={<Icon name="download" size={16} />} onClick={() => void download()}>
+        Export record (FHIR)
+      </Button>
+      <p className="field__hint" style={{ marginTop: 'var(--sp-2)' }}>
+        The file is not encrypted. Give it only to the patient or to the clinic they chose.
+      </p>
+    </Card>
   );
 }
 
@@ -456,7 +492,7 @@ function VisitEntry({ v }: { v: VisitSummary }) {
       )}
       {v.signedAt && (
         <p className="field__hint">
-          Signed by {v.signedBy} · {new Date(v.signedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+          Signed by {v.signedBy} · {new Date(v.signedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
         </p>
       )}
       {v.amendments.map((a) => (
@@ -464,7 +500,7 @@ function VisitEntry({ v }: { v: VisitSummary }) {
           <strong>Amendment ({a.reason}):</strong> {a.text}
           <span className="field__hint">
             {' '}
-            — {a.author}, {new Date(a.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+            — {a.author}, {new Date(a.createdAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
           </span>
         </p>
       ))}
@@ -529,7 +565,7 @@ export function DoctorSchedulePage() {
         <Card title="My time off" subtitle="Holidays, courses or a few hours. Patients and Reception cannot book you then.">
           <TimeOffPanel onChanged={off.reload} />
         </Card>
-        {session?.user.canProvisionStaff && <VisitLengthsCard />}
+        {session?.user.canProvisionStaff && <VisitTypesCard />}
       </div>
     </>
   );
@@ -554,10 +590,10 @@ function WeekBoard({ days, appointments, off, workDays = 127, openDay }: { days:
               const o = away(d);
               const state = o
                 ? o.fromTime ? 'Away part of the day' : o.doctorId === null ? 'Clinic closed' : 'Away'
-                : count(d) ? `${count(d)} ${count(d) === 1 ? 'patient' : 'patients'}` : workDays & (1 << weekday) ? 'Free' : 'Day off';
+                : count(d) ? `${count(d)} ${count(d) === 1 ? t('patient') : t('patients')}` : workDays & (1 << weekday) ? t('Free') : 'Day off';
               return (
                 <th key={d} scope="col" aria-current={d === todayIso() ? 'date' : undefined}>
-                  <button type="button" className="board__day" onClick={() => openDay(d)} aria-label={`Open ${formatLongDate(d)}`}>
+                  <button type="button" className="board__day" onClick={() => openDay(d)} aria-label={`${formatDay(d)}: open the day`}>
                     {formatDay(d)}
                   </button>
                   <small>{state}</small>
@@ -614,37 +650,8 @@ function WeekBoard({ days, appointments, off, workDays = 127, openDay }: { days:
   );
 }
 
-const LENGTHS = [30, 60, 90, 120, 150, 180, 210, 240];
 
 /** Clinical lead: how long each kind of visit takes. Used for every new booking, online too. */
-function VisitLengthsCard() {
-  const toast = useToast();
-  const services = useAsync(() => publicApi.services(), [], { keepPrevious: true });
-  async function change(id: string, minutes: number) {
-    try {
-      const s = await doctorApi.setServiceLength(id, minutes);
-      toast(`${s.name} now takes ${s.durationMinutes} minutes`);
-      resetReferenceCache();
-      services.reload();
-    } catch (err) {
-      toast(errorMessage(err), 'error');
-    }
-  }
-  return (
-    <Card title="Visit lengths" subtitle="For the whole clinic. New bookings use them at once; booked appointments keep their length.">
-      <Async state={services} rows={2}>
-        {(list) => (
-          <div className="form-grid">
-            {list.map((s) => (
-              <SelectField key={s.id} label={s.name} value={String(s.durationMinutes)} onChange={(e) => void change(s.id, Number(e.target.value))} options={LENGTHS.map((m) => ({ value: String(m), label: `${m} minutes` }))} />
-            ))}
-          </div>
-        )}
-      </Async>
-    </Card>
-  );
-}
-
 function AvailabilityCard() {
   const toast = useToast();
   const state = useAsync(() => doctorApi.availability(), []);
@@ -734,7 +741,7 @@ export function DoctorFollowUpsPage() {
                         <div className="list__title">
                           {d.patientName} · {d.patientCode}
                         </div>
-                        <div className="list__meta">Last saved {new Date(d.updatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</div>
+                        <div className="list__meta">Last saved {new Date(d.updatedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}</div>
                       </div>
                       <Link className={buttonClass('primary', 'sm')} to={`/doctor/visits/${d.visitId}`}>
                         Continue draft

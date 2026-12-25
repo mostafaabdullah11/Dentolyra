@@ -1,3 +1,4 @@
+import { known } from '../../i18n/text';
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Button, cx } from '../../components/ui/Button';
@@ -129,7 +130,7 @@ function ScanCard({ scan, earlier, onRemove }: { scan: PatientScan; earlier: Pat
           Added by {scan.uploadedBy} · {scan.fileName}
         </p>
         <div className="scan-card__actions">
-          <Link className="btn btn--primary btn--sm" to={`scans/${scan.id}`} aria-label={`Open the ${scan.kindLabel.toLowerCase()} scan of ${formatDate(scan.capturedOn)} in 3D`}>
+          <Link className="btn btn--primary btn--sm" to={`scans/${scan.id}`} aria-label={`Open in 3D: ${known(scan.kindLabel).toLowerCase()} scan of ${formatDate(scan.capturedOn)}`}>
             <Icon name="cube" size={16} /> Open in 3D
           </Link>
           {earlier && (
@@ -141,7 +142,7 @@ function ScanCard({ scan, earlier, onRemove }: { scan: PatientScan; earlier: Pat
             <Icon name="download" size={16} /> Download
           </a>
           {scan.canRemove && (
-            <Button size="sm" variant="ghost" icon={<Icon name="trash" size={16} />} onClick={onRemove} aria-label={`Remove the ${scan.kindLabel.toLowerCase()} scan of ${formatDate(scan.capturedOn)}`}>
+            <Button size="sm" variant="ghost" icon={<Icon name="trash" size={16} />} onClick={onRemove} aria-label={`Remove the ${known(scan.kindLabel).toLowerCase()} scan of ${formatDate(scan.capturedOn)}`}>
               Remove
             </Button>
           )}

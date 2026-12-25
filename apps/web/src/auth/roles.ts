@@ -1,5 +1,6 @@
-/** The only three roles in Dental Clinic. Mirrors Clinic.Domain.Roles on the server. */
-export const ROLES = ['Doctor', 'Reception', 'Patient'] as const;
+/** The only four roles in Dental Clinic. Mirrors Clinic.Domain.Roles on the server. */
+export const ROLES = ['Doctor', 'Reception', 'Manager', 'Patient'] as const;
+export const STAFF_ROLES: Role[] = ['Doctor', 'Reception', 'Manager'];
 export type Role = (typeof ROLES)[number];
 
 export function isRole(value: unknown): value is Role {
@@ -10,6 +11,7 @@ export function isRole(value: unknown): value is Role {
 export const ROLE_HOME: Record<Role, string> = {
   Doctor: '/doctor',
   Reception: '/reception',
+  Manager: '/manager',
   Patient: '/patient',
 };
 

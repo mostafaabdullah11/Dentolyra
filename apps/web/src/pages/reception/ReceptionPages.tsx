@@ -1,17 +1,19 @@
-import { useCallback, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
 import { clinicNow, formatInstant } from '../../data/clinicClock';
 import { addDays, formatDate, formatLongDate, formatTime, greeting, todayIso } from '../../data/dates';
 import { publicApi, receptionApi, timeOffApi } from '../../data/endpoints';
 import type { Appointment, AppointmentStatus, PatientSummary, ReceptionFollowUps } from '../../data/model';
 import { loadReference, useReference, type Reference } from '../../data/useReference';
+import { comma } from '../../i18n/language';
+import { known } from '../../i18n/text';
 import { errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { useInterval } from '../../lib/useInterval';
 import { AppointmentState } from '../../components/domain/AppointmentState';
 import { STATUS_LABEL } from '../../components/domain/StatusBadge';
-import { Button } from '../../components/ui/Button';
+import { Button, buttonClass } from '../../components/ui/Button';
 import { Alert, Card, PageHeader, Person, StatCard } from '../../components/ui/Display';
 import { DateNav } from '../../components/ui/DateNav';
 import { SearchField, SelectField } from '../../components/ui/Field';
@@ -35,6 +37,19 @@ function useReceptionFrame() {
   const dialogs = useReceptionDialogs();
   const [version, setVersion] = useState(0);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
+  // "?open=book&patient=…" from the search: opens the form once, then leaves the address, so reload does not repeat it.
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get('open');
+  const { open } = dialogs;
+  useEffect(() => {
+    if (!wanted) return;
+    const patientId = params.get('patient') ?? undefined;
+    if (wanted === 'register') open({ kind: 'register' });
+    else if (wanted === 'book') open({ kind: 'book', patientId });
+    else if (wanted === 'walk-in') open({ kind: 'book', date: todayIso() });
+    else if (wanted === 'patient' && patientId) open({ kind: 'patient', patientId });
+    setParams({}, { replace: true });
+  }, [wanted, params, open, setParams]);
   const host = ref.data ? <ReceptionDialogs {...dialogs} changed={changed} reference={ref.data} /> : null;
   return { ref, open: dialogs.open, changed, version, host };
 }
@@ -62,7 +77,8 @@ function AppointmentTable({ rows, all = rows, open, changed, caption, empty }: {
               <strong>{a.doctorName}</strong>
               <span className="person__meta">
                 {a.serviceName}
-                {a.room ? ` · ${a.room}` : ''}
+                {a.room ? ` · ${known(a.room)}` : ''}
+                {a.chair ? ` · ${known(a.chair)}` : ''}
               </span>
             </span>
           ),
@@ -88,7 +104,7 @@ export function ReceptionTodayPage() {
     <>
       <PageHeader
         eyebrow={formatLongDate(today)}
-        title={`${greeting()}, ${first ?? ''}`.trim()}
+        title={greeting() + (first ? comma() + first : '')}
         subtitle="Here is what is happening at the clinic today."
         actions={
           <>
@@ -115,7 +131,7 @@ export function ReceptionTodayPage() {
                 <StatCard label="With doctor" value={active.filter((a) => a.status === 'WithDoctor').length} hint="Currently in care" icon="stethoscope" />
                 <StatCard label="Awaiting arrival" value={arrivals.length} hint="Expected later today" icon="clock" />
               </div>
-              <div className="grid-main">
+              <div className="grid-main grid-main--desk">
                 <Card title="Today's appointments" subtitle="Check in arriving patients and hand them to their doctor." padded={false}>
                   <AppointmentTable caption="Today's appointments" rows={appointments} open={frame.open} changed={frame.changed} />
                 </Card>
@@ -264,7 +280,7 @@ export function ReceptionCalendarPage() {
                               // A long visit also fills the rows below its start.
                               const running = !here.length && items.find((a) => a.doctorId === d.id && a.time < t && t < a.endTime && ['Confirmed', 'CheckedIn', 'WithDoctor', 'Completed'].includes(a.status));
                               return (
-                                <td key={d.id}>
+                                <td key={d.id} className={!here.length && !running && !bookable ? 'board__off' : undefined}>
                                   {here.map((a) => (
                                     <button key={a.id} type="button" className={`board__event board__event--${a.status}`} onClick={() => frame.open({ kind: 'details', appointment: a })}>
                                       <strong>{who(a)}</strong>
@@ -293,7 +309,7 @@ export function ReceptionCalendarPage() {
             </Async>
             <div className="card__foot">
               <span className="muted" style={{ fontSize: 'var(--fs-xs)' }}>
-                “+ Book” appears only on genuinely free times inside each doctor's working hours. The server still re-checks every booking.
+                White times are free: point at one, or tab to it, to book it. Striped times are outside working hours or already past. The server re-checks every booking.
               </span>
             </div>
           </Card>
@@ -465,6 +481,8 @@ export function inDays(days: number) {
 /** The handoff back from the doctor: one patient, one next step. */
 function Departure({ a, next, open, changed }: { a: Appointment; next: { date: string; time: string } | null; open: (d: DialogState) => void; changed: () => void }) {
   const { run, busy } = useAppointmentAction(changed);
+  const { session } = useAuth();
+  const canBill = !!session?.user.permissions?.includes('billing.view');
   const done = () => run('out', () => receptionApi.checkOut(a.id, a.version), `${who(a)} is done for today`);
   const asked = a.nextVisitDays;
   const book = () =>
@@ -478,6 +496,11 @@ function Departure({ a, next, open, changed }: { a: Appointment; next: { date: s
         </div>
       </div>
       <span className="actions">
+        {canBill && a.patientId && (
+          <Link className={buttonClass('secondary', 'sm')} to={`/reception/billing/patients/${a.patientId}`} aria-label={`Bill ${who(a)}`}>
+            Bill
+          </Link>
+        )}
         {!next && (
           <Button variant={asked ? 'primary' : 'secondary'} size="sm" onClick={book}>
             Book next visit

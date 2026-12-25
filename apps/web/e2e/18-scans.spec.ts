@@ -69,7 +69,7 @@ test('seeded scans: open in 3D, measure, cut with a profile, compare two visits 
   await expect(newest.getByRole('link', { name: /Compare with/ })).toBeVisible();
 
   // ---- Viewer ----
-  await newest.getByRole('link', { name: /Open the lower jaw scan .* in 3D/ }).click();
+  await newest.getByRole('link', { name: /^Open in 3D: lower jaw scan of/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: /3D scan · lower jaw/ })).toBeVisible();
   await expect(page.getByText('Maya Hassan')).toBeVisible(); // the right patient is always on screen
   const { viewer, stage } = await waitReady(page);

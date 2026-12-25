@@ -1,3 +1,4 @@
+import { known } from '../../i18n/text';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PatientIdentity } from '../../components/domain/Clinical';
@@ -14,6 +15,7 @@ import { downloadScan, formatBytes, formatSize, scanApi, scanFileUrl, type Patie
 import { cutAxis, DEVIATION_STOPS, displayRotation, IDENTITY, projectProfile, type AlignResult, type CutPlane, type Vec3 } from './scanGeometry';
 import { ScanScene, type Measurement, type ScanLook, type ScanStats, type ScanViewName } from './scanScene';
 import { ScanWorkerClient, type LoadedScan } from './scanWorkerClient';
+import { locale } from '../../i18n/language';
 
 /**
  * 3D scan viewer (Phase 3e): one scan, or two of the same patient compared. Lazy-loaded with three.js.
@@ -81,7 +83,7 @@ export default function ScanViewerPage() {
               <div className="scan-head">
                 <PatientIdentity patient={patient} />
                 <h1 className="scan-head__title">
-                  3D scan · {scan.kindLabel.toLowerCase()} · {dateLabel(scan)}
+                  3D scan · {known(scan.kindLabel).toLowerCase()} · {dateLabel(scan)}
                   {other && <span className="scan-head__vs"> compared with {dateLabel(other)}</span>}
                 </h1>
               </div>
@@ -513,7 +515,7 @@ function ScanWorkbench({ scan, other, scans, onCompare }: { scan: PatientScan; o
             className="scan-stage__gl"
             role="img"
             tabIndex={0}
-            aria-label={`3D scan of the ${scan.kindLabel.toLowerCase()}, captured ${dateLabel(scan)}: ${formatSize(scan.size)}, ${scan.triangles.toLocaleString('en-US')} triangles. Arrow keys turn it, plus and minus zoom, Home returns to the overview.`}
+            aria-label={`3D scan of the ${known(scan.kindLabel).toLowerCase()}, captured ${dateLabel(scan)}: ${formatSize(scan.size)}, ${scan.triangles.toLocaleString('en-US')} triangles. Arrow keys turn it, plus and minus zoom, Home returns to the overview.`}
             onKeyDown={onKey}
             data-testid="scan-stage"
           />
@@ -756,7 +758,7 @@ function ScanWorkbench({ scan, other, scans, onCompare }: { scan: PatientScan; o
             <div>
               <dt>Added</dt>
               <dd>
-                {scan.uploadedBy}, {new Date(scan.uploadedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                {scan.uploadedBy}, {new Date(scan.uploadedAt).toLocaleDateString(locale(), { dateStyle: 'medium' })}
               </dd>
             </div>
             {scan.note && (

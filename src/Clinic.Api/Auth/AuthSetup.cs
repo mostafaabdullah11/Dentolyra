@@ -17,6 +17,7 @@ public static class ClinicClaims
     public const string DoctorId = "doctor_id";
     public const string CanProvision = "can_provision";
     public const string MustChangePassword = "must_change_password";
+    public const string MustSetUpTwoStep = "must_set_up_two_step";
 }
 
 public sealed class ClinicSessionOptions
@@ -58,8 +59,11 @@ public static class AuthSetup
             .AddPolicy(Policies.ReceptionOnly, p => p.RequireRole(Roles.Reception))
             .AddPolicy(Policies.PatientOnly, p => p.RequireRole(Roles.Patient))
             .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Doctor, Roles.Reception))
+            .AddPolicy(Policies.AnyStaff, p => p.RequireRole([.. Roles.Staff]))
             .AddPolicy(Policies.StaffProvisioning, p => p.RequireRole(Roles.Doctor).RequireClaim(ClinicClaims.CanProvision, "true"));
 
+        services.AddScoped<StaffPermissions>();
+        services.AddScoped<IAuthorizationHandler, PermissionHandler>();
         return services;
     }
 
@@ -119,6 +123,7 @@ public static class PrincipalExtensions
     public static Guid DoctorId(this ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClinicClaims.DoctorId)!);
     public static bool IsDoctor(this ClaimsPrincipal user) => user.IsInRole(Roles.Doctor);
     public static bool IsReception(this ClaimsPrincipal user) => user.IsInRole(Roles.Reception);
+    public static bool IsManager(this ClaimsPrincipal user) => user.IsInRole(Roles.Manager);
 }
 
 /// <summary>Baseline browser security headers for every response (API and served web app).</summary>
@@ -142,7 +147,8 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
 }
 
 /// <summary>
-/// A staff member signed in with a temporary password may only read their session, change the password or sign out.
+/// A staff member signed in with a temporary password may only read their session, change the password or sign out. When the
+/// clinic requires two-step sign-in, someone without it can only set it up.
 /// </summary>
 public sealed class MustChangePasswordMiddleware(RequestDelegate next)
 {
@@ -155,6 +161,12 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next)
         {
             ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
             return ctx.Response.WriteAsJsonAsync(new { title = "Password change required", detail = "Choose your own password before continuing.", code = "password_change_required" });
+        }
+        if (ctx.User.HasClaim(ClinicClaims.MustSetUpTwoStep, "true") && ctx.Request.Path.StartsWithSegments("/api")
+            && !Allowed.Append("/api/auth/staff/two-step").Any(p => ctx.Request.Path.StartsWithSegments(p)))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return ctx.Response.WriteAsJsonAsync(new { title = "Two-step sign-in required", detail = "Set up two-step sign-in before continuing.", code = "two_step_required" });
         }
         return next(ctx);
     }

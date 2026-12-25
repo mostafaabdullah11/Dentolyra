@@ -16,8 +16,9 @@ import { useToast } from '../../components/ui/Toast';
 import { templateSaveErrors, templateSummary } from '../../features/templates/applyTemplate';
 import { SaveErrors } from '../../features/templates/TemplateDialog';
 import { EXAM, SEVERITY } from '../../features/visit/visitDraft';
+import { locale } from '../../i18n/language';
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 const emptyContent = (): TemplateContent => ({
   complaints: [],

@@ -21,8 +21,13 @@ public sealed class RequestTimings
         public readonly double[] Ring = new double[Samples];
         public int Next, Filled;
         public long Count, Slow, Errors;
-        public double Max;
+        public double Max, Sum;
+        public readonly long[] Buckets = new long[BucketMs.Length];
+        public readonly long[] Classes = new long[6]; // by first digit of the status
     }
+
+    /// <summary>Upper bounds of the latency histogram for the monitoring system.</summary>
+    static readonly double[] BucketMs = [50, 100, 250, 500, 1000, 2500, 5000, 10000];
 
     public sealed record SlowRequest(DateTimeOffset At, string Method, string Route, int Status, double Ms);
 
@@ -40,6 +45,9 @@ public sealed class RequestTimings
             r.Filled = Math.Min(r.Filled + 1, Samples);
             r.Count++;
             if (status >= 500) r.Errors++;
+            r.Sum += ms;
+            r.Classes[Math.Clamp(status / 100, 0, 5)]++;
+            for (var i = 0; i < BucketMs.Length; i++) if (ms <= BucketMs[i]) r.Buckets[i]++;
             if (ms > r.Max) r.Max = ms;
             if (ms >= SlowMs) r.Slow++;
         }
@@ -67,6 +75,28 @@ public sealed class RequestTimings
         }).OrderByDescending(r => r.p95).Take(top).ToList(),
         recentSlow = slow.Reverse().Take(20).ToList(),
     };
+
+    /// <summary>Request counts and latency by route template, in the Prometheus text format. No paths, so no identifiers.</summary>
+    public void WriteTo(System.Text.StringBuilder sb)
+    {
+        static string N(double v) => v.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        var all = routes.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv =>
+        {
+            var space = kv.Key.IndexOf(' ');
+            lock (kv.Value.Gate)
+                return (Labels: $"method=\"{kv.Key[..space]}\",route=\"{kv.Key[(space + 1)..]}\"", kv.Value.Count, kv.Value.Sum, Buckets: (long[])kv.Value.Buckets.Clone(), Classes: (long[])kv.Value.Classes.Clone());
+        }).ToList();
+        sb.Append("# HELP http_requests_total Requests answered, by route and status class.\n# TYPE http_requests_total counter\n");
+        foreach (var r in all)
+            for (var c = 1; c <= 5; c++)
+                if (r.Classes[c] > 0) sb.Append($"http_requests_total{{{r.Labels},status=\"{c}xx\"}} {r.Classes[c]}\n");
+        sb.Append("# HELP http_request_duration_seconds How long requests took.\n# TYPE http_request_duration_seconds histogram\n");
+        foreach (var r in all)
+        {
+            for (var i = 0; i < BucketMs.Length; i++) sb.Append($"http_request_duration_seconds_bucket{{{r.Labels},le=\"{N(BucketMs[i] / 1000)}\"}} {r.Buckets[i]}\n");
+            sb.Append($"http_request_duration_seconds_bucket{{{r.Labels},le=\"+Inf\"}} {r.Count}\nhttp_request_duration_seconds_sum{{{r.Labels}}} {N(r.Sum / 1000)}\nhttp_request_duration_seconds_count{{{r.Labels}}} {r.Count}\n");
+        }
+    }
 
     static double Pct(double[] sorted, double p) => sorted.Length == 0 ? 0 : Math.Round(sorted[Math.Min(sorted.Length - 1, (int)Math.Ceiling(p * sorted.Length) - 1)]);
 }

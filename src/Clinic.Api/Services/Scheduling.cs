@@ -8,10 +8,13 @@ using Npgsql;
 namespace Clinic.Api.Services;
 
 /// <summary>Why a booking could not be saved although its time looked free a moment ago.</summary>
-public enum SlotConflict { DoctorBusy, DoctorAway, PatientBusy }
+public enum SlotConflict { DoctorBusy, DoctorAway, PatientBusy, NoChair }
 
-/// <summary>A booking (<see cref="AppointmentId"/> set) or time off (<see cref="DoctorId"/> null = whole clinic).</summary>
-public sealed record BusySpan(DateTimeOffset Start, DateTimeOffset End, Guid? DoctorId, Guid? AppointmentId);
+/// <summary>
+/// A booking (<see cref="AppointmentId"/> set) or time off (<see cref="DoctorId"/> null = whole clinic). With a <see cref="ChairId"/>
+/// it only says that this chair is taken, by whichever doctor.
+/// </summary>
+public sealed record BusySpan(DateTimeOffset Start, DateTimeOffset End, Guid? DoctorId, Guid? AppointmentId, Guid? ChairId = null);
 
 public sealed record SlotOffer(Guid DoctorId, string Date, string Time);
 
@@ -23,6 +26,8 @@ public sealed class Scheduling(ClinicDbContext db, ClinicTime time)
 {
     public const int MaxDaysAhead = 180;
     private const int SearchDays = 14;
+    /// <summary>Usable chairs where each doctor works, for this request. Empty = the branch does not use chairs.</summary>
+    private readonly Dictionary<Guid, Guid[]> _chairs = [];
 
     private static int Min(TimeOnly t) => t.Hour * 60 + t.Minute;
 
@@ -51,7 +56,21 @@ public sealed class Scheduling(ClinicDbContext db, ClinicTime time)
                 .Where(a => a.PatientId == p && a.StartsAt < end && a.EndsAt > start && AppointmentRules.Active.Contains(a.Status))
                 .Select(a => new BusySpan(a.StartsAt, a.EndsAt, null, a.Id)).ToListAsync());
         busy.AddRange(await TimeOffAsync(doctorIds, start, end));
+        busy.AddRange(await ChairsAsync(doctorIds, start, end));
         return busy;
+    }
+
+    private async Task<List<BusySpan>> ChairsAsync(IReadOnlyCollection<Guid> doctorIds, DateTimeOffset start, DateTimeOffset end)
+    {
+        var places = await db.Doctors.AsNoTracking().Where(d => doctorIds.Contains(d.Id)).Select(d => new { d.Id, d.User.BranchId }).ToListAsync();
+        var branches = places.Select(p => p.BranchId).Distinct().ToList();
+        var chairs = await db.Chairs.AsNoTracking().Where(c => c.Active && branches.Contains(c.BranchId)).Select(c => new { c.Id, c.BranchId }).ToListAsync();
+        foreach (var p in places) _chairs[p.Id] = [.. chairs.Where(c => c.BranchId == p.BranchId).Select(c => c.Id)];
+        if (chairs.Count == 0) return [];
+        var ids = chairs.Select(c => c.Id).ToList();
+        return await db.Appointments.AsNoTracking()
+            .Where(a => a.ChairId != null && ids.Contains(a.ChairId.Value) && a.StartsAt < end && a.EndsAt > start && AppointmentRules.Active.Contains(a.Status))
+            .Select(a => new BusySpan(a.StartsAt, a.EndsAt, null, a.Id, a.ChairId)).ToListAsync();
     }
 
     public Task<List<BusySpan>> TimeOffAsync(IReadOnlyCollection<Guid> doctorIds, DateTimeOffset start, DateTimeOffset end) =>
@@ -63,13 +82,17 @@ public sealed class Scheduling(ClinicDbContext db, ClinicTime time)
 
     public List<TimeOnly> Free(DoctorProfile d, DateOnly date, int minutes, bool reception, IReadOnlyCollection<BusySpan> busy, Guid? ignoreAppointmentId = null)
     {
-        var mine = busy.Where(b => (b.DoctorId is null || b.DoctorId == d.Id) && (ignoreAppointmentId is null || b.AppointmentId != ignoreAppointmentId)).ToList();
+        var others = busy.Where(b => ignoreAppointmentId is null || b.AppointmentId != ignoreAppointmentId).ToList();
+        var mine = others.Where(b => b.ChairId is null && (b.DoctorId is null || b.DoctorId == d.Id)).ToList();
+        var chairs = _chairs.GetValueOrDefault(d.Id, []);
+        var taken = others.Where(b => b.ChairId is not null).ToLookup(b => b.ChairId!.Value);
         var earliest = Earliest(reception);
         return WorkingSlots(d, date, minutes).Where(t =>
         {
             var start = time.ToUtc(date, t);
             var end = start.AddMinutes(minutes);
-            return start > earliest && !mine.Any(b => b.Start < end && b.End > start);
+            return start > earliest && !mine.Any(b => b.Start < end && b.End > start)
+                && (chairs.Length == 0 || chairs.Any(c => !taken[c].Any(b => b.Start < end && b.End > start)));
         }).ToList();
     }
 
@@ -154,6 +177,14 @@ public sealed class Scheduling(ClinicDbContext db, ClinicTime time)
                 db.ChangeTracker.Clear();
                 return SlotConflict.DoctorAway;
             }
+            // It takes place where the doctor works when it is booked, or moved to another doctor.
+            if (db.Entry(a) is var entry && (entry.State == EntityState.Added || entry.Property(x => x.DoctorId).IsModified))
+                a.BranchId = await db.Doctors.Where(d => d.Id == a.DoctorId).Select(d => d.User.BranchId).FirstAsync();
+            if (AppointmentRules.Active.Contains(a.Status) && await SeatAsync(a) is { } full)
+            {
+                db.ChangeTracker.Clear();
+                return full;
+            }
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return null;
@@ -163,6 +194,60 @@ public sealed class Scheduling(ClinicDbContext db, ClinicTime time)
             db.ChangeTracker.Clear();
             return conflict;
         }
+    }
+
+    /// <summary>
+    /// Gives the booking a chair: the one it has, the doctor's usual one, or any other that is free. Bookings at one branch wait
+    /// for each other here, so the last free chair is given once.
+    /// </summary>
+    private async Task<SlotConflict?> SeatAsync(Appointment a)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"chairs:" + a.BranchId}, 0))");
+        var chairs = await db.Chairs.AsNoTracking().Where(c => c.BranchId == a.BranchId && c.Active).OrderBy(c => c.SortOrder).ThenBy(c => c.Name).Select(c => c.Id).ToListAsync();
+        if (chairs.Count == 0)
+        {
+            a.ChairId = null;
+            return null;
+        }
+        var taken = await db.Appointments.Where(x => x.Id != a.Id && x.ChairId != null && x.StartsAt < a.EndsAt && x.EndsAt > a.StartsAt && AppointmentRules.Active.Contains(x.Status))
+            .Select(x => x.ChairId!.Value).ToListAsync();
+        var usual = await db.Doctors.Where(d => d.Id == a.DoctorId).Select(d => d.ChairId).FirstAsync();
+        var moved = db.Entry(a).Property(x => x.DoctorId).IsModified; // a moved booking goes to the new doctor's chair
+        var order = new[] { moved ? null : a.ChairId, usual }.OfType<Guid>().Where(chairs.Contains).Concat(chairs);
+        var chair = order.Where(c => !taken.Contains(c)).Select(c => (Guid?)c).FirstOrDefault();
+        var entry = db.Entry(a);
+        var newTime = entry.State == EntityState.Added || moved || entry.Property(x => x.StartsAt).IsModified;
+        // Someone who is already here (check-in) is not sent away because every chair is taken: Reception sees "no chair".
+        if (chair is null && newTime) return SlotConflict.NoChair;
+        a.ChairId = chair;
+        return null;
+    }
+
+    /// <summary>
+    /// Gives a chair to every future booking of a branch that has none (after chairs were added, or one was taken out of use).
+    /// Returns how many still have none because all chairs are taken at that time; Reception moves those.
+    /// </summary>
+    public async Task<int> SeatFutureAsync(Guid branchId)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"chairs:" + branchId}, 0))");
+        var now = time.UtcNow;
+        var chairs = await db.Chairs.AsNoTracking().Where(c => c.BranchId == branchId && c.Active).OrderBy(c => c.SortOrder).ThenBy(c => c.Name).Select(c => c.Id).ToListAsync();
+        var booked = await db.Appointments.Include(a => a.Doctor).Where(a => a.BranchId == branchId && a.EndsAt > now && AppointmentRules.Active.Contains(a.Status)).OrderBy(a => a.StartsAt).ToListAsync();
+        foreach (var a in booked.Where(a => a.ChairId is { } c && !chairs.Contains(c))) a.ChairId = null;
+        if (chairs.Count == 0)
+        {
+            await db.SaveChangesAsync();
+            return 0;
+        }
+        var without = 0;
+        foreach (var a in booked.Where(a => a.ChairId is null))
+        {
+            var free = chairs.Where(c => !booked.Any(o => o != a && o.ChairId == c && o.StartsAt < a.EndsAt && o.EndsAt > a.StartsAt)).ToList();
+            if (free.Count == 0) without++;
+            else a.ChairId = a.Doctor.ChairId is { } usual && free.Contains(usual) ? usual : free[0];
+        }
+        await db.SaveChangesAsync();
+        return without;
     }
 
     /// <summary>Reads the database's answer: which overlap guard refused the change. Null = another kind of error.</summary>
@@ -175,6 +260,7 @@ public sealed class Scheduling(ClinicDbContext db, ClinicTime time)
             {
                 { ConstraintName: "ux_appointments_active_slot" or "ex_appointments_doctor_overlap" } => SlotConflict.DoctorBusy,
                 { ConstraintName: "ex_appointments_patient_overlap" } => SlotConflict.PatientBusy,
+                { ConstraintName: "ex_appointments_chair_overlap" } => SlotConflict.NoChair,
                 // One doctor's bookings are serialised, so only two bookings of the same patient can wait for each other here.
                 { SqlState: PostgresErrorCodes.DeadlockDetected } => SlotConflict.PatientBusy,
                 _ => null,

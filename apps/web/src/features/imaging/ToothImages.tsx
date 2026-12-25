@@ -28,9 +28,9 @@ export function ToothImages({ patientId, tooth, newTab = false }: { patientId: s
         <ul className="tooth-images__list">
           {withTooth.slice(0, 6).map((i) => (
             <li key={i.id}>
-              <Link to={href(i)} {...target} title={`${i.kindLabel}, ${formatDate(i.takenOn)}`} aria-label={`Open ${i.kindLabel} of ${formatDate(i.takenOn)}${newTab ? ' in a new tab' : ''}`}>
+              <Link to={href(i)} {...target} title={`${i.kindLabel}, ${formatDate(i.takenOn)}`} aria-label={newTab ? `${shortKind(i)} ${formatDate(i.takenOn)}: open the image in a new tab` : `${shortKind(i)} ${formatDate(i.takenOn)}: open the image`}>
                 <Thumb image={i} />
-                <span>{shortKind(i)}</span>
+                <span>{shortKind(i)}</span>{' '}
                 <small>{formatDate(i.takenOn)}</small>
               </Link>
             </li>

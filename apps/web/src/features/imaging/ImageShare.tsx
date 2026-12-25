@@ -1,3 +1,4 @@
+import { known } from '../../i18n/text';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
@@ -8,6 +9,7 @@ import { useToast } from '../../components/ui/Toast';
 import { formatDate } from '../../data/dates';
 import { ApiError, errorMessage } from '../../lib/api';
 import { imagingApi, SHARE_NOTE_MAX, SHARE_NOTE_MIN, teethLabel, type ImageShareRecord, type PatientImage } from './imagingApi';
+import { locale } from '../../i18n/language';
 
 /**
  * Sharing chosen images with the patient (Phase 4d), doctor side: the share dialog with a wording check, and the list
@@ -16,7 +18,7 @@ import { imagingApi, SHARE_NOTE_MAX, SHARE_NOTE_MIN, teethLabel, type ImageShare
 
 /* ---------------- Wording check (a fixed word list, not AI) ---------------- */
 
-/** Clinical words a patient may not know, with everyday wording. Matched as whole words, any case. */
+/** Clinical words a patient may not know, with everyday wording. Matched as whole words, any case. i18n: as is (it checks the English note). */
 const PLAIN_WORDS: [RegExp, string, string][] = [
   [/\bcari(?:es|ous)\b/i, 'caries', 'decay'],
   [/\bradiolucen(?:cy|cies|t)\b/i, 'radiolucency', 'darker area on the X-ray'],
@@ -228,7 +230,7 @@ export function ShareDialog({
 
 /* ---------------- Shares of one image ---------------- */
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' });
 
 export function ShareStatus({ share }: { share: ImageShareRecord }) {
   if (share.withdrawnAt) return <Badge tone="neutral">Withdrawn</Badge>;
@@ -287,7 +289,7 @@ export function ImageShares({
                 <blockquote className="image-shares__note">{s.note}</blockquote>
                 <p className="field__hint">
                   {s.sharedBy} · {shortDate(s.sharedAt)}
-                  {s.compareImageId && (s.imageId === image.id ? ` · shown with the ${pair ? `${pair.kindLabel.toLowerCase()} of ${formatDate(pair.takenOn)}` : 'earlier image'} as before` : ` · shown as “before” for the ${pair ? `${pair.kindLabel.toLowerCase()} of ${formatDate(pair.takenOn)}` : 'later image'}`)}
+                  {s.compareImageId && (s.imageId === image.id ? ` · shown with the ${pair ? `${known(pair.kindLabel).toLowerCase()} of ${formatDate(pair.takenOn)}` : 'earlier image'} as before` : ` · shown as “before” for the ${pair ? `${known(pair.kindLabel).toLowerCase()} of ${formatDate(pair.takenOn)}` : 'later image'}`)}
                   {s.annotationVersion ? ` · measurements version ${s.annotationVersion}` : ''}
                 </p>
                 {s.withdrawnAt && (

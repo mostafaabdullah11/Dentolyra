@@ -1,3 +1,4 @@
+import { known } from '../../i18n/text';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { PatientIdentity } from '../../components/domain/Clinical';
@@ -25,6 +26,7 @@ import { ImageShares, ShareDialog } from './ImageShare';
 import { formatBytes, imageFileUrl, imageThumbUrl, imagingApi, teethLabel, type AnnotationVersion, type PatientImage } from './imagingApi';
 import { createRenderer, type Renderer, type RendererKind } from './renderer';
 import { cssTransform, insideImage, screenToImage, type Pt } from './viewTransform';
+import { locale } from '../../i18n/language';
 
 /**
  * Image viewer (Phase 4): one radiograph or photo at a time, decoded in the browser (DICOM included). Contrast
@@ -51,7 +53,7 @@ interface View {
 type Prompt = { tool: 'arrow' | 'note' | 'calibrate'; points: Pt[] };
 
 /** A moment (UTC from the server) in the reader's locale, like the scan viewer. */
-const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+const stamp = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 16;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
@@ -622,7 +624,7 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
                 <Link
                   className={cx('btn btn--ghost btn--sm', !image.shareable && 'image-toolbar__end')}
                   to={compareUrl(patientId, image, compareWith)}
-                  aria-label={`Compare with the ${compareWith.kindLabel.toLowerCase()} of ${formatDate(compareWith.takenOn)}`}
+                  aria-label={`Compare with the ${known(compareWith.kindLabel).toLowerCase()} of ${formatDate(compareWith.takenOn)}`}
                   title={`Compare with ${formatDate(compareWith.takenOn)}`}
                 >
                   <Icon name="compare" size={16} /> <span className="image-toolbar__label">Compare</span>

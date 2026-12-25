@@ -37,7 +37,7 @@ public static partial class RecordQuestion
         Rule(@"\b(?:medicines?|medications?|drugs?|tablets?|pills?|takes?|taking)\b|blood thinner|ادويه|دواء|دوا(?!\p{L})|(?:بياخد|بتاخد|بياخذ|ياخذ|تاخذ)", Topics.Medicine),
         Rule(@"medical (?:history|condition|problem)|\b(?:conditions?|diseases?|illness(?:es)?|chronic|comorbid\w*|health problems?)\b|امراض|مرض|مزمن|تاريخ مرضي|التاريخ (?:الطبي|المرضي)", Topics.Condition, Topics.HistoryNote),
         Rule(@"\b(?:visits?|visited|came|seen|last time|previously|encounters?)\b|زيار|المره اللي فاتت|جه قبل", Topics.Visit),
-        Rule(@"\b(?:treated|performed|completed|done|carried out|worked on|received)\b|treatments? (?:so far|has|have|did)|اتعالج|اتعمل|معمول|اتحش|العلاجات اللي", Topics.Done),
+        Rule(@"\b(?:treated|performed|completed|done|carried out|worked on|received)\b|treatments? (?:so far|has|have|did)|اتعالج|اتعمل|معمول|اتحش|العلاجات اللي|تم (?:علاج|عمل|تنفيذ|حشو|خلع)|عولج|اجري", Topics.Done),
         Rule(@"\b(?:planned|plans?|upcoming|outstanding|remaining|pending|still (?:to|need\w*)|to do|left to|next steps?|unfinished)\b|خطه|مخطط|هيتعمل|باقي|المتبقي|ناقص يتعمل", Topics.Planned, Topics.Consent),
         Rule(@"\bprescri\w+|روشته|وصف|اتكتب", Topics.Prescription),
         Rule(@"\brefer\w*|تحويل|محول|اتحول", Topics.Referral),

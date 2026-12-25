@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { known } from '../../i18n/text';
 import type { Examination, VisitDetail } from '../../data/endpoints';
 import type { MedicalHistory } from '../../data/model';
 import { EXAM, examIsEmpty, type VisitDraft } from './visitDraft';
@@ -12,21 +13,21 @@ export function examLines(e: Examination): { label: string; value: string }[] {
   const vitals = [e.bpSystolic != null && e.bpDiastolic != null && `BP ${e.bpSystolic}/${e.bpDiastolic} mmHg`, e.pulse != null && `pulse ${e.pulse}/min`].filter(Boolean);
   rows.push({ label: 'Vital signs', value: vitals.length ? vitals.join(', ') : 'Not recorded' });
   const extra = [
-    e.facialSymmetry && `Facial symmetry: ${e.facialSymmetry}`,
-    e.tmj && `TMJ: ${e.tmj}`,
-    e.lymphNodes && `Lymph nodes: ${e.lymphNodes}`,
+    e.facialSymmetry && `Facial symmetry: ${known(e.facialSymmetry)}`,
+    e.tmj && `TMJ: ${known(e.tmj)}`,
+    e.lymphNodes && `Lymph nodes: ${known(e.lymphNodes)}`,
     e.maxOpeningMm != null && `Max. opening ${e.maxOpeningMm} mm`,
     e.extraOralNote?.trim(),
   ].filter(Boolean);
   rows.push({ label: 'Extra-oral', value: extra.length ? extra.join('; ') : 'Not examined' });
   if (e.softTissue.length === 0) rows.push({ label: 'Soft tissues', value: 'Not examined' });
   else {
-    const abnormal = e.softTissue.filter((t) => t.status === 'Abnormal').map((t) => `${t.site}: ${t.note}`);
-    const normal = e.softTissue.filter((t) => t.status === 'Normal').map((t) => t.site);
+    const abnormal = e.softTissue.filter((t) => t.status === 'Abnormal').map((t) => `${known(t.site)}: ${t.note}`);
+    const normal = e.softTissue.filter((t) => t.status === 'Normal').map((t) => known(t.site));
     const missing = EXAM.softTissueSites.filter((s) => !e.softTissue.some((t) => t.site === s));
     rows.push({
       label: 'Soft tissues',
-      value: [abnormal.join('; '), normal.length && `No abnormality: ${normal.join(', ')}`, missing.length && `Not examined: ${missing.join(', ')}`].filter(Boolean).join('. '),
+      value: [abnormal.join('; '), normal.length && `No abnormality: ${normal.join(', ')}`, missing.length && `Not examined: ${missing.map((s) => known(s)).join(', ')}`].filter(Boolean).join('. '),
     });
   }
   rows.push({ label: 'Oral hygiene', value: e.oralHygiene ?? 'Not recorded' });
@@ -86,7 +87,7 @@ export function SoapNote({ draft, history, visit, forms = [] }: { draft: VisitDr
           ...(examIsEmpty(draft.examination) ? [{ label: 'Examination', value: 'Not recorded' }] : examLines(draft.examination)),
           ...perioRows(draft),
           { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
-          { label: 'Dental chart', value: draft.toothFindings.length ? draft.toothFindings.map((f) => `${f.tooth}: ${f.finding}${f.note ? ` (${f.note})` : ''}`).join('; ') : 'No tooth findings' },
+          { label: 'Dental chart', value: draft.toothFindings.length ? draft.toothFindings.map((f) => `${f.tooth}: ${known(f.finding)}${f.note ? ` (${f.note})` : ''}`).join('; ') : 'No tooth findings' },
         ]}
       />
       <Block
@@ -105,10 +106,10 @@ export function SoapNote({ draft, history, visit, forms = [] }: { draft: VisitDr
         letter="P"
         title="Plan"
         rows={[
-          { label: 'Treatment', value: draft.plan.length ? draft.plan.map((p) => `${p.status === 'Completed' ? 'Performed' : 'Planned'}: ${p.procedure}${tooth(p.tooth)}`).join('; ') : 'None' },
-          ...(done.length ? [{ label: 'Completed from earlier plan', value: done.map((s) => `${s!.procedure}${tooth(s!.tooth)}`).join('; ') }] : []),
+          { label: 'Treatment', value: draft.plan.length ? draft.plan.map((p) => (p.status === 'Completed' ? `Performed: ${known(p.procedure)}${tooth(p.tooth)}` : `Planned: ${known(p.procedure)}${tooth(p.tooth)}`)).join('; ') : 'None' },
+          ...(done.length ? [{ label: 'Completed from earlier plan', value: done.map((s) => `${known(s!.procedure)}${tooth(s!.tooth)}`).join('; ') }] : []),
           { label: 'Prescription', value: draft.prescriptions.length ? draft.prescriptions.map((p) => `${p.medication} — ${p.instructions}`).join('; ') : 'None' },
-          { label: 'Referral', value: draft.referrals.length ? draft.referrals.map((r) => r.destination + (r.reason ? ` (${r.reason})` : '')).join('; ') : 'None' },
+          { label: 'Referral', value: draft.referrals.length ? draft.referrals.map((r) => known(r.destination) + (r.reason ? ` (${r.reason})` : '')).join('; ') : 'None' },
           ...(draft.notes.trim() ? [{ label: 'Clinical notes', value: draft.notes }] : []),
         ]}
       />

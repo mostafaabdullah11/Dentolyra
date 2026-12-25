@@ -10,6 +10,10 @@ export interface SessionUser {
   canProvisionStaff: boolean;
   /** Signed in with a temporary password: must choose their own before working. */
   mustChangePassword?: boolean;
+  /** The clinic requires two-step sign-in and this account has not set it up yet. */
+  mustSetUpTwoStep?: boolean;
+  /** Business permissions (Phase 8), read from the server at sign-in. Navigation only: the API checks every one again. */
+  permissions?: string[];
 }
 
 export interface Session {
@@ -23,7 +27,11 @@ interface AuthState {
   /** undefined while the initial session check runs. */
   session: Session | null | undefined;
   endedReason: SignOutReason | null;
-  signInStaff: (email: string, password: string) => Promise<Session>;
+  /** Signs in, or answers with a ticket when a second step is needed. */
+  signInStaff: (email: string, password: string) => Promise<Session | { ticket: string }>;
+  signInStaffCode: (ticket: string, code: string) => Promise<Session>;
+  /** Takes over a session the server has just issued (after setting up two-step sign-in). */
+  acceptSession: (session: Session) => Session;
   requestPatientCode: (email: string) => Promise<{ message: string; retryAfterSeconds: number | null }>;
   verifyPatientCode: (email: string, code: string) => Promise<Session>;
   signOut: (reason?: SignOutReason) => Promise<void>;
@@ -64,7 +72,15 @@ export function AuthProvider({ children, initialSession }: { children: ReactNode
   }, []);
 
   const signInStaff = useCallback(
-    async (email: string, password: string) => accept(await api.post<Session>('/api/auth/staff/login', { email, password }, { quiet401: true })),
+    async (email: string, password: string) => {
+      const r = await api.post<Session | { twoStep: true; ticket: string }>('/api/auth/staff/login', { email, password }, { quiet401: true });
+      return 'ticket' in r ? { ticket: r.ticket } : accept(r);
+    },
+    [accept],
+  );
+
+  const signInStaffCode = useCallback(
+    async (ticket: string, code: string) => accept(await api.post<Session>('/api/auth/staff/login/code', { ticket, code }, { quiet401: true })),
     [accept],
   );
 
@@ -116,8 +132,8 @@ export function AuthProvider({ children, initialSession }: { children: ReactNode
   }, [session, signOut]);
 
   const value = useMemo(
-    () => ({ session, endedReason, signInStaff, requestPatientCode, verifyPatientCode, signOut, changePassword }),
-    [session, endedReason, signInStaff, requestPatientCode, verifyPatientCode, signOut, changePassword],
+    () => ({ session, endedReason, signInStaff, signInStaffCode, acceptSession: accept, requestPatientCode, verifyPatientCode, signOut, changePassword }),
+    [session, endedReason, signInStaff, signInStaffCode, accept, requestPatientCode, verifyPatientCode, signOut, changePassword],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

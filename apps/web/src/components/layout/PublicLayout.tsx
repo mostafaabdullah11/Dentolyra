@@ -4,6 +4,8 @@ import { useAuth } from '../../auth/AuthContext';
 import { homeFor } from '../../auth/roles';
 import { buttonClass } from '../ui/Button';
 import { Icon } from '../ui/Icon';
+import { LanguageSwitch } from '../ui/LanguageSwitch';
+import { ThemeSwitch } from '../ui/ThemeSwitch';
 import { Logo } from '../ui/Logo';
 import { useDemoMode } from '../../data/clinicClock';
 
@@ -53,6 +55,10 @@ export function PublicLayout() {
               </Link>
             ))}
             <div className="public-nav__actions">
+              <div className="public-nav__prefs">
+                <ThemeSwitch />
+                <LanguageSwitch />
+              </div>
               {session ? (
                 <Link className={buttonClass('secondary')} to={homeFor(session.user.role)}>
                   My workspace
@@ -75,7 +81,7 @@ export function PublicLayout() {
       <footer className="public-footer">
         <div className="public-container public-footer__inner">
           <div>
-            <Logo subtitle="Personalised dental care" />
+            <Logo subtitle="Patient-centred dentistry" />
             <p style={{ marginTop: 'var(--sp-3)', fontSize: 'var(--fs-sm)', maxWidth: '40ch' }}>
               Thoughtful dental care, simple appointments and connected patient experiences. A university clinical
               system using synthetic data only.

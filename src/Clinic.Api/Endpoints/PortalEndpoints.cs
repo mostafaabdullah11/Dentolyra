@@ -19,11 +19,11 @@ public static class PortalEndpoints
     {
         var g = app.MapGroup("/api/portal").RequireAuthorization(Policies.PatientOnly);
 
-        g.MapGet("/me", async (HttpContext http, ClinicDbContext db) =>
+        g.MapGet("/me", async (HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
             var account = await db.PortalAccounts.AsNoTracking().FirstAsync(a => a.Id == http.User.SubjectId());
-            var links = await LinkedPatients(db, account.Id)
-                .Select(l => new { patientId = l.PatientId, l.Patient.FullName, l.Patient.Code, l.Relationship }).ToListAsync();
+            var links = await LinkedPatients(db, account.Id, time)
+                .Select(l => new { patientId = l.PatientId, l.Patient.FullName, l.Patient.Code, l.Relationship, l.PersonName, l.EndsAt }).ToListAsync();
             return Results.Ok(new
             {
                 email = account.Email,
@@ -35,7 +35,7 @@ public static class PortalEndpoints
         g.MapGet("/appointments", async (HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
             var account = await db.PortalAccounts.AsNoTracking().FirstAsync(a => a.Id == http.User.SubjectId());
-            var linked = await LinkedPatients(db, account.Id).Select(l => l.PatientId).ToListAsync();
+            var linked = await LinkedPatients(db, account.Id, time).Select(l => l.PatientId).ToListAsync();
             var list = await db.Appointments.AsNoTracking().Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Service).Include(a => a.Patient)
                 .Where(a => (a.PatientId != null && linked.Contains(a.PatientId.Value)) || a.ContactEmail == account.Email)
                 .OrderBy(a => a.StartsAt).ToListAsync();
@@ -77,7 +77,7 @@ public static class PortalEndpoints
             a.EndsAt = a.StartsAt.AddMinutes(service.DurationMinutes);
             if (body.PatientId is { } pid)
             {
-                if (!await IsLinked(db, account.Id, pid)) return Results.Forbid();
+                if (!await IsLinked(db, account.Id, pid, time)) return Results.Forbid();
                 var p = await db.Patients.AsNoTracking().FirstAsync(x => x.Id == pid);
                 (a.PatientId, a.ContactName, a.ContactPhone) = (pid, p.FullName, p.Phone);
             }
@@ -106,7 +106,7 @@ public static class PortalEndpoints
 
         g.MapPost("/appointments/{id:guid}/reschedule", async (Guid id, PortalRescheduleRequest body, HttpContext http, ClinicDbContext db, ClinicTime time, Scheduling scheduling) =>
         {
-            var a = await OwnAppointment(db, http.User, id);
+            var a = await OwnAppointment(db, http.User, id, time);
             if (a is null) return Results.NotFound();
             if (a.Status != AppointmentStatus.Confirmed || a.StartsAt <= time.UtcNow)
                 return Results.Problem("Only upcoming confirmed appointments can be changed online. Please call the clinic.", statusCode: 409, title: "Cannot change");
@@ -120,7 +120,7 @@ public static class PortalEndpoints
 
         g.MapPost("/appointments/{id:guid}/cancel", async (Guid id, PortalCancelRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            var a = await OwnAppointment(db, http.User, id);
+            var a = await OwnAppointment(db, http.User, id, time);
             if (a is null) return Results.NotFound();
             if (string.IsNullOrWhiteSpace(body.Reason)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["Choose a reason."] });
             if (a.Status != AppointmentStatus.Confirmed || a.StartsAt <= time.UtcNow)
@@ -136,7 +136,7 @@ public static class PortalEndpoints
         // "I'm here": tells Reception the patient has arrived. It does not check anyone in; Reception still does that in person.
         g.MapPost("/appointments/{id:guid}/arrived", async (Guid id, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            var a = await OwnAppointment(db, http.User, id);
+            var a = await OwnAppointment(db, http.User, id, time);
             if (a is null) return Results.NotFound();
             if (a.Status == AppointmentStatus.Confirmed && a.ArrivalReportedAt is not null) return Results.NoContent();
             if (!CanReportArrival(a, time))
@@ -152,7 +152,7 @@ public static class PortalEndpoints
         // Published care only: shared items from signed visits of a linked chart.
         g.MapGet("/care", async (Guid patientId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            if (!await IsLinked(db, http.User.SubjectId(), patientId)) return Results.Forbid();
+            if (!await IsLinked(db, http.User.SubjectId(), patientId, time)) return Results.Forbid();
             var signed = db.Visits.Where(v => v.PatientId == patientId && v.Status == VisitStatus.Signed);
             var steps = await db.TreatmentSteps.AsNoTracking().Where(t => t.SharedWithPatient)
                 .Join(signed, t => t.VisitId, v => v.Id, (t, v) => new { t.Id, t.Procedure, t.Tooth, status = t.Status.ToString(), v.SignedAt, doctorName = v.Doctor.User.FullName })
@@ -201,7 +201,7 @@ public static class PortalEndpoints
 
         g.MapGet("/prescriptions", async (Guid patientId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            if (!await IsLinked(db, http.User.SubjectId(), patientId)) return Results.Forbid();
+            if (!await IsLinked(db, http.User.SubjectId(), patientId, time)) return Results.Forbid();
             var list = await db.Prescriptions.AsNoTracking()
                 .Where(p => p.PatientId == patientId && p.SharedWithPatient && p.PublishedAt != null)
                 .Join(db.Visits.Where(v => v.Status == VisitStatus.Signed), p => p.VisitId, v => v.Id, (p, v) => new { p.Id, p.Medication, p.Instructions, p.PublishedAt, doctorName = v.Doctor.User.FullName })
@@ -211,11 +211,21 @@ public static class PortalEndpoints
             return Results.Ok(list.Select(p => new { p.Id, p.Medication, p.Instructions, date = time.Date(p.PublishedAt!.Value), p.doctorName }));
         });
 
-        g.MapGet("/profile", async (Guid patientId, HttpContext http, ClinicDbContext db) =>
+        g.MapGet("/profile", async (Guid patientId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            if (!await IsLinked(db, http.User.SubjectId(), patientId)) return Results.Forbid();
+            if (!await IsLinked(db, http.User.SubjectId(), patientId, time)) return Results.Forbid();
             var p = await db.Patients.AsNoTracking().FirstAsync(x => x.Id == patientId);
             return Results.Ok(p.ToDto(includeContact: true)); // the patient's own contact details
+        });
+
+        // Everyone who can open this record online, so a patient can notice access that should end.
+        g.MapGet("/access", async (Guid patientId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            if (!await IsLinked(db, http.User.SubjectId(), patientId, time)) return Results.Forbid();
+            var me = http.User.SubjectId();
+            var rows = await db.PortalLinks.AsNoTracking().Where(l => l.PatientId == patientId && l.RevokedAt == null && (l.EndsAt == null || l.EndsAt > time.UtcNow))
+                .Join(db.PortalAccounts, l => l.PortalAccountId, a => a.Id, (l, a) => new { l.Relationship, l.PersonName, a.Email, l.VerifiedAt, l.EndsAt, mine = a.Id == me }).ToListAsync();
+            return Results.Ok(rows.Select(r => new { r.Relationship, r.PersonName, email = r.mine ? r.Email : Mask(r.Email), since = time.Date(r.VerifiedAt), until = r.EndsAt is { } e ? time.Date(e.AddTicks(-10)) : null, r.mine }));
         });
 
         g.MapPut("/preferences", async (PreferencesRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
@@ -233,17 +243,41 @@ public static class PortalEndpoints
     private static bool CanReportArrival(Appointment a, ClinicTime time) =>
         a.Status == AppointmentStatus.Confirmed && a.ArrivalReportedAt is null && time.LocalDate(a.StartsAt) == time.Today && a.StartsAt.AddHours(-2) <= time.UtcNow;
 
-    private static IQueryable<PortalIdentityLink> LinkedPatients(ClinicDbContext db, Guid accountId) =>
-        db.PortalLinks.AsNoTracking().Include(l => l.Patient).Where(l => l.PortalAccountId == accountId && l.RevokedAt == null);
+    /// <summary>jo…@example.test: enough to recognise an address, not to learn it.</summary>
+    private static string Mask(string email) => email.IndexOf('@') is > 0 and var at ? $"{email[..Math.Min(2, at)]}…{email[at..]}" : "…";
 
-    internal static Task<bool> IsLinked(ClinicDbContext db, Guid accountId, Guid patientId) =>
-        db.PortalLinks.AnyAsync(l => l.PortalAccountId == accountId && l.PatientId == patientId && l.RevokedAt == null);
+    private static IQueryable<PortalIdentityLink> LinkedPatients(ClinicDbContext db, Guid accountId, ClinicTime time)
+    {
+        var now = time.UtcNow;
+        return db.PortalLinks.AsNoTracking().Include(l => l.Patient).Where(l => l.PortalAccountId == accountId && l.RevokedAt == null && (l.EndsAt == null || l.EndsAt > now));
+    }
+
+    /// <summary>The staff-verified access of this account to this record, unless it was taken away or has ended.</summary>
+    internal static Task<PortalIdentityLink?> LinkAsync(ClinicDbContext db, Guid accountId, Guid patientId, ClinicTime time) =>
+        LinkedPatients(db, accountId, time).FirstOrDefaultAsync(l => l.PatientId == patientId);
+
+    internal static async Task<bool> IsLinked(ClinicDbContext db, Guid accountId, Guid patientId, ClinicTime time) =>
+        await LinkAsync(db, accountId, patientId, time) is not null;
+
+    /// <summary>Someone can open this record online now.</summary>
+    internal static Task<bool> HasPortal(ClinicDbContext db, Guid patientId, ClinicTime time)
+    {
+        var now = time.UtcNow;
+        return db.PortalLinks.AnyAsync(l => l.PatientId == patientId && l.RevokedAt == null && (l.EndsAt == null || l.EndsAt > now));
+    }
+
+    /// <summary>Someone with portal access agreed to an email when a message or a form is waiting.</summary>
+    internal static Task<bool> EmailsOn(ClinicDbContext db, Guid patientId, ClinicTime time)
+    {
+        var now = time.UtcNow;
+        return db.PortalAccounts.AnyAsync(p => p.ClinicUpdates && db.PortalLinks.Any(l => l.PortalAccountId == p.Id && l.PatientId == patientId && l.RevokedAt == null && (l.EndsAt == null || l.EndsAt > now)));
+    }
 
     /// <summary>An appointment the patient may manage: linked chart, or booked with their verified email.</summary>
-    private static async Task<Appointment?> OwnAppointment(ClinicDbContext db, ClaimsPrincipal user, Guid id)
+    private static async Task<Appointment?> OwnAppointment(ClinicDbContext db, ClaimsPrincipal user, Guid id, ClinicTime time)
     {
         var account = await db.PortalAccounts.AsNoTracking().FirstAsync(a => a.Id == user.SubjectId());
-        var linked = await LinkedPatients(db, account.Id).Select(l => l.PatientId).ToListAsync();
+        var linked = await LinkedPatients(db, account.Id, time).Select(l => l.PatientId).ToListAsync();
         return await db.Appointments.Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Service).Include(a => a.Patient)
             .FirstOrDefaultAsync(a => a.Id == id && ((a.PatientId != null && linked.Contains(a.PatientId.Value)) || a.ContactEmail == account.Email));
     }

@@ -5,9 +5,10 @@ import { itemTitle, measure, TOOL_INFO, type AnnotationContent, type Scale } fro
 import type { DraftTool } from './AnnotationLayer';
 import type { AnnotationHistory, AnnotationVersion } from './imagingApi';
 import { GAMMA_MAX, GAMMA_MIN, type RendererKind } from './renderer';
+import { locale } from '../../i18n/language';
 
 /** A moment (UTC from the server) in the reader's locale. */
-const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+const stamp = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 const TOOLS: DraftTool[] = ['length', 'angle', 'boneLevel', 'arrow', 'note', 'calibrate'];
 

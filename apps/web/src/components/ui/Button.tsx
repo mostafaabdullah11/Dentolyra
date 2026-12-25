@@ -45,7 +45,7 @@ export function Button({
       {...rest}
     >
       {loading ? <span className="spinner" aria-hidden="true" /> : icon}
-      {children !== undefined && <span>{loading && loadingLabel ? loadingLabel : children}</span>}
+      {children !== undefined && <span className="btn__label">{loading && loadingLabel ? loadingLabel : children}</span>}
       {!loading && iconAfter}
     </button>
   );

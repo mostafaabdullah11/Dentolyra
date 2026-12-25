@@ -29,7 +29,7 @@ public static class SpecialtyEndpoints
             if (!await Clinical.CanAccessPatient(db, http.User, id, time.UtcNow)) return Results.Forbid();
             var records = await SpecialtyRecords.LoadAsync(db, id, viewerUserId: http.User.SubjectId());
             // For a child's care: whether Reception checked a guardian's identity. No name or contact detail is stored for them.
-            var guardian = await db.PortalLinks.Where(l => l.PatientId == id && l.Relationship == "Guardian" && l.RevokedAt == null).MaxAsync(l => (DateTimeOffset?)l.VerifiedAt);
+            var guardian = await db.PortalLinks.Where(l => l.PatientId == id && l.Relationship != PortalRelationship.Self && l.RevokedAt == null && (l.EndsAt == null || l.EndsAt > time.UtcNow)).MaxAsync(l => (DateTimeOffset?)l.VerifiedAt);
             AuditLog.Add(db, http.User, "PatientSpecialtiesViewed", "Patient", id);
             await db.SaveChangesAsync();
             return Results.Ok(new

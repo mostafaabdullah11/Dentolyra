@@ -30,8 +30,11 @@ public static class PublicEndpoints
             }));
 
         pub.MapGet("/doctors", async (ClinicDbContext db) =>
-            Results.Ok(await db.Doctors.AsNoTracking().Include(d => d.User).Where(d => d.Active && d.User.Active)
-                .OrderBy(d => d.User.FullName).Select(d => new DoctorDto(d.Id, d.User.FullName, d.Specialty, d.Bio)).ToListAsync()));
+        {
+            var several = await db.Branches.CountAsync(b => b.Active) > 1; // say where a doctor works only when there is a choice
+            return Results.Ok(await db.Doctors.AsNoTracking().Where(d => d.Active && d.User.Active).OrderBy(d => d.User.FullName)
+                .Select(d => new DoctorDto(d.Id, d.User.FullName, d.Specialty, d.Bio, several ? db.Branches.Where(b => b.Id == d.User.BranchId).Select(b => b.Name).FirstOrDefault() : null)).ToListAsync());
+        });
 
         pub.MapGet("/services", async (ClinicDbContext db) =>
             Results.Ok(await db.Services.AsNoTracking().Where(s => s.Active).OrderBy(s => s.SortOrder)
@@ -182,6 +185,7 @@ public static class PublicEndpoints
             {
                 SlotConflict.PatientBusy => "This patient already has an appointment at this time. Please choose another time if you need a second one.",
                 SlotConflict.DoctorAway => "The dentist is no longer available at this time. Please choose another time.",
+                SlotConflict.NoChair => "All treatment chairs are taken at this time. Please choose another time.",
                 _ => "Someone else just booked this time. Please choose another time.",
             },
             code = kind.ToString(),

@@ -9,7 +9,7 @@ namespace Clinic.Api.Endpoints;
 
 public sealed record RegisterPatientRequest(string? FullName, string? Phone, string? Email, string? DateOfBirth, bool ConfirmDistinct);
 public sealed record IdentityCorrectionRequest(string? FullName, string? DateOfBirth, string? Reason);
-public sealed record PortalLinkRequest(string? Email, string? Relationship, bool IdentityConfirmed);
+public sealed record PortalLinkRequest(string? Email, string? Relationship, bool IdentityConfirmed, string? PersonName = null, string? Until = null, bool AdultConfirmed = false);
 public sealed record CreateAppointmentRequest(Guid PatientId, Guid DoctorId, Guid ServiceId, string? Date, string? Time, string? Reason);
 /// <summary>DoctorId moves the booking to another doctor; null keeps the current one.</summary>
 public sealed record RescheduleRequest(string? Date, string? Time, string? Reason, uint Version, Guid? DoctorId = null);
@@ -47,8 +47,18 @@ public static class PatientEndpoints
             var appts = await db.Appointments.AsNoTracking().Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Service).Include(a => a.Patient)
                 .Where(a => a.PatientId == id).OrderByDescending(a => a.StartsAt).ToListAsync();
             var links = await db.PortalLinks.AsNoTracking().Where(l => l.PatientId == id && l.RevokedAt == null)
-                .Join(db.PortalAccounts, l => l.PortalAccountId, a => a.Id, (l, a) => new { l.Id, a.Email, l.Relationship, l.VerifiedAt }).ToListAsync();
-            return Results.Ok(new { patient = p.ToDto(true), appointments = appts.Select(a => a.ToDto(time, true)), portalLinks = links });
+                .Join(db.PortalAccounts, l => l.PortalAccountId, a => a.Id, (l, a) => new { l.Id, a.Email, l.Relationship, l.PersonName, l.VerifiedAt, l.EndsAt, l.ReviewedAt }).ToListAsync();
+            var age = PortalRelationship.Age(p.DateOfBirth, time.Today);
+            return Results.Ok(new
+            {
+                patient = p.ToDto(true), appointments = appts.Select(a => a.ToDto(time, true)), age,
+                portalLinks = links.Select(l => new
+                {
+                    l.Id, l.Email, l.Relationship, l.PersonName, l.VerifiedAt, until = l.EndsAt is { } e ? time.Date(e.AddTicks(-10)) : null, ended = l.EndsAt <= time.UtcNow,
+                    // The child has grown up: someone should ask whether this access is still wanted.
+                    needsReview = l.Relationship is "Parent" or "Guardian" && age >= PortalRelationship.ReviewAge && (l.ReviewedAt is null || PortalRelationship.Age(p.DateOfBirth, time.LocalDate(l.ReviewedAt.Value)) < PortalRelationship.ReviewAge),
+                }),
+            });
         });
 
         g.MapPost("/", async (RegisterPatientRequest body, HttpContext http, ClinicDbContext db) =>
@@ -146,17 +156,43 @@ public static class PatientEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["identityConfirmed"] = ["Confirm you verified the patient's identity in person."] });
             var email = Codes.NormalizeEmail(body.Email ?? "");
             if (!Validation.IsEmail(email)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["email"] = ["Enter a valid email address."] });
-            var relationship = body.Relationship is "Guardian" ? "Guardian" : "Self";
-            if (!await db.Patients.AnyAsync(p => p.Id == id)) return Results.NotFound();
+            var relationship = body.Relationship ?? PortalRelationship.Self;
+            if (!PortalRelationship.All.Contains(relationship)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["relationship"] = ["Choose who this person is."] });
+            var person = relationship == PortalRelationship.Self ? null : Codes.NormalizeName(body.PersonName ?? "");
+            if (person is { Length: < 3 or > 120 }) return Results.ValidationProblem(new Dictionary<string, string[]> { ["personName"] = ["Write the name on this person's ID."] });
+            DateTimeOffset? endsAt = null;
+            if (!string.IsNullOrWhiteSpace(body.Until))
+            {
+                if (!Validation.TryDate(body.Until, out var until) || until < time.Today || until > time.Today.AddYears(20))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["until"] = ["Choose today or a later day."] });
+                endsAt = time.DayRange(until).End;
+            }
+            var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            if (patient is null) return Results.NotFound();
+            if (relationship is "Parent" or "Guardian" && PortalRelationship.Age(patient.DateOfBirth, time.Today) >= PortalRelationship.ReviewAge && !body.AdultConfirmed)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["adultConfirmed"] = ["This patient is an adult. Confirm that they agreed, or that you saw the document that gives this person the right."] });
             var account = await db.PortalAccounts.FirstOrDefaultAsync(a => a.Email == email);
             if (account is null) { account = new PortalAccount { Email = email, CreatedAt = time.UtcNow }; db.PortalAccounts.Add(account); }
-            if (await db.PortalLinks.AnyAsync(l => l.PortalAccountId == account.Id && l.PatientId == id && l.RevokedAt == null))
+            var old = await db.PortalLinks.FirstOrDefaultAsync(l => l.PortalAccountId == account.Id && l.PatientId == id && l.RevokedAt == null);
+            if (old?.EndsAt <= time.UtcNow) (old!.RevokedAt, old) = (time.UtcNow, null); // ended by itself: replaced by the new one
+            if (old is not null)
                 return Results.Conflict(new { title = "Already linked", detail = "This email is already linked to this patient." });
-            var link = new PortalIdentityLink { PortalAccountId = account.Id, PatientId = id, Relationship = relationship, VerifiedByUserId = http.User.SubjectId(), VerifiedAt = time.UtcNow };
+            var link = new PortalIdentityLink { PortalAccountId = account.Id, PatientId = id, Relationship = relationship, PersonName = person, EndsAt = endsAt, ReviewedAt = body.AdultConfirmed ? time.UtcNow : null, VerifiedByUserId = http.User.SubjectId(), VerifiedAt = time.UtcNow };
             db.PortalLinks.Add(link);
             AuditLog.Add(db, http.User, "PortalLinkCreated", "Patient", id, relationship);
             await db.SaveChangesAsync();
             return Results.Created($"/api/patients/{id}/portal-links/{link.Id}", new { link.Id, account.Email, link.Relationship, link.VerifiedAt });
+        });
+
+        // The patient has grown up and still wants a parent or guardian to have access.
+        g.MapPost("/{id:guid}/portal-links/{linkId:guid}/keep", async (Guid id, Guid linkId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            var link = await db.PortalLinks.FirstOrDefaultAsync(l => l.Id == linkId && l.PatientId == id && l.RevokedAt == null);
+            if (link is null) return Results.NotFound();
+            link.ReviewedAt = time.UtcNow;
+            AuditLog.Add(db, http.User, "PortalLinkReviewed", "Patient", id, link.Relationship);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
         });
 
         g.MapDelete("/{id:guid}/portal-links/{linkId:guid}", async (Guid id, Guid linkId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
@@ -176,7 +212,7 @@ public static class PatientEndpoints
 public static class AppointmentEndpoints
 {
     internal static IQueryable<Appointment> Full(ClinicDbContext db) =>
-        db.Appointments.Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Service).Include(a => a.Patient);
+        db.Appointments.Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Service).Include(a => a.Patient).Include(a => a.Branch).Include(a => a.Chair);
 
     public static IEndpointRouteBuilder MapAppointmentEndpoints(this IEndpointRouteBuilder app)
     {

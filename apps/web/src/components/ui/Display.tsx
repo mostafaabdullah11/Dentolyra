@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cx } from './Button';
+import { known } from '../../i18n/text';
 import { Icon, type IconName } from './Icon';
 
 /** Panel with optional header (title, subtitle, actions), padded body and footer. */
@@ -43,7 +44,7 @@ export function Card({
 export type Tone = 'neutral' | 'info' | 'teal' | 'success' | 'warning' | 'danger' | 'sky';
 
 export function Badge({ tone = 'neutral', dot = true, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
-  return <span className={cx('badge', `badge--${tone}`, !dot && 'badge--plain')}>{children}</span>;
+  return <span className={cx('badge', `badge--${tone}`, !dot && 'badge--plain')}>{known(children)}</span>;
 }
 
 const ALERT_ICON: Record<string, IconName> = { info: 'info', warning: 'alert', error: 'alert', success: 'check' };
@@ -103,7 +104,7 @@ export function StatCard({ label, value, hint, icon }: { label: string; value: R
         {label}
         {icon && <Icon name={icon} size={16} />}
       </span>
-      <strong className="stat__value">{value}</strong>
+      <strong className="stat__value">{known(value)}</strong>
       {hint && <span className="stat__hint">{hint}</span>}
     </div>
   );
@@ -116,7 +117,7 @@ export function Summary({ items }: { items: { label: string; value: ReactNode }[
       {items.map((item) => (
         <div className="summary__row" key={item.label}>
           <dt>{item.label}</dt>
-          <dd>{item.value}</dd>
+          <dd>{known(item.value)}</dd>
         </div>
       ))}
     </dl>
