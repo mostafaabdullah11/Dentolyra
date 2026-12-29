@@ -3,7 +3,7 @@
 #   docker build --target api -t dental-clinic-api .    → API + built web app (single deployable unit)
 #   docker build --target ops -t dental-clinic-ops .    → clinic-ops (encrypted backup / verified restore) + pg_dump 18
 
-FROM node:24-bookworm-slim AS web
+FROM node:26-bookworm-slim AS web
 WORKDIR /web
 COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
