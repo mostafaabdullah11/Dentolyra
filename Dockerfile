@@ -32,7 +32,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD curl -fsS http://
 ENTRYPOINT ["dotnet", "Clinic.Api.dll"]
 
 # pg_dump must be at least the server's major version: build the backup tool on the official PostgreSQL 18 image.
-FROM postgres:18-bookworm AS ops
+FROM postgres:19-bookworm AS ops
 COPY --from=build /out/ops /opt/clinic-ops
 ENV PG_BIN=/usr/lib/postgresql/18/bin
 USER postgres
