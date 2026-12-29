@@ -9,13 +9,13 @@ import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
-import { clinicToday } from '../../data/clinicClock';
-import { formatDate } from '../../data/dates';
+import { clinicToday, formatInstant } from '../../data/clinicClock';
+import { formatDate, formatTime } from '../../data/dates';
 import { minutesText, monthLabel, PERMISSION as P, teamApi, type AttendanceEntry, type Payslip, type PayrollRun, type PayTerms } from '../../data/business';
+import { known } from '../../i18n/text';
 import { amountProblem, formatMoney, fromCents, parseMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Facts, Money, MoneyField, MonthNav, problemOf, ReasonDialog, useBusinessOptions, useCan, useTab } from './common';
-import { locale } from '../../i18n/language';
 
 const thisMonth = () => clinicToday().slice(0, 7);
 const prevMonth = (m: string) => {
@@ -23,6 +23,9 @@ const prevMonth = (m: string) => {
   const d = new Date(Date.UTC(y, mo - 2, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
+
+/** What an entry said before it was corrected. The server sends "08:55–16:02", "08:55–open" or "added". */
+const earlier = (was: string) => was.split('–').map((x) => (/^\d/.test(x) ? formatTime(x) : known(x))).join('–');
 
 /* ---------------- My work (every staff member, on My account) ---------------- */
 
@@ -56,11 +59,11 @@ export function MyWorkCard() {
               <div className="stack stack--sm">
                 {me.open.forgotten ? (
                   <Alert tone="warning" title={`You did not clock out on ${formatDate(me.open.date)}`}>
-                    Enter the time you left that day (you clocked in at {me.open.time}).
+                    Enter the time you left that day (you clocked in at {formatTime(me.open.time)}).
                   </Alert>
                 ) : (
                   <p>
-                    <Badge tone="success">At work</Badge> since {me.open.time} · {me.open.branch}
+                    <Badge tone="success">At work</Badge> since {formatTime(me.open.time)} · {me.open.branch}
                   </p>
                 )}
                 <div className="row row--end">
@@ -126,7 +129,7 @@ export function TeamPayPage() {
   const current = tabs.some((t) => t.value === tab) ? tab : tabs[0]?.value;
   return (
     <>
-      <PageHeader eyebrow="Team & pay" title="Team, hours and pay" subtitle="Payslips are private: each person sees only their own after approval." />
+      <PageHeader title="Team, hours and pay" subtitle="Payslips are private: each person sees only their own after approval." />
       {tabs.length > 1 && (
         <div className="tabs-row">
           <Segmented label="Sections" value={current ?? 'hours'} onChange={setTab} options={tabs} />
@@ -180,7 +183,7 @@ function HoursSection() {
                   { key: 'h', header: 'Hours', render: (s) => minutesText(s.minutes) },
                   { key: 'd', header: 'Days', render: (s) => s.days },
                   { key: 'l', header: 'Leave days', render: (s) => s.leaveDays || '—' },
-                  { key: 'o', header: 'Now', render: (s) => (s.open ? s.open.forgotten ? <Badge tone="warning">Forgot to clock out {formatDate(s.open.date)}</Badge> : <Badge tone="success">In since {s.open.time}</Badge> : '') },
+                  { key: 'o', header: 'Now', render: (s) => (s.open ? s.open.forgotten ? <Badge tone="warning">Forgot to clock out {formatDate(s.open.date)}</Badge> : <Badge tone="success">In since {formatTime(s.open.time)}</Badge> : '') },
                 ]}
               />
             </Card>
@@ -201,9 +204,9 @@ function HoursSection() {
                   empty={<EmptyState title="No entries this month" compact />}
                   columns={[
                     { key: 'd', header: 'Date', kind: 'primary', render: (e) => formatDate(e.entry.date) },
-                    { key: 't', header: 'In – out', render: (e) => `${e.entry.in} – ${e.entry.out ?? 'open'}` },
+                    { key: 't', header: 'In – out', render: (e) => `${formatTime(e.entry.in)} – ${e.entry.out ? formatTime(e.entry.out) : 'open'}` },
                     { key: 'm', header: 'Time', render: (e) => minutesText(e.entry.minutes) },
-                    { key: 'c', header: 'Changes', render: (e) => (e.changes.length ? e.changes.map((c) => `${c.on}: was ${c.was} (${c.reason}, ${c.by ?? '—'})`).join('; ') : '') },
+                    { key: 'c', header: 'Changes', render: (e) => (e.changes.length ? e.changes.map((c) => `${formatDate(c.on)}: was ${earlier(c.was)} (${c.reason}, ${c.by ?? '—'})`).join('; ') : '') },
                     {
                       key: 'a',
                       header: 'Actions',
@@ -424,7 +427,7 @@ function PayrollSection() {
             r.status === 'None'
               ? 'Not calculated yet.'
               : r.status === 'Draft'
-                ? `Draft, calculated ${r.calculatedAt ? new Date(r.calculatedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : ''}.`
+                ? `Draft, calculated ${r.calculatedAt ? formatInstant(r.calculatedAt) : ''}.`
                 : r.status === 'Approved'
                   ? `Approved by ${r.approvedBy ?? '—'}. It can no longer change.`
                   : `Paid on ${r.paidOn ? formatDate(r.paidOn) : ''} by ${r.method ?? ''}.`

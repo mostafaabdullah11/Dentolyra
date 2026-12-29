@@ -105,7 +105,7 @@ test('reception bills a signed visit, takes a payment and prints the receipt; th
   await pay.getByRole('radio', { name: 'Card' }).click();
   await pay.getByLabel('Reference').fill('SLIP-1');
   await pay.getByRole('button', { name: 'Record payment' }).click();
-  await expect(pay.getByText(/EGP 1,900.00/).last()).toBeVisible();
+  await expect(pay.getByText(/EGP\s1,900\.00/).last()).toBeVisible();
   await expect(pay.getByRole('button', { name: 'Record payment' })).toBeVisible();
   await pay.getByLabel('Amount received').fill('1,500');
   await pay.getByRole('button', { name: 'Record payment' }).click();
@@ -136,7 +136,7 @@ test('reception bills a signed visit, takes a payment and prints the receipt; th
   await back.getByLabel('Amount to give back').fill('1600');
   await back.getByLabel('Reason').fill('Patient asked for part of the money back');
   await back.getByRole('button', { name: 'Give money back' }).click();
-  await expect(back.getByText(/At most EGP 1,500.00/).first()).toBeVisible();
+  await expect(back.getByText(/At most EGP\s1,500\.00/).first()).toBeVisible();
   await back.getByLabel('Amount to give back').fill('200');
   await back.getByRole('button', { name: 'Give money back' }).click();
   await expect(back.getByText(/Refund REF-/)).toBeVisible();
@@ -250,9 +250,12 @@ test('the manager takes away a permission and it applies at once', async ({ page
   expect((await own.get(`${API}/api/billing/invoices?show=open`, { headers: H })).ok()).toBe(true); // still sees bills
   await own.dispose();
 
-  // The activity log keeps who changed it.
+  // The activity log keeps who changed what, and for whom.
   await page.goto('/manager/settings?tab=activity');
-  await expect(page.getByText('Permissions Changed').first()).toBeVisible();
+  const entry = page.getByRole('row', { name: new RegExp(person.name) });
+  await expect(entry).toContainText('Mona Farid');
+  await expect(entry).toContainText('Changed what a person may do');
+  await expect(entry).toContainText('Removed: Take payments');
   await signOut(page);
 
   // After signing in, the screen shows no Advance payment button.

@@ -24,7 +24,7 @@ export function shownTheme(choice: ThemeChoice = themeChoice()): 'light' | 'dark
 export function applyTheme(choice: ThemeChoice = themeChoice()) {
   const theme = shownTheme(choice);
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0a1115' : '#153448');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#141417' : '#ffffff');
 }
 
 export function setThemeChoice(choice: ThemeChoice) {

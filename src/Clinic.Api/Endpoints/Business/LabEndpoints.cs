@@ -93,7 +93,7 @@ public static class LabEndpoints
                 check.That(on <= time.Today, "on", "This date is in the future.").That(body.Cost is null || Money.IsPrice(body.Cost.Value), "cost", "Enter a price with at most two decimals.");
                 // The earliest day this step can have happened.
                 var after = body.Action switch { "received" => o.SentOn, "returned" or "fitted" => o.ReceivedOn, _ => null } ?? time.LocalDate(o.CreatedAt);
-                check.That(on >= after, "on", $"This cannot be before {after:yyyy-MM-dd}.");
+                check.That(on >= after, "on", $"This cannot be before {after.Words()}.");
                 string action;
                 switch (body.Action)
                 {

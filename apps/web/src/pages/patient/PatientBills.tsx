@@ -16,7 +16,6 @@ export function PatientBillsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Your account"
         title="Bills and payments"
         subtitle="Invoices from the clinic and what you have paid. Pay at the reception desk."
         actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />}

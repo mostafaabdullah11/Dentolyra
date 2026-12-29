@@ -46,6 +46,8 @@ const paths = {
   trash: 'M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6',
   image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
   compare: 'M8 3H4v18h4M16 3h4v18h-4M12 2v20',
+  flip: 'M12 3v18M8.5 7.5v9H3zM15.5 7.5v9H21z',
+  reset: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   share: 'M4 13v7h16v-7M12 3v12M7 8l5-5 5 5',
   mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   stop: 'M6 6h12v12H6z',
@@ -61,6 +63,7 @@ const paths = {
   monitor: 'M3 4h18v12H3zM8 20h8M12 16v4',
   sidebar: 'M3 4h18v16H3zM9 4v16M5.5 8h1.5M5.5 11h1.5',
   sparkles: 'M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z',
+  calendarOff: 'M8 3v4M16 3v4M3 10h18M9.8 13.8l4.4 4.4M14.2 13.8l-4.4 4.4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
   calendarPlus: 'M8 3v4M16 3v4M3 10h18M12 14v5M9.5 16.5h5M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
 } as const;
 

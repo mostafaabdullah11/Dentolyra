@@ -30,11 +30,11 @@ describe('money maths (whole piastres, never floating point)', () => {
   });
 
   it('formats in EGP with two decimals and explains bad input', () => {
-    expect(formatMoney(1234.5)).toBe('EGP 1,234.50');
-    expect(formatMoney(0.1 + 0.2)).toBe('EGP 0.30');
+    expect(formatMoney(1234.5)).toBe('EGP\u00a01,234.50');
+    expect(formatMoney(0.1 + 0.2)).toBe('EGP\u00a00.30');
     expect(amountProblem('0')).toMatch(/above zero/);
     expect(amountProblem('0', { allowZero: true })).toBeUndefined();
-    expect(amountProblem('600', { maxCents: 50000 })).toMatch(/At most EGP 500.00/);
+    expect(amountProblem('600', { maxCents: 50000 })).toBe('At most EGP\u00a0500.00.');
   });
 });
 

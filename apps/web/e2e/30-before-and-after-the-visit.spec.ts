@@ -55,7 +55,7 @@ test('portal access → forms and consent at home → the dentist reviews them i
   await signOut(page);
 
   // Emails about waiting forms and messages need the patient's consent.
-  await patientSignIn(page, request, email);
+  await patientSignIn(page, email);
   await page.goto('/patient/profile');
   await page.getByRole('checkbox', { name: 'Tell me by email about new messages and forms' }).check();
   await page.getByRole('button', { name: 'Save preferences' }).click();
@@ -73,13 +73,13 @@ test('portal access → forms and consent at home → the dentist reviews them i
   await ask.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText(/\d+ forms? sent to the patient’s portal/)).toBeVisible();
   // The email says that something waits, not what.
-  const mail = await waitForEmail(request, email, /waiting for you/i);
+  const mail = await waitForEmail(email, /waiting for you/i);
   expect(mail.subject + mail.body).not.toMatch(/health|consent|allerg|Farida/i);
   await profile.getByRole('button', { name: 'Close dialog' }).click();
   await signOut(page);
 
   // At home: health questions, with a medicine that is typed but not "added".
-  await patientSignIn(page, request, email);
+  await patientSignIn(page, email);
   await page.goto('/patient/forms');
   await page.getByRole('button', { name: 'Fill in' }).click();
   await page.getByRole('radiogroup', { name: /Any allergies/ }).getByRole('radio', { name: 'Yes' }).check({ force: true });
@@ -132,7 +132,7 @@ test('portal access → forms and consent at home → the dentist reviews them i
   await staffSignIn(page, LAYLA);
   await expect(page.getByText(patient.fullName).first()).toBeVisible();
   await page.goto(`/doctor/patients/${patient.id}`);
-  await page.getByRole('button', { name: 'Open health questions' }).click();
+  await page.getByRole('button', { name: 'Review health questions' }).click();
   const review = page.getByRole('dialog', { name: 'Health answers' });
   await expect(review.getByText('Not in the record yet')).toBeVisible();
   await review.getByRole('button', { name: 'Use in the medical history' }).click();
@@ -151,11 +151,11 @@ test('portal access → forms and consent at home → the dentist reviews them i
   await page.getByLabel('Your answer').fill('Do not stop it. We plan the treatment around it.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Messages' }).getByText('Do not stop it.')).toBeVisible();
-  const note = await waitForEmail(request, email, /waiting for you/i);
+  const note = await waitForEmail(email, /waiting for you/i);
   expect(note.body).not.toContain('Do not stop');
   await signOut(page);
 
-  await patientSignIn(page, request, email);
+  await patientSignIn(page, email);
   await page.goto('/patient/messages');
   await page.getByRole('button', { name: /Before my visit/ }).click();
   await expect(page.getByRole('list', { name: 'Messages' }).getByText('Do not stop it.')).toBeVisible();
@@ -243,7 +243,7 @@ test('chairs: two patients never share one, a booking can move to a free chair, 
   await page.getByRole('button', { name: 'Add visit type' }).click();
   const type = page.getByRole('dialog', { name: 'Add visit type' });
   await type.getByLabel(/^Name/).fill(`Whitening ${id}`);
-  await type.getByLabel('Length').selectOption('90');
+  await type.getByLabel('Duration').selectOption('90');
   await type.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(`Whitening ${id} saved · 90 minutes`)).toBeVisible();
   const visitor = await pwRequest.newContext();

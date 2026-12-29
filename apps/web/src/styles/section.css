@@ -3,6 +3,12 @@
 .tsec { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .tsec__caption { font-size: var(--fs-sm); font-weight: 650; color: var(--c-text); }
 .tsec__svg { width: 100%; height: auto; display: block; overflow: visible; font-family: var(--font-sans); }
+.table-wrap.tsec__sheet { overflow: visible; container-type: normal; }
+/* On a phone the plate keeps a size at which its labels can be read, and is moved sideways with a finger. */
+@media (max-width: 560px) {
+  .table-wrap.tsec__sheet { overflow-x: auto; overscroll-behavior-x: contain; }
+  .tsec__svg { width: 480px; max-width: none; }
+}
 /* An anatomical plate keeps its natural tissue colours and dark labels: in the dark theme it sits on light paper. */
 [data-theme='dark'] .tsec__svg { background: var(--c-surface-2); border-radius: 12px; }
 .tsec__layer { stroke-linejoin: round; stroke-width: 0.06; stroke: rgba(80, 60, 40, 0.35); transition: opacity 0.25s var(--ease); }
@@ -30,21 +36,21 @@
 .tsec__plan-fill { fill: rgba(232, 137, 26, 0.12); }
 .tsec__plan-line { fill: rgba(232, 137, 26, 0.45); }
 .tsec__layer.is-dim { opacity: 0.35; }
-.tsec__layer.is-focus { filter: drop-shadow(0 0 0.35px rgba(8, 126, 131, 0.9)); }
+.tsec__layer.is-focus { filter: drop-shadow(0 0 0.35px rgba(91, 65, 224, 0.95)); }
 
-.tsec__label polyline { fill: none; stroke: #5a7280; stroke-width: 0.07; }
-.tsec__label circle { fill: #173449; }
+.tsec__label polyline { fill: none; stroke: #6d6b80; stroke-width: 0.07; }
+.tsec__label circle { fill: #2a2748; }
 .tsec__label text { font-size: 1.15px; fill: var(--c-text); font-weight: 500; }
-.tsec__label.is-focus text { font-weight: 750; fill: var(--c-teal); }
-.tsec__label.is-focus polyline { stroke: var(--c-teal); stroke-width: 0.1; }
-.tsec__side { font-size: 1.05px; font-weight: 700; letter-spacing: 0.06px; fill: var(--c-muted); text-transform: uppercase; }
-.tsec__scale line { stroke: #5a7280; stroke-width: 0.1; }
+.tsec__label.is-focus text { font-weight: 750; fill: var(--c-accent); }
+.tsec__label.is-focus polyline { stroke: var(--c-accent); stroke-width: 0.1; }
+.tsec__side { font-size: 1.1px; font-weight: 600; fill: var(--c-muted); }
+.tsec__scale line { stroke: #6d6b80; stroke-width: 0.1; }
 .tsec__scale text { font-size: 0.95px; fill: var(--c-muted); }
-.tsec__probe line { stroke: #1f3a4a; stroke-width: 0.16; stroke-linecap: round; }
-.tsec__probe circle { fill: #1f3a4a; }
+.tsec__probe line { stroke: #2a2748; stroke-width: 0.16; stroke-linecap: round; }
+.tsec__probe circle { fill: #2a2748; }
 .tsec__probe.is-deep line, .tsec__probe.is-deep circle { stroke: #c23a48; fill: #c23a48; }
 .tsec__probe .tsec__bleed { fill: #d63a4a; stroke: none; }
-.tsec__probe-text { font-size: 1.15px; font-weight: 700; fill: #1f3a4a; }
+.tsec__probe-text { font-size: 1.15px; font-weight: 700; fill: #2a2748; }
 .tsec__probe-text.is-deep { fill: #b02e3c; }
 
 /* Section panel in the chart step */
@@ -53,7 +59,7 @@
 .section-panel__head h3 { margin: 0; font-size: var(--fs-md); }
 .section-panel__controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-3); }
 .section-panel__slider { display: flex; flex-direction: column; gap: 2px; min-width: 160px; flex: 1 1 160px; font-size: var(--fs-xs); color: var(--c-muted); }
-.section-panel__slider input { width: 100%; accent-color: var(--c-teal); }
+.section-panel__slider input { width: 100%; accent-color: var(--c-accent); }
 .section-panel__ends { display: flex; justify-content: space-between; }
 .section-panel__note { margin: 0; font-size: var(--fs-xs); color: var(--c-muted); }
 .section-panel__hidden { margin: 0; font-size: var(--fs-xs); color: var(--c-warning); }
@@ -63,7 +69,7 @@
 .cutaway canvas { display: block; width: 100%; height: 100%; outline: none; }
 .cutaway canvas:focus-visible { box-shadow: inset 0 0 0 3px var(--c-focus); }
 .cutaway__hint { position: absolute; left: 10px; bottom: 8px; margin: 0; font-size: var(--fs-xs); color: var(--c-muted); pointer-events: none; }
-.cutaway__legend { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 6px 8px; list-style: none; border-radius: 10px; background: rgba(255, 255, 255, 0.86); font-size: 11px; color: var(--c-text); pointer-events: none; }
+.cutaway__legend { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 6px 8px; list-style: none; border-radius: 10px; background: var(--c-veil); font-size: 11px; color: var(--c-text); pointer-events: none; }
 .cutaway__legend li { display: flex; align-items: center; gap: 6px; }
 .cutaway__swatch { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.15); }
 
@@ -84,7 +90,7 @@
 .explain__list { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .explain__item { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .explain__item:hover { border-color: var(--c-border-strong); }
-.explain__item[aria-pressed='true'] { border-color: var(--c-teal); box-shadow: inset 3px 0 0 var(--c-teal); background: var(--c-mint); }
+.explain__item[aria-pressed='true'] { border-color: var(--c-accent); box-shadow: inset 3px 0 0 var(--c-accent); background: var(--c-soft); }
 .explain__item strong { font-size: var(--fs-md); }
 .explain__item span { font-size: var(--fs-sm); color: var(--c-muted); line-height: 1.45; }
 .explain__steps { display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -115,9 +121,9 @@
   .explain__body { flex: none; overflow: visible; }
   .explain__foot { padding: var(--sp-3); }
 }
-.tsec__label--pocket text { font-weight: 700; fill: #1f3a4a; }
+.tsec__label--pocket text { font-weight: 700; fill: #2a2748; }
 .tsec__label--pocket.is-deep text { fill: #b02e3c; }
-.explain__heading { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c-muted); }
+.explain__heading { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); }
 .section-panel__body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(220px, 1fr); gap: var(--sp-4); align-items: start; }
 .section-panel__visual { min-width: 0; }
 .section-panel__visual .tsec__svg { max-height: 520px; }

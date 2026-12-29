@@ -1,0 +1,22 @@
+:root{--ink:#191a3c;--iris:#6045e9;--pressed:#4930c7;--brandGrad:linear-gradient(115deg,#7254f4,#563be2);--float:0 20px 60px -27px #32257040,0 3px 12px #42337809;--tint:color-mix(in srgb,var(--soft) 55%,var(--bg));--curve:cubic-bezier(.2,.7,.2,1);--focus:#836aff}
+:root[data-theme=dark]{--float:0 15px 50px #08071b42;--iris:#7055ea;--pressed:#6046d5;--accent:#b9abff;--brandGrad:linear-gradient(115deg,#8063fb,#6246df)}
+[hidden]{display:none!important}
+.portrait,.object{display:inline-block;flex:none;aspect-ratio:1}
+.portrait{background:url(../images/dentists.webp) no-repeat 0 50%/300% 100%;border-radius:50%;width:46px}
+.p1{background-position:50% 50%}.p2{background-position:100% 50%}.p3{background:url(../images/sarah.webp) center/cover}
+.object{width:65px;background:url(../images/services.webp) no-repeat 0 0/300% 200%;mix-blend-mode:multiply}
+.obj1{background-position:50% 0}.obj2{background-position:100% 0}.obj3{background-position:0 100%}.obj4{background-position:50% 100%}.obj5{background-position:100% 100%}
+#dl-toast{position:fixed;max-width:min(90%,560px);inset-inline:0;margin:auto;bottom:26px;z-index:99;background:#222043;color:white;border:1px solid #ffffff24;border-radius:15px;box-shadow:0 10px 30px #10083636;padding:15px 22px;font:700 .96rem/1.55 var(--body);width:fit-content}
+#dl-modal{margin:auto;padding:0;inset:0;position:fixed;max-height:90dvh;width:min(460px,92%);background:var(--bg);color:var(--text);border:none;box-shadow:0 32px 95px #14112e4a;border-radius:26px;overflow:auto}
+#dl-modal[open]{animation:rise .22s var(--curve)}
+#dl-modal::backdrop{background:#17143466;backdrop-filter:blur(6px)}
+.dialogInner{padding:30px;display:block}
+#dl-title{font-size:1.75rem;letter-spacing:-.045em;margin:0 0 22px;padding-inline-end:32px;line-height:1.18}
+.dClose{display:grid;place-items:center;width:36px;height:36px;position:absolute;inset-inline-end:20px;top:23px;border-radius:50%;background:var(--subtle);color:var(--text)}
+.dClose:hover{color:var(--accent);background:var(--soft)}
+:where(a,button,input,select,summary,textarea):focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+:where(a,button,input,select,summary){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+[dir=rtl] #dl-title{letter-spacing:0;line-height:1.55}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(max-width:500px){.dialogInner{padding:25px 20px}#dl-title{font-size:1.55rem}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::after,*::before{animation:none!important;transition:none!important}}

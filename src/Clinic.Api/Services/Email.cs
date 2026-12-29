@@ -11,7 +11,7 @@ public sealed class EmailDeliveryException(string message, Exception? inner = nu
 /// <summary>
 /// Email provider selection (configuration only, no paid service required):
 /// <c>None</c> (default: email features answer 503), <c>Smtp</c> (any SMTP relay, e.g. a university mail server),
-/// or the in-memory development mailbox (Development + <c>Dev:Mailbox</c> only).
+/// or <c>Folder</c> (automated tests only, refused in Production: each message becomes a JSON file in <c>Email:Folder</c>).
 /// </summary>
 public sealed class EmailOptions
 {
@@ -19,6 +19,8 @@ public sealed class EmailOptions
     public string Provider { get; set; } = "None";
     public string FromAddress { get; set; } = "";
     public string FromName { get; set; } = "Dental Clinic";
+    /// <summary>Directory for the <c>Folder</c> provider.</summary>
+    public string Folder { get; set; } = "";
     public SmtpSettings Smtp { get; set; } = new();
 
     public sealed class SmtpSettings
@@ -79,5 +81,24 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Smtp
             log.LogError("SMTP delivery failed: {Error}", ex.GetType().Name);
             throw new EmailDeliveryException("The email could not be sent.", ex);
         }
+    }
+}
+
+/// <summary>
+/// Automated tests only (refused in Production at startup): saves each message as a JSON file so the browser
+/// tests can read one-time codes without a mail server. Written to a temporary name first, so a reader never sees half a file.
+/// </summary>
+public sealed class FolderEmailSender(IOptions<EmailOptions> options) : IEmailSender
+{
+    private readonly string _folder = Path.GetFullPath(options.Value.Folder);
+
+    public async Task SendAsync(string to, string subject, string body)
+    {
+        Directory.CreateDirectory(_folder);
+        var message = new EmailMessage(to, subject, body, DateTimeOffset.UtcNow);
+        var name = $"{message.SentAt:yyyyMMddHHmmssfffffff}-{Guid.NewGuid():N}";
+        var temp = Path.Combine(_folder, name + ".tmp");
+        await File.WriteAllTextAsync(temp, System.Text.Json.JsonSerializer.Serialize(message, System.Text.Json.JsonSerializerOptions.Web));
+        File.Move(temp, Path.Combine(_folder, name + ".json"));
     }
 }

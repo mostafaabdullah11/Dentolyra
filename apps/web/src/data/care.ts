@@ -1,5 +1,6 @@
 /** Typed calls for chairs, visit types, online forms, messages, portal access, two-step sign-in, exports and system status. */
 import type { Session } from '../auth/AuthContext';
+import { language } from '../i18n/language';
 import { api } from '../lib/api';
 import type { Appointment, IsoDate } from './model';
 
@@ -60,10 +61,14 @@ export interface HealthAnswers {
 
 export type FormState = 'Waiting' | 'To review' | 'Reviewed' | 'Signed' | 'Withdrawn';
 
+/** A consent form by the title in the language of the page, when it has one in that language. */
+export const formTitle = <T extends string | null>(f: { title: T; titleArabic: string | null }): T | string => (language() === 'ar' && f.titleArabic) || f.title;
+
 export interface FormStatus {
   id: string;
   kind: 'Health' | 'Consent';
   title: string | null;
+  titleArabic: string | null;
   state: FormState;
   askedOn: IsoDate;
   askedBy: string | null;

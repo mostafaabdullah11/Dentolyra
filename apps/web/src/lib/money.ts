@@ -10,9 +10,9 @@ export const fromCents = (cents: number) => cents / 100;
 
 const format = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** "EGP 1,234.50". */
+/** "EGP 1,234.50", with a space that never ends a line, so an amount is not torn apart in a narrow column. */
 export function formatMoney(amount: number | null | undefined, currency = CURRENCY) {
-  return `${currency} ${format.format(fromCents(toCents(amount ?? 0)))}`;
+  return `${currency}\u00a0${format.format(fromCents(toCents(amount ?? 0)))}`;
 }
 
 /** "1234.5" → 123450. Null when it is not a valid amount (letters, more than two decimals, too large). */

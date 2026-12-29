@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { labels, loadCatalog } from '../../data/catalog';
 import { formatDate } from '../../data/dates';
+import { listOf } from '../../i18n/text';
 import {
   fillConsent,
   PLAN_PHASES,
@@ -35,7 +36,7 @@ import { Async } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { SignaturePad } from './SignaturePad';
 import { LeaveGuard } from '../../components/ui/LeaveGuard';
-import { locale } from '../../i18n/language';
+import { formatInstant } from '../../data/clinicClock';
 
 export const PLAN_STATUS: Record<PlanStatus, { label: string; tone: Tone }> = {
   Draft: { label: 'Draft', tone: 'neutral' },
@@ -48,7 +49,6 @@ export const PLAN_STATUS: Record<PlanStatus, { label: string; tone: Tone }> = {
 };
 const PRIORITY_TONE: Record<PlanPriority, Tone> = { Urgent: 'danger', High: 'warning', Routine: 'info', Elective: 'neutral' };
 const TEETH = [...ALL_TEETH, ...ALL_PRIMARY_TEETH].map((n) => ({ value: String(n), label: toothName(n) }));
-const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 export function PlanPage() {
   const { planId = '' } = useParams();
@@ -93,14 +93,17 @@ function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: C
       <div className="page-header">
         <div>
           <div className="eyebrow">Treatment plan · {plan.patient.code}</div>
-          <h1 className="page-header__title">{plan.title}</h1>
+          <div className="page-header__name">
+            <h1 className="page-header__title">{plan.title}</h1>
+            <Badge tone={status.tone}>{status.label}</Badge>
+          </div>
           <p className="page-header__subtitle">
-            <Badge tone={status.tone}>{status.label}</Badge> Created by {plan.createdBy ?? '—'} · <span className="nowrap">updated {when(plan.updatedAt)}</span>
+            Created by {plan.createdBy ?? '—'} · <span className="nowrap">updated {formatInstant(plan.updatedAt)}</span>
           </p>
         </div>
         <div className="page-header__actions">
           {plan.status !== 'Draft' && (
-            <Link className={buttonClass('soft')} to={`/print/plan/${plan.id}`}>
+            <Link className={buttonClass('secondary')} to={`/print/plan/${plan.id}`}>
               <Icon name="printer" size={18} /> Print plan
             </Link>
           )}
@@ -167,7 +170,7 @@ function Plan({ initial, catalog, reload }: { initial: TreatmentPlan; catalog: C
           {plan.status === 'Draft' && <Alert tone="info">This draft belongs to {plan.createdBy}. Only they or the clinical lead can edit or present it.</Alert>}
           {plan.status === 'Presented' && plan.canEdit && (
             <div>
-              <Button variant="ghost" loading={busy === 'withdraw'} onClick={() => void run('withdraw', async () => { await planApi.withdraw(plan.id, plan.version); reload(); }, 'Plan withdrawn')}>
+              <Button variant="secondary" size="sm" loading={busy === 'withdraw'} onClick={() => void run('withdraw', async () => { await planApi.withdraw(plan.id, plan.version); reload(); }, 'Plan withdrawn')}>
                 Withdraw plan
               </Button>
             </div>
@@ -240,7 +243,7 @@ function CostEstimate({ cost, estimate }: { cost: PlanEstimate['options'][number
           <dd>{formatMoney(cost.patient)}</dd>
         </div>
       </dl>
-      {cost.unpriced.length > 0 && <p className="field__hint">No price yet for: {cost.unpriced.join(', ')} (not included).</p>}
+      {cost.unpriced.length > 0 && <p className="field__hint">No price yet for: {listOf(cost.unpriced)} (not included).</p>}
       {estimate.severalPolicies && <p className="field__hint">The patient has more than one insurance; the first valid one is used here.</p>}
       <p className="field__hint">Estimate from today’s price list. Payment can be split into installments.</p>
     </div>
@@ -269,7 +272,7 @@ function OptionCard({ option: o, chosen, dimmed, estimate }: { option: PlanOptio
       <header className="plan-option__head">
         <h2>{o.title}</h2>
         <span className="row">
-          {o.recommended && <Badge tone="teal">Recommended</Badge>}
+          {o.recommended && <Badge tone="accent">Recommended</Badge>}
           {chosen && <Badge tone="success">Accepted</Badge>}
         </span>
       </header>
@@ -290,7 +293,7 @@ function OptionCard({ option: o, chosen, dimmed, estimate }: { option: PlanOptio
       {cost && <CostEstimate cost={cost} estimate={estimate!} />}
       {o.summary.invasive.length > 0 && (
         <p className="plan-option__flag">
-          <Icon name="alert" size={16} /> Includes invasive or surgical care: {o.summary.invasive.join(', ')}
+          <Icon name="alert" size={16} /> Includes invasive or surgical care: {listOf(o.summary.invasive)}
         </p>
       )}
       {o.alerts.length > 0 && <SafetyAlerts compact title="Medical safety checks" alerts={o.alerts} />}
@@ -352,7 +355,7 @@ function ItemRow({ item }: { item: PlanItem }) {
 function ConsentRecord({ plan }: { plan: TreatmentPlan }) {
   const c = plan.consent!;
   return (
-    <Card title={c.decision === 'Accepted' ? 'Consent to treatment' : 'Informed refusal'} subtitle={`Recorded ${when(c.recordedAt)} by ${c.recordedBy ?? '—'}`}>
+    <Card title={c.decision === 'Accepted' ? 'Consent to treatment' : 'Informed refusal'} subtitle={`Recorded ${formatInstant(c.recordedAt)} by ${c.recordedBy ?? '—'}`}>
       <div className="consent-record">
         <blockquote className="consent-text">{c.consentText}</blockquote>
         <figure className="consent-signature">
@@ -658,7 +661,7 @@ function ConsentDialog({ plan, onClose, onDecided }: { plan: TreatmentPlan; onCl
 function WithdrawalRecord({ plan }: { plan: TreatmentPlan }) {
   const w = plan.withdrawal!;
   return (
-    <Card title="Consent withdrawn" subtitle={`Recorded ${when(w.recordedAt)} by ${w.recordedBy ?? '—'} · received ${w.method.toLowerCase()}`}>
+    <Card title="Consent withdrawn" subtitle={`Recorded ${formatInstant(w.recordedAt)} by ${w.recordedBy ?? '—'} · received ${w.method.toLowerCase()}`}>
       <div className="consent-record">
         <dl className="plan-facts">
           <div>
@@ -771,7 +774,7 @@ function WithdrawConsentDialog({ plan, onClose, onDone }: { plan: TreatmentPlan;
           <TextField label="Name of the person withdrawing" maxLength={120} value={signerName} onChange={(e) => setSignerName(e.target.value)} />
           <SelectField label="Withdrawing as" value={relationship} onChange={(e) => setRelationship(e.target.value as typeof relationship)} options={SIGNER_RELATIONSHIPS.map((r) => ({ value: r, label: r }))} />
         </div>
-        <Segmented label="Received" value={method} onChange={(m) => { setMethod(m); if (m !== 'In person') setSignature(null); }} options={WITHDRAWAL_METHODS.map((m) => ({ value: m, label: m }))} />
+        <Segmented label="How it was received" value={method} onChange={(m) => { setMethod(m); if (m !== 'In person') setSignature(null); }} options={WITHDRAWAL_METHODS.map((m) => ({ value: m, label: m }))} />
         <TextareaField label="Reason given" hint="In the patient’s words where possible (at least 5 characters)." maxLength={1000} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
         <CheckboxField label="The consequences of stopping or delaying treatment were explained" checked={explained} onChange={setExplained} />
         {inPerson ? <SignaturePad label="Signature" onChange={setSignature} /> : <p className="field__hint">No signature is taken when the withdrawal is received {method.toLowerCase()}; you are recorded as the person who received it.</p>}

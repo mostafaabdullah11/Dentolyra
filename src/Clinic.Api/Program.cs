@@ -70,15 +70,20 @@ builder.Services.AddHostedService<Housekeeping>();
 builder.Services.AddHostedService<Notices>();
 builder.Services.AddHostedService<Clinic.Api.Services.QueryWarmup>();
 
-// Email: development mailbox, any SMTP relay, or none (features that need email then answer 503).
+// Email: any SMTP relay, a folder (automated tests only), or none (features that need email then answer 503).
 builder.Services.Configure<EmailOptions>(config.GetSection(EmailOptions.Section));
 var emailOptions = config.GetSection(EmailOptions.Section).Get<EmailOptions>() ?? new EmailOptions();
-var devMailbox = builder.Environment.IsDevelopment() && config.GetValue<bool>("Dev:Mailbox");
-if (devMailbox) builder.Services.AddSingleton<DevMailbox>().AddSingleton<IEmailSender>(sp => sp.GetRequiredService<DevMailbox>());
-else if (emailOptions.Provider == "Smtp")
+if (emailOptions.Provider == "Smtp")
 {
     if (emailOptions.SmtpProblem() is { } problem) throw new InvalidOperationException(problem);
     builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
+else if (emailOptions.Provider == "Folder")
+{
+    // Writes one-time codes to disk, so it is refused where real people sign in.
+    if (builder.Environment.IsProduction()) throw new InvalidOperationException("Email:Provider 'Folder' is for automated tests and is refused in Production.");
+    if (string.IsNullOrWhiteSpace(emailOptions.Folder)) throw new InvalidOperationException("Email:Folder is required when Email:Provider is Folder.");
+    builder.Services.AddSingleton<IEmailSender, FolderEmailSender>();
 }
 else if (emailOptions.Provider is "None" or "") builder.Services.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
 else throw new InvalidOperationException($"Email:Provider '{emailOptions.Provider}' is not supported (use None or Smtp).");
@@ -95,6 +100,7 @@ builder.Services.AddRateLimiter(o =>
             _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1) });
     o.AddPolicy("auth", h => PerIp(h, limits.GetValue("AuthPerMinute", 10)));
     o.AddPolicy("otp", h => PerIp(h, limits.GetValue("OtpPerMinute", 10)));
+    o.AddPolicy("booking", h => PerIp(h, limits.GetValue("BookingPerMinute", 10)));
     o.AddPolicy("public", h => PerIp(h, limits.GetValue("PublicPerMinute", 120)));
     o.AddPolicy("speech", h => RateLimitPartition.GetFixedWindowLimiter(h.User.Identity?.Name ?? h.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = limits.GetValue("SpeechPerMinute", 20), Window = TimeSpan.FromMinutes(1) }));
@@ -169,6 +175,7 @@ app.MapAppointmentEndpoints();
 app.MapSchedulingEndpoints();
 app.MapDoctorEndpoints();
 app.MapClinicalEndpoints();
+app.MapDrugEndpoints();
 app.MapSpecialtyEndpoints();
 app.MapPortalEndpoints();
 app.MapChairEndpoints();
@@ -197,7 +204,6 @@ app.MapLabEndpoints();
 app.MapEquipmentEndpoints();
 app.MapReportEndpoints();
 app.MapPatientFinanceEndpoints();
-if (devMailbox) app.MapDevMailbox();
 if (serveSpa)
 {
     // Client-side routes get index.html; unknown API paths stay 404.

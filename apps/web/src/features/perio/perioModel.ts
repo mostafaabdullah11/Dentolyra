@@ -161,7 +161,7 @@ export function summarize(chart: PerioChart | null | undefined): PerioSummary {
   };
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many: string) => known(`${n} ${n === 1 ? one : many}`);
 
 /** One line for the SOAP note and the timeline (identical to the server's Perio.SummaryLine). */
 export function summaryLine(s: PerioSummary): string {

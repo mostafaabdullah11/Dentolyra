@@ -122,7 +122,7 @@ try {
   await stop();
 
   step('Load (synthetic demo copy)');
-  const limits = Object.fromEntries(['AuthPerMinute', 'OtpPerMinute', 'PublicPerMinute', 'SearchPerMinute'].map((k) => [`RateLimits__${k}`, '100000']));
+  const limits = Object.fromEntries(['AuthPerMinute', 'OtpPerMinute', 'BookingPerMinute', 'PublicPerMinute', 'SearchPerMinute'].map((k) => [`RateLimits__${k}`, '100000']));
   const demo = await start(names.demo, { Database__SeedDemoData: 'true', Clinic__DemoMode: 'true', Sessions__CookieSecure: 'SameAsRequest', ...limits });
   check('the demo copy starts', demo.started, demo.log.slice(-2000));
   const load = await new Promise((r) => { const p = spawn(process.execPath, [join(root, 'deploy/load.mjs'), URL_, '40', '30'], { stdio: 'inherit' }); p.once('exit', r); });

@@ -78,6 +78,13 @@ public sealed class ClinicalAndPortalTests(ClinicApiFactory f)
         var visitId = open.Id("visitId");
         Assert.Equal(visitId, (await Api.Body(await doctor.Post("/api/visits", new { appointmentId }))).Id("visitId")); // idempotent
 
+        // The record leads back to the open visit, for its own doctor only.
+        var current = (await doctor.Json($"/api/doctor/patients/{patientId}/record")).GetProperty("current");
+        Assert.Equal((visitId, "Draft"), (current.Id("visitId"), current.Str("visitStatus")));
+        var omar = await f.Staff(Demo.Omar);
+        await omar.Post($"/api/doctor/patients/{patientId}/emergency-access", new { reason = "Synthetic test of the open visit" });
+        Assert.Equal(JsonValueKind.Null, (await omar.Json($"/api/doctor/patients/{patientId}/record")).GetProperty("current").ValueKind);
+
         var visit = await doctor.Json($"/api/visits/{visitId}");
         Assert.Equal("Unknown", visit.GetProperty("history").Str("allergyStatus")); // never "None" by default
 
@@ -126,6 +133,7 @@ public sealed class ClinicalAndPortalTests(ClinicApiFactory f)
         Assert.Equal("Dr. Layla Ahmed", amendment.Str("author"));
         Assert.Equal("Late entry", amendment.Str("reason"));
         Assert.Equal("Dr. Layla Ahmed", v.Str("signedBy"));
+        Assert.Equal(JsonValueKind.Null, record.GetProperty("current").ValueKind); // signed: nothing to go on with
     }
 
     [Fact]

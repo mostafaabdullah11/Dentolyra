@@ -34,6 +34,7 @@ import {
 } from './imagingApi';
 import { ImageMount } from './ImageMount';
 import { compareCandidate, compareUrl } from './mount';
+import { comma } from '../../i18n/language';
 
 type Visit = { id: string; date: string; status: string };
 type Filter = 'all' | 'xray' | 'photo' | 'document';
@@ -233,7 +234,7 @@ function ImageTile({
           <PatientCheckBadge image={image} />
           {image.metadataRemoved && (
             <span title="Location and camera details were removed from the photo before it was stored.">
-              <Badge tone="teal" dot={false}>
+              <Badge tone="accent" dot={false}>
                 Location removed
               </Badge>
             </span>
@@ -780,7 +781,7 @@ function RemoveImageDialog({ image, onClose, onRemoved }: { image: PatientImage 
       open={!!image}
       onClose={close}
       title="Remove this image?"
-      description={image ? `${image.kindLabel}, ${formatDate(image.takenOn)} (${image.fileName})` : undefined}
+      description={image ? `${image.kindLabel}${comma()}${formatDate(image.takenOn)} (${image.fileName})` : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={close}>

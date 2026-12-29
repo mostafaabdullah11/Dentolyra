@@ -538,20 +538,20 @@ public sealed class ReceptionFlowTests(ClinicApiFactory f)
 
     // ---- Online booking: confirming twice, or too late ----
 
-    private async Task<(Api Api, Guid Request, string Email)> StartOnline(Guid doctor, string date, string time)
+    private async Task<(Api Api, Guid Request)> StartOnline(Guid doctor, string date, string time)
     {
         var api = f.Client();
-        var email = $"online-{Guid.NewGuid():N}@example.test";
-        var started = await Ok(await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = await Service("Filling"), date, time, fullName = "Online Person", phone = "01011112222", email }));
-        return (api, started.Id("bookingRequestId"), email);
+        var phone = $"011{Random.Shared.Next(0, 100_000_000):D8}"; // a number of its own: each may hold 3 upcoming online bookings
+        var started = await Ok(await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = await Service("Filling"), date, time, fullName = "Online Person", phone }));
+        return (api, started.Id("bookingRequestId"));
     }
 
     [Fact]
     public async Task Confirming_an_online_booking_twice_at_once_books_once_and_answers_both()
     {
         var (doctor, _, _) = await NewDoctor();
-        var (api, request, email) = await StartOnline(doctor, await Day(31), "10:00");
-        var body = new { bookingRequestId = request, code = f.Email.LatestCode(email) };
+        var (api, request) = await StartOnline(doctor, await Day(31), "10:00");
+        var body = new { bookingRequestId = request };
         var results = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => api.Post("/api/public/booking/confirm", body)));
         var references = new List<string>();
         foreach (var r in results) references.Add((await Ok(r)).Str("reference"));
@@ -564,9 +564,9 @@ public sealed class ReceptionFlowTests(ClinicApiFactory f)
     {
         var (doctor, _, own) = await NewDoctor();
         var (date, free) = (await Day(33), await Day(34));
-        var (api, request, email) = await StartOnline(doctor, date, "10:00");
+        var (api, request) = await StartOnline(doctor, date, "10:00");
         await Ok(await own.Post("/api/time-off", new { from = date }), HttpStatusCode.Created);
-        await api.Post("/api/public/booking/confirm", new { bookingRequestId = request, code = f.Email.LatestCode(email) }); // verified, time refused
+        Assert.Equal(HttpStatusCode.Conflict, (await api.Post("/api/public/booking/confirm", new { bookingRequestId = request })).StatusCode); // time refused
         var results = await Task.WhenAll(new[] { "09:00", "11:00", "14:00" }.Select(time => api.Post("/api/public/booking/confirm", new { bookingRequestId = request, date = free, time })));
         var references = new List<string>();
         foreach (var r in results) references.Add((await Ok(r)).Str("reference"));
@@ -575,18 +575,18 @@ public sealed class ReceptionFlowTests(ClinicApiFactory f)
     }
 
     [Fact]
-    public async Task A_time_blocked_while_the_code_was_on_its_way_is_not_booked_and_others_are_offered()
+    public async Task A_time_blocked_before_the_guest_confirms_is_not_booked_and_others_are_offered()
     {
         var (doctor, _, own) = await NewDoctor();
         var date = await Day(32);
-        var (api, request, email) = await StartOnline(doctor, date, "10:00");
+        var (api, request) = await StartOnline(doctor, date, "10:00");
         await Ok(await own.Post("/api/time-off", new { from = date }), HttpStatusCode.Created);
-        var refused = await api.Post("/api/public/booking/confirm", new { bookingRequestId = request, code = f.Email.LatestCode(email) });
+        var refused = await api.Post("/api/public/booking/confirm", new { bookingRequestId = request });
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         var body = await Api.Body(refused);
         Assert.Equal("DoctorAway", body.Str("code"));
         var other = body.GetProperty("alternatives").Items().First();
-        // The address is verified, so another time can be taken without a new code.
+        // The same request takes another time.
         var booked = await Ok(await api.Post("/api/public/booking/confirm", new { bookingRequestId = request, date = other.Str("date"), time = other.Str("time") }));
         Assert.Equal(other.Str("date"), booked.Str("date"));
     }

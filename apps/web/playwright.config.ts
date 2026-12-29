@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { MAIL_FOLDER } from './e2e/mailFolder';
 
 /**
  * Browser end-to-end tests against the REAL system: ASP.NET Core API + PostgreSQL + React.
@@ -31,7 +32,8 @@ export default defineConfig({
   projects: [{ name: 'desktop', use: { ...devices['Desktop Edge'], viewport: { width: 1366, height: 900 } } }],
   webServer: [
     {
-      command: 'dotnet run --project ../../src/Clinic.Api --no-build --no-launch-profile',
+      // Empties the stack's email folder first, so codes from an earlier run are never read.
+      command: `node -e "require('fs').rmSync(process.argv[1], { recursive: true, force: true })" "${MAIL_FOLDER}" && dotnet run --project ../../src/Clinic.Api --no-build --no-launch-profile`,
       url: `${API}/api/health`,
       reuseExistingServer: false,
       timeout: 120_000,
@@ -42,8 +44,11 @@ export default defineConfig({
         Database__ResetOnStartup: 'true',
         Dev__ClockStartsAt: '09:05',
         Notices__IntervalSeconds: '2',
+        Email__Provider: 'Folder',
+        Email__Folder: MAIL_FOLDER,
         RateLimits__AuthPerMinute: '200',
         RateLimits__OtpPerMinute: '200',
+        RateLimits__BookingPerMinute: '200',
         // Every simulated user shares 127.0.0.1, so the per-IP public limit (production default 120/min) would
         // throttle the suite itself; same override as the backend TestHost. Production settings are unchanged.
         RateLimits__PublicPerMinute: '1000',

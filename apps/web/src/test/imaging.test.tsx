@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SYNTAX } from '../features/imaging/dicom';
 import { radiograph } from './imageFixture';
 import { formatBytes, guessImageKind, parseTeeth, precheckImage, sniffFormat, teethLabel, MAX_IMAGE_BYTES, type ImageList, type PatientImage } from '../features/imaging/imagingApi';
@@ -8,6 +8,8 @@ import { dicomFile, header, pixels16 } from './dicomFixture';
 import { emptyDraftPayload, mockApi } from './mockApi';
 import { fakeSession, renderApp } from './renderApp';
 
+// The app loads the viewers when an image is opened; here they are ready before the first test.
+beforeAll(() => Promise.all([import('../features/imaging/ImageViewer'), import('../features/imaging/ImageCompare')]), 60_000);
 beforeEach(() => {
   // jsdom has no canvas: previews are optional (the file is still added), the viewer gets a minimal 2D context.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);

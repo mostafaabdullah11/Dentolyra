@@ -1,11 +1,14 @@
-import { useState, type Dispatch, type ReactNode } from 'react';
+import { useEffect, useState, type Dispatch, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatInstant } from '../../data/clinicClock';
 import { formatDate } from '../../data/dates';
+import { drugApi, type DrugBrief } from '../../data/drugs';
 import { PLAN_PHASES, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
 import { labels } from '../../data/catalog';
 import type { MedicalHistory } from '../../data/model';
 import { AllergyBanner, SafetyAlerts } from '../../components/domain/Clinical';
+import { DidYouMean } from '../../components/domain/DidYouMean';
+import { MedicineField } from '../../components/domain/MedicineField';
 import { ALL_PRIMARY_TEETH, ALL_TEETH, toothName } from '../../components/domain/ToothChart';
 import { Button } from '../../components/ui/Button';
 import { ChipMultiSelect, RadioChips, Segmented } from '../../components/ui/Choice';
@@ -13,6 +16,7 @@ import { Alert, Badge, Summary } from '../../components/ui/Display';
 import { CheckboxField, SelectField, TextareaField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { EmptyState } from '../../components/ui/States';
+import { listOf } from '../../i18n/text';
 import { HistoryEditor } from './HistoryEditor';
 import { SoapNote, examLines, specialtyRows } from './SoapNote';
 import { REVIEW_OPTIONS, soonestReview, type SpecialtyDef } from '../specialty/specialtyModel';
@@ -126,7 +130,7 @@ export function HistoryStep({ draft, dispatch, visit, catalog, alerts, history, 
             <dl className="pairs">
               {visit.encounters.map((e) => (
                 <div key={e.date + e.title}>
-                  <dt>{formatDate(e.date)}</dt>
+                  <dt className="nowrap">{formatDate(e.date)}</dt>
                   <dd>
                     {e.title} · {e.doctor}
                   </dd>
@@ -402,8 +406,33 @@ export function TreatmentStep({ draft, dispatch, visit, catalog, alerts, readOnl
 }
 
 /* ---------------- 5. Prescription ---------------- */
-export function PrescriptionStep({ draft, dispatch, history, catalog, alerts, readOnly }: StepProps) {
+/** What the rules say about a medicine before it is added: checked with the patient's history and the medicines already on the prescription. */
+function useMedicineCheck(patientId: string, medicine: string, prescribed: string[]) {
+  const [result, setResult] = useState<{ medicine: string; alerts: SafetyAlert[] | null; similar: DrugBrief[] } | null>(null);
+  const others = prescribed.join('|');
+  useEffect(() => {
+    if (!medicine) {
+      setResult(null);
+      return;
+    }
+    let current = true;
+    drugApi.check([medicine, ...(others ? others.split('|') : [])], patientId).then(
+      (r) => current && setResult({ medicine, alerts: r.alerts, similar: r.medicines[0]?.similar ?? [] }),
+      () => current && setResult({ medicine, alerts: null, similar: [] }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [patientId, medicine, others]);
+  return result?.medicine === medicine ? result : null;
+}
+
+export function PrescriptionStep({ draft, dispatch, visit, history, catalog, alerts, readOnly }: StepProps) {
   const [medication, setMedication] = useState('');
+  const [toCheck, setToCheck] = useState('');
+  const check = useMedicineCheck(visit.patient.id, toCheck, draft.prescriptions.map((p) => p.medication));
+  // Only what this medicine adds: the prompts about the rest are already on the page.
+  const added = check?.alerts?.filter((a) => a.code === 'prescription_unchecked' || !alerts.some((x) => x.code === a.code));
   const [instructions, setInstructions] = useState('');
   const [error, setError] = useState<string>();
   return (
@@ -416,7 +445,19 @@ export function PrescriptionStep({ draft, dispatch, history, catalog, alerts, re
       {!readOnly && (
         <>
           <div className="form-grid">
-            <TextField label="Medication" list="prescription-terms" autoComplete="off" value={medication} error={error && !medication.trim() ? error : undefined} onChange={(e) => setMedication(e.target.value)} />
+            <MedicineField
+              label="Medication"
+              hint="Generic or brand name. Checked as soon as you choose it."
+              value={medication}
+              error={error && !medication.trim() ? error : undefined}
+              clinicList={catalog.medication.map((m) => m.label)}
+              onChange={(text) => {
+                setMedication(text);
+                if (toCheck && text.trim() !== toCheck) setToCheck('');
+              }}
+              onPick={(text) => setToCheck(text.trim())}
+              onLeave={(text) => setToCheck(text.trim())}
+            />
             <TextField
               label="Instructions"
               hint="Dose, frequency and duration, as you would write them."
@@ -426,11 +467,26 @@ export function PrescriptionStep({ draft, dispatch, history, catalog, alerts, re
               onChange={(e) => setInstructions(e.target.value)}
             />
           </div>
-          <datalist id="prescription-terms">
-            {catalog.medication.map((m) => (
-              <option key={m.label} value={m.label} />
-            ))}
-          </datalist>
+          {check && (
+            <DidYouMean
+              typed={check.medicine}
+              similar={catalog.medication.some((m) => m.label.toLowerCase() === check.medicine.toLowerCase()) ? [] : check.similar}
+              onUse={(name) => {
+                setMedication(name);
+                setToCheck(name);
+              }}
+            />
+          )}
+          {check && !!added?.length && <SafetyAlerts alerts={added} title={`Before you add ${check.medicine}`} foot={!alerts.length} />}
+          {check && added?.length === 0 && (
+            <p className="check-clear" role="status">
+              <Icon name="check" size={18} />
+              <span>
+                <strong>{check.medicine}</strong> adds no new prompt for this patient's recorded history and medicines. This is not proof of safety.
+              </span>
+            </p>
+          )}
+          {check && check.alerts === null && <Alert tone="warning">This medicine could not be checked now. The check runs again when the draft is saved.</Alert>}
           <div>
             <Button
               icon={<Icon name="pill" size={18} />}
@@ -441,6 +497,7 @@ export function PrescriptionStep({ draft, dispatch, history, catalog, alerts, re
                 }
                 dispatch({ type: 'addPrescription', item: { medication: medication.trim(), instructions: instructions.trim(), shared: true } });
                 setMedication('');
+                setToCheck('');
                 setInstructions('');
                 setError(undefined);
               }}
@@ -473,7 +530,10 @@ export function PrescriptionStep({ draft, dispatch, history, catalog, alerts, re
       ) : (
         <EmptyState compact icon="pill" title="No medication added" body="That is fine when no prescription is needed." />
       )}
-      <p className="note">Safety rules check recorded allergies and risk conditions against medicines in the clinic's medication list only. No dosage or drug-interaction checking is performed: verify against an approved clinical source.</p>
+      <p className="note">
+        Checked: recorded allergies, risk conditions and interactions with the patient's current medicines, from official US labels and the French interaction guide. Not checked: doses, and medicines outside the reference.{' '}
+        <Link to={`/doctor/medicines?patient=${visit.patient.id}`}>Open the medicines reference</Link>
+      </p>
     </div>
   );
 }
@@ -542,12 +602,12 @@ export function ReviewStep({
       <Summary
         items={[
           { label: 'Patient', value: `${visit.patient.fullName} · ${visit.patient.code}` },
-          { label: 'Allergies', value: history.allergyStatus === 'Known' ? history.allergies.join(', ') : history.allergyStatus === 'None' ? 'None documented' : 'Unknown' },
-          { label: 'Current medicines', value: history.medications?.length ? history.medications.map((m) => m.name).join(', ') : 'None recorded' },
-          { label: 'Chief complaint', value: draft.complaints.join(', ') || 'Not entered' },
+          { label: 'Allergies', value: history.allergyStatus === 'Known' ? listOf(history.allergies) : history.allergyStatus === 'None' ? 'None documented' : 'Unknown' },
+          { label: 'Current medicines', value: history.medications?.length ? listOf(history.medications.map((m) => m.name)) : 'None recorded' },
+          { label: 'Chief complaint', value: listOf(draft.complaints) || 'Not entered' },
           { label: 'Assessment', value: [draft.category, draft.severity, draft.tooth && `tooth ${draft.tooth}`].filter(Boolean).join(' · ') || 'Not entered' },
           { label: 'Examination', value: examIsEmpty(draft.examination) ? 'Not recorded' : examRows.filter((r) => !/^Not (examined|recorded)$/.test(r.value)).map((r) => `${r.label}: ${r.value}`).join(' · ') },
-          { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
+          { label: 'Findings', value: listOf(draft.findings) || 'None selected' },
           { label: 'Dental chart', value: draft.toothFindings.length ? `${draft.toothFindings.length} ${draft.toothFindings.length === 1 ? 'entry' : 'entries'} on ${new Set(draft.toothFindings.map((f) => f.tooth)).size} ${new Set(draft.toothFindings.map((f) => f.tooth)).size === 1 ? 'tooth' : 'teeth'}` : 'Nothing charted' },
           ...specialtyRows(draft, visit, forms).map((r) => ({ label: r.label, value: r.stage })),
           { label: 'Treatment plan', value: draft.plan.length ? `${draft.plan.length} step${draft.plan.length === 1 ? '' : 's'}` : 'None' },

@@ -224,7 +224,7 @@ describe("doctor's schedule", () => {
     renderApp('/doctor/schedule', fakeSession('Doctor', true));
     await userEvent.click(await screen.findByRole('button', { name: 'Change Dental consultation' }));
     const dialog = await screen.findByRole('dialog', { name: 'Change Dental consultation' });
-    await userEvent.selectOptions(within(dialog).getByLabelText('Length'), '60');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Duration'), '60');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ name: 'Dental consultation', description: 'Assessment.', durationMinutes: 60, active: true }));
   });

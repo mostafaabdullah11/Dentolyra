@@ -100,7 +100,6 @@ export interface ConflictBody {
   title: string;
   detail: string;
   alternatives: { date: IsoDate; time: ClockTime }[];
-  verified?: boolean;
 }
 
 export interface BookingConfirmation {

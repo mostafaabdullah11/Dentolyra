@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
 import { auditApi, staffApi, type AuditItem, type StaffAccount } from '../../data/endpoints';
 import { ApiError, errorMessage } from '../../lib/api';
+import { actionLabel, actorLabel, detailLabel, subjectLabel } from '../../lib/audit';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Choice';
@@ -14,9 +15,8 @@ import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
 import { opsApi, twoStepApi } from '../../data/care';
 import { passwordProblem } from '../AccountPages';
+import { formatInstant } from '../../data/clinicClock';
 import { locale } from '../../i18n/language';
-
-const when = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 /* ---------------- Clinic team: create, edit, deactivate, reset ---------------- */
 export function DoctorTeamPage() {
@@ -33,7 +33,6 @@ export function DoctorTeamPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Staff accounts"
         title="Clinic team"
         subtitle="Create, correct and deactivate Doctor and Reception accounts. Every change is audited; deactivation signs the person out everywhere."
       />
@@ -47,7 +46,7 @@ export function DoctorTeamPage() {
                     <div className="stack" style={{ gap: 'var(--sp-1)' }}>
                       <Person name={s.fullName} meta={`${s.email}${s.specialty ? ` · ${s.specialty}` : ''}`} />
                       <span className="row" style={{ flexWrap: 'wrap' }}>
-                        <Badge tone="teal">{s.role}</Badge>
+                        <Badge tone="accent">{s.role}</Badge>
                         {s.canProvisionStaff && <Badge tone="info">Clinical lead</Badge>}
                         {!s.active && <Badge tone="danger">Deactivated</Badge>}
                         {s.active && s.mustChangePassword && <Badge tone="warning">Temporary password</Badge>}
@@ -368,7 +367,6 @@ export function DoctorAuditPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Governance"
         title="Audit log"
         subtitle="Who did what and when. Entries never contain clinical text and cannot be edited or deleted. Opening this page is itself recorded."
         actions={
@@ -432,7 +430,7 @@ function AuditLogCard() {
           placeholder="All actions"
           value={filters.action ?? ''}
           onChange={(e) => setFilters({ ...filters, action: e.target.value || undefined })}
-          options={(actions.data ?? []).map((a) => ({ value: a, label: a }))}
+          options={(actions.data ?? []).map((a) => ({ value: a, label: actionLabel(a) })).sort((a, b) => a.label.localeCompare(b.label, locale()))}
         />
         <TextField label="From" type="date" value={filters.from ?? ''} onChange={(e) => setFilters({ ...filters, from: e.target.value || undefined })} />
         <TextField label="To" type="date" value={filters.to ?? ''} onChange={(e) => setFilters({ ...filters, to: e.target.value || undefined })} />
@@ -446,15 +444,11 @@ function AuditLogCard() {
               rowKey={(r) => String(r.id)}
               empty={<EmptyState compact bare icon="shield" title="No entries match these filters" />}
               columns={[
-                { key: 'at', header: 'When', kind: 'time', render: (r) => when(r.at) },
-                { key: 'who', header: 'Who', kind: 'primary', render: (r) => r.actorName ?? r.actorType },
-                { key: 'action', header: 'Action', render: (r) => r.action },
-                {
-                  key: 'subject',
-                  header: 'Subject',
-                  render: (r) => (r.patientCode ? `Patient ${r.patientCode}` : r.staffName ? `Staff account · ${r.staffName}` : r.entityId ? `${r.entity} ${r.entityId.slice(0, 8)}` : r.entity),
-                },
-                { key: 'detail', header: 'Detail', render: (r) => r.detail ?? '' },
+                { key: 'at', header: 'When', kind: 'time', render: (r) => formatInstant(r.at) },
+                { key: 'who', header: 'Who', kind: 'primary', render: (r) => actorLabel(r) },
+                { key: 'action', header: 'Action', render: (r) => <span title={r.action}>{actionLabel(r.action)}</span> },
+                { key: 'subject', header: 'Subject', render: (r) => subjectLabel(r) },
+                { key: 'detail', header: 'Detail', render: (r) => detailLabel(r.detail) },
               ]}
             />
             {next !== null && (
@@ -483,7 +477,7 @@ function EmergencyAccessCard() {
             rowKey={(r) => r.id}
             empty={<EmptyState compact bare icon="shield" title="No emergency access has been used" />}
             columns={[
-              { key: 'when', header: 'Granted', kind: 'time', render: (r) => when(r.grantedAt) },
+              { key: 'when', header: 'Granted', kind: 'time', render: (r) => formatInstant(r.grantedAt) },
               { key: 'doctor', header: 'Doctor', kind: 'primary', render: (r) => r.doctorName },
               { key: 'patient', header: 'Patient', render: (r) => <Link to={`/doctor/patients/${r.patientId}`}>{`${r.patientName} · ${r.patientCode}`}</Link> },
               { key: 'reason', header: 'Reason', render: (r) => r.reason },
@@ -565,7 +559,7 @@ function SystemCard() {
             </ul>
             <Summary
               items={[
-                { label: 'Last verified backup', value: s.lastBackup ? when(s.lastBackup) : 'Never' },
+                { label: 'Last verified backup', value: s.lastBackup ? formatInstant(s.lastBackup) : 'Never' },
                 { label: 'Database size', value: `${s.databaseMegabytes} MB` },
                 { label: 'Emails waiting', value: s.emailsWaiting },
                 { label: 'Emails given up', value: s.emailsFailed },
@@ -587,7 +581,7 @@ function PerformanceCard() {
         <div className="stack">
           <Card
             title="Server response times"
-            subtitle={`Since the API started (${when(p.since)}). Server time only, by endpoint; requests over ${p.slowThresholdMs / 1000} s count as slow. No patient details are kept.`}
+            subtitle={`Since the API started (${formatInstant(p.since)}). Server time only, by endpoint; requests over ${p.slowThresholdMs / 1000} s count as slow. No patient details are kept.`}
             padded={false}
             actions={
               <Button variant="secondary" size="sm" onClick={state.reload}>
@@ -617,7 +611,7 @@ function PerformanceCard() {
               rowKey={(r) => `${r.at}-${r.route}`}
               empty={<EmptyState compact bare icon="check" title="No slow requests" body={`Nothing has taken longer than ${p.slowThresholdMs / 1000} s.`} />}
               columns={[
-                { key: 'at', header: 'When', kind: 'time', render: (r) => when(r.at) },
+                { key: 'at', header: 'When', kind: 'time', render: (r) => formatInstant(r.at) },
                 { key: 'route', header: 'Endpoint', kind: 'primary', render: (r) => <code className="hash">{`${r.method} ${r.route}`}</code> },
                 { key: 'status', header: 'Result', render: (r) => r.status },
                 { key: 'ms', header: 'Time', render: (r) => `${r.ms} ms` },

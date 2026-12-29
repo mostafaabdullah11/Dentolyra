@@ -5,12 +5,14 @@ import { Link } from 'react-router';
 import { formApi } from '../../data/care';
 import { doctorApi } from '../../data/endpoints';
 import type { Appointment, AppointmentStatus } from '../../data/model';
+import { listOf } from '../../i18n/text';
 import { useAsync } from '../../lib/useAsync';
 import { useInterval } from '../../lib/useInterval';
 import { AppointmentState } from '../../components/domain/AppointmentState';
 import { Segmented } from '../../components/ui/Choice';
 import { Alert, Card, PageHeader, Person, StatCard } from '../../components/ui/Display';
 import { SearchField } from '../../components/ui/Field';
+import { LogoMark } from '../../components/ui/Logo';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { waitingInOrder } from '../../features/reception/queue';
@@ -38,7 +40,7 @@ export function DoctorTodayPage() {
 
   return (
     <>
-      <PageHeader eyebrow={formatLongDate(todayIso())} title={`${greeting()}, Dr. ${lastName ?? ''}`.trim()} subtitle="Your day at a glance. Start with the patient Reception has sent to you." />
+      <PageHeader title={`${greeting()}, Dr. ${lastName ?? ''}`.trim()} subtitle={formatLongDate(todayIso())} />
       <Async state={state} loadingLabel="Loading today's queue" rows={4}>
         {({ appointments, safety }) => {
           const active = appointments.filter((a) => a.status !== 'Cancelled');
@@ -57,10 +59,10 @@ export function DoctorTodayPage() {
           return (
             <>
               <div className="stats">
-                <StatCard label="Today's patients" value={active.length} hint="Excluding cancellations" icon="users" />
+                <StatCard label="Today's patients" value={active.length} hint="Excluding cancellations" icon="calendar" />
                 <StatCard label="Ready for you" value={ready.length} hint="Sent by reception" icon="stethoscope" />
-                <StatCard label="In the waiting room" value={waiting.length} hint="Checked in" icon="check" />
-                <StatCard label="Upcoming" value={upcoming.length} hint="Not arrived yet" icon="clock" />
+                <StatCard label="In the waiting room" value={waiting.length} hint="Checked in" icon="clock" />
+                <StatCard label="Upcoming" value={upcoming.length} hint="Not arrived yet" icon="users" />
               </div>
 
               <div className="grid-main">
@@ -105,7 +107,8 @@ export function DoctorTodayPage() {
 
                 <div className="stack">
                   <section className="next-card" aria-labelledby="next-title">
-                    <div className="eyebrow eyebrow--light">Next patient</div>
+                    <LogoMark className="next-card__mark" />
+                    <div className="next-card__label">{next?.visitStatus === 'Draft' ? 'With you now' : 'Next patient'}</div>
                     {next ? (
                       <>
                         <h2 id="next-title">{next.patientName}</h2>
@@ -126,7 +129,7 @@ export function DoctorTodayPage() {
                     <div className="stack stack--sm">
                       {allergyAlerts.map((a) => (
                         <Alert key={a.id} tone="error" title={`Allergy · ${a.patientName}`}>
-                          {safety[a.patientId!]!.allergies.join(', ')}. Review before prescribing.
+                          {listOf(safety[a.patientId!]!.allergies)}. Review before prescribing.
                         </Alert>
                       ))}
                       {unknown.map((a) => (

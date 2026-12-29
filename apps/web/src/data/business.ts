@@ -170,7 +170,7 @@ export const manageApi = {
     id ? api.put<{ id: string }>(`/api/manage/branches/${id}`, body) : api.post<{ id: string }>('/api/manage/branches', body),
   staff: () => api.get<{ permissions: PermissionInfo[]; staff: StaffPermissions[] }>('/api/manage/staff'),
   saveStaff: (id: string, branchId: string, permissions: string[] | null) => api.put<void>(`/api/manage/staff/${id}`, { branchId, permissions }),
-  activity: (before?: number) => api.get<{ items: { id: number; at: string; by: string | null; action: string; detail: string | null }[]; nextBefore: number | null }>(`/api/manage/activity${q({ before })}`),
+  activity: (before?: number) => api.get<{ items: { id: number; at: string; by: string | null; action: string; about: string | null; detail: string | null }[]; nextBefore: number | null }>(`/api/manage/activity${q({ before })}`),
 };
 
 // ---------------- Team and pay ----------------
@@ -345,7 +345,7 @@ export const patientMoneyApi = {
 
 // ---------------- Words ----------------
 
-export const INVOICE_STATE: Record<InvoiceState, { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'teal' | 'sky' }> = {
+export const INVOICE_STATE: Record<InvoiceState, { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'accent' | 'sky' }> = {
   Draft: { label: 'Draft', tone: 'neutral' },
   Unpaid: { label: 'Unpaid', tone: 'warning' },
   PartlyPaid: { label: 'Partly paid', tone: 'info' },
@@ -359,7 +359,7 @@ export const ENTRY_LABEL: Record<LedgerKind, string> = {
   InsurerPayment: 'Insurer paid', InsurerToPatient: 'Insurer share moved to patient', InsurerWriteOff: 'Insurer share given up',
 };
 
-export const CLAIM_STATE: Record<ClaimStatus, { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'teal' | 'sky' }> = {
+export const CLAIM_STATE: Record<ClaimStatus, { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'accent' | 'sky' }> = {
   ToSend: { label: 'To send', tone: 'warning' },
   Sent: { label: 'Waiting for answer', tone: 'info' },
   Answered: { label: 'Answered', tone: 'sky' },
@@ -367,10 +367,10 @@ export const CLAIM_STATE: Record<ClaimStatus, { label: string; tone: 'neutral' |
   Cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 
-export const LAB_STATE: Record<LabStatus, { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'teal' | 'sky' }> = {
+export const LAB_STATE: Record<LabStatus, { label: string; tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'accent' | 'sky' }> = {
   Ordered: { label: 'Not sent yet', tone: 'warning' },
   Sent: { label: 'At the lab', tone: 'info' },
-  Received: { label: 'Back in the clinic', tone: 'teal' },
+  Received: { label: 'Back in the clinic', tone: 'accent' },
   Fitted: { label: 'Finished', tone: 'success' },
   Cancelled: { label: 'Cancelled', tone: 'neutral' },
 };

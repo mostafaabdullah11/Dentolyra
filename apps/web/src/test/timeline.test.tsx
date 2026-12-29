@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PatientTimelineData, TimelineEvent, TimelineType } from '../data/endpoints';
-import { mockApi } from './mockApi';
+import { appt, mockApi, visitDetail } from './mockApi';
 import { fakeSession, renderApp } from './renderApp';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -80,5 +80,30 @@ describe('Phase 2 — unified patient timeline', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Visit details' }));
     expect(screen.getByRole('heading', { name: 'Visit details' })).toBeInTheDocument();
     expect(screen.getByText('No clinical visits yet')).toBeInTheDocument();
+  });
+});
+
+describe('Patient record — the visit of today', () => {
+  const open = (current: unknown) => {
+    const api = mockApi({ 'GET /api/doctor/patients/p1/record': { ...record, current }, 'GET /api/doctor/patients/p1/timeline': sample, 'POST /api/visits': { visitId: 'v1' }, 'GET /api/visits/v1': visitDetail() });
+    return { ...api, ...renderApp('/doctor/patients/p1', fakeSession('Doctor')) };
+  };
+  const now = appt({ status: 'WithDoctor', visitId: null, visitStatus: null });
+
+  it('leads back to a visit that is open already, and does not offer to start it again', async () => {
+    open({ ...now, visitId: 'v1', visitStatus: 'Draft' });
+    expect(await screen.findByRole('link', { name: 'Continue visit' })).toHaveAttribute('href', '/doctor/visits/v1');
+    expect(screen.queryByRole('button', { name: 'Start visit' })).not.toBeInTheDocument();
+  });
+
+  it('starts the visit of a patient that Reception has sent in, and offers nothing without one', async () => {
+    const { calls, router } = open(now);
+    await userEvent.click(await screen.findByRole('button', { name: 'Start visit' }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/doctor\/visits\/v1/));
+    expect(calls.find((c) => c.method === 'POST' && c.url === '/api/visits')?.body).toEqual({ appointmentId: now.id });
+    cleanup();
+    open(null);
+    expect(await screen.findByRole('heading', { name: 'Maya Hassan' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start visit' })).not.toBeInTheDocument();
   });
 });

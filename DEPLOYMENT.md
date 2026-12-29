@@ -82,12 +82,12 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 | `ConnectionStrings__Clinic` | PostgreSQL connection |
 | `Otp__HashKey` | 32 or more random characters. The API refuses to start without it |
 | `Storage__CurrentKey`, `Storage__Keys__<id>` | File vault master keys (Phase 4): each key is base64 of 32 random bytes; `CurrentKey` names the one used for new files. Outside Development the API refuses to start without one. Staging maps them from `STORAGE_CURRENT_KEY`, `STORAGE_KEY_K1` and the optional rotation slot `STORAGE_KEY_K2` (a blank slot is ignored) |
-| `ASPNETCORE_ENVIRONMENT=Production` | Disables the dev mailbox and dev clock (both are refused outside Development) |
+| `ASPNETCORE_ENVIRONMENT=Production` | Refuses the dev clock and the test-only `Folder` email provider |
 | `Database__MigrateOnStartup` | Apply EF migrations (including the integrity triggers) at startup |
 | `Database__SeedDemoData` / `Clinic__DemoMode` | Synthetic demo data and demo notices. **Must be false wherever real records are kept** |
 | `Proxy__TrustForwardedHeaders` | See *Proxy trust* above |
 | `Sessions__CookieSecure` | `Always` behind TLS (default) |
-| `Email__Provider` | `None` or `Smtp`. With `None`, features that need email (patient sign-in codes, online booking, staff password recovery) answer 503 with a clear message |
+| `Email__Provider` | `None` or `Smtp`. With `None`, features that need email (patient sign-in codes, staff password recovery) answer 503 with a clear message and the pages say email is not set up; online booking works without email. (`Folder` saves messages as files for the automated tests and is refused in Production) |
 | `Email__FromAddress`, `Email__Smtp__Host/Port/Security/Username/Password` | Any SMTP relay. Invalid settings stop startup |
 | `Notices__Enabled`, `Notices__IntervalSeconds` | Appointment emails: confirmed, moved, cancelled, reminder, next visit due (enabled by default, every 30 s). Nothing is sent while `Email__Provider` is `None` |
 | `Housekeeping__Enabled`, `Housekeeping__IntervalMinutes` | Background cleanup of expired OTP challenges, unconfirmed booking requests and old sessions (enabled by default) |

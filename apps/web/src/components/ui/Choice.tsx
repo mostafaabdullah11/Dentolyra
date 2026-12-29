@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { language } from '../../i18n/language';
 import { known } from '../../i18n/text';
 import { Icon } from './Icon';
@@ -154,8 +154,25 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  const group = useRef<HTMLDivElement>(null);
+  // On a phone a long row scrolls sideways: the chosen part is brought into view, and the page stays where it is.
+  useEffect(() => {
+    const row = group.current;
+    const strip = row?.parentElement;
+    if (!row || !strip || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      const chosen = row.querySelector('[aria-pressed="true"]');
+      if (!chosen || strip.scrollWidth <= strip.clientWidth) return;
+      const box = strip.getBoundingClientRect();
+      const part = chosen.getBoundingClientRect();
+      if (part.left < box.left) strip.scrollLeft += part.left - box.left - 12;
+      else if (part.right > box.right) strip.scrollLeft += part.right - box.right + 12;
+    });
+    watch.observe(row); // answers at once, and again when the font arrives or the phone is turned
+    return () => watch.disconnect();
+  }, [value]);
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div ref={group} className="segmented" role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
           {o.label}
@@ -163,6 +180,11 @@ export function Segmented<T extends string>({
       ))}
     </div>
   );
+}
+
+/** On or off, for a setting that is saved the moment it changes. The label is read out; the page shows it beside the switch. */
+export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />;
 }
 
 /** Progress indicator for multi-step flows (booking). */

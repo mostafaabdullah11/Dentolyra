@@ -153,6 +153,7 @@ export const routes: RouteObject[] = [
         { path: 'follow-ups', element: doctor.page('DoctorFollowUpsPage') },
         { path: 'messages', element: staff.page('StaffMessagesPage') },
         { path: 'consent-forms', element: staff.page('ConsentLibraryPage'), handle: crumb('Consent forms') },
+        { path: 'medicines', element: doctor.page('MedicinesPage') },
         { path: 'templates', element: doctor.page('DoctorTemplatesPage'), handle: crumb('Visit templates') },
         { path: 'team', element: doctor.page('DoctorTeamPage'), handle: crumb('Clinic team') },
         { path: 'audit', element: doctor.page('DoctorAuditPage'), handle: crumb('Audit log') },

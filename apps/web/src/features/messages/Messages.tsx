@@ -65,7 +65,7 @@ function MessagesView({
                     {t.preview}
                   </span>
                   <span className="row">
-                    {t.unread && <Badge tone="teal">New</Badge>}
+                    {t.unread && <Badge tone="accent">New</Badge>}
                     {!t.unread && t.waitingForClinic && <Badge tone="warning">Waiting for an answer</Badge>}
                     {t.closed && <Badge>Closed</Badge>}
                   </span>
@@ -238,7 +238,6 @@ export function StaffMessagesPage() {
   return (
     <>
       <PageHeader
-        eyebrow={doctor ? 'Your patients' : 'Front desk'}
         title="Messages"
         subtitle={
           doctor
@@ -443,7 +442,6 @@ export function PatientMessagesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Ask the clinic"
         title="Messages"
         subtitle="Write to the front desk or to your dentist. We answer on working days."
         actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />}

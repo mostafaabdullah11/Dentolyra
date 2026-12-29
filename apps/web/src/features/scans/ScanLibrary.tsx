@@ -11,6 +11,7 @@ import { useToast } from '../../components/ui/Toast';
 import { formatDate, todayIso } from '../../data/dates';
 import { errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
+import { comma } from '../../i18n/language';
 import {
   formatBytes,
   formatSize,
@@ -117,7 +118,7 @@ function ScanCard({ scan, earlier, onRemove }: { scan: PatientScan; earlier: Pat
           <strong>{scan.kindLabel}</strong>
           <span>{formatDate(scan.capturedOn)}</span>
           {scan.hasColor && (
-            <Badge tone="teal" dot={false}>
+            <Badge tone="accent" dot={false}>
               Colour
             </Badge>
           )}
@@ -390,7 +391,7 @@ function RemoveScanDialog({ scan, onClose, onRemoved }: { scan: PatientScan | nu
       open={!!scan}
       onClose={close}
       title="Remove this scan?"
-      description={scan ? `${scan.kindLabel}, ${formatDate(scan.capturedOn)} (${scan.fileName})` : undefined}
+      description={scan ? `${scan.kindLabel}${comma()}${formatDate(scan.capturedOn)} (${scan.fileName})` : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={close}>

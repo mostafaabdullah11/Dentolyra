@@ -1,4 +1,5 @@
 import { clinicInstant } from '../data/clinicClock';
+import { plain } from '../i18n/language';
 import { t } from '../i18n/text';
 
 /** What a calendar entry needs from an appointment. */
@@ -12,7 +13,7 @@ export interface CalendarVisit {
 }
 
 /** RFC 5545 text: backslash, semicolon, comma and line breaks escaped. */
-const escape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const escape = (s: string) => plain(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 /** UTC in the basic format: 20261223T080000Z. */
 const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 

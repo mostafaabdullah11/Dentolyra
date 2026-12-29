@@ -226,7 +226,7 @@ public static partial class PatientEvidence
                 AppointmentStatus.Completed => (EvidenceKind.Past, "Completed appointment"),
                 _ => a.StartsAt >= time.UtcNow.AddHours(-12) ? (EvidenceKind.Planned, "Booked appointment") : (EvidenceKind.Past, "Earlier appointment"),
             };
-            items.Add(new(Topics.Appointment, kind, $"{text}: {a.Service.Name} with {a.Doctor.User.FullName} at {time.Time(a.StartsAt)}", D(a.StartsAt), "Appointments", $"{record}#appointments") { At = a.StartsAt });
+            items.Add(new(Topics.Appointment, kind, $"{text}: {a.Service.Name} with {a.Doctor.User.FullName} at {time.ClockWords(a.StartsAt)}", D(a.StartsAt), "Appointments", $"{record}#appointments") { At = a.StartsAt });
         }
 
         Gaps(items, visits, record, D);

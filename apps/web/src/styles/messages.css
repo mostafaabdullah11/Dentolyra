@@ -5,7 +5,7 @@
 .messages__list { max-height: 70vh; overflow-y: auto; }
 .messages__row { display: grid; gap: 4px; width: 100%; padding: var(--sp-3) var(--sp-4); background: none; border: 0; border-inline-start: 3px solid transparent; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .messages__row:hover { background: var(--c-canvas); }
-.messages__row[aria-current] { background: var(--c-sky); border-inline-start-color: var(--c-teal); }
+.messages__row[aria-current] { background: var(--c-sky); border-inline-start-color: var(--c-accent); }
 .messages__row:focus-visible { outline: 2px solid var(--c-focus); outline-offset: -2px; }
 .messages__top { display: flex; justify-content: space-between; gap: var(--sp-2); align-items: baseline; }
 .messages__top time { color: var(--c-muted); font-size: var(--fs-xs); white-space: nowrap; }
@@ -17,7 +17,7 @@
 .bubbles li { max-width: 78%; justify-self: start; }
 .bubbles li[data-own] { justify-self: end; }
 .bubbles p { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-card); border-end-start-radius: 4px; background: var(--c-canvas); border: 1px solid var(--c-border); white-space: pre-wrap; overflow-wrap: anywhere; }
-.bubbles li[data-own] p { background: var(--c-mint); border-color: transparent; border-end-start-radius: var(--r-card); border-end-end-radius: 4px; }
+.bubbles li[data-own] p { background: var(--c-soft); border-color: transparent; border-end-start-radius: var(--r-card); border-end-end-radius: 4px; }
 .bubbles small { display: block; margin-top: 4px; color: var(--c-muted); font-size: var(--fs-xs); }
 .bubbles li[data-own] small { text-align: end; }
 

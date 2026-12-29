@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { formatDate } from '../../data/dates';
+import { formatDate, formatTime } from '../../data/dates';
 import type { PatientTimelineData, TimelineEvent, TimelineType } from '../../data/endpoints';
 import { Alert, Badge } from '../../components/ui/Display';
 import { Button } from '../../components/ui/Button';
@@ -148,7 +148,7 @@ function TimelineItem({ e, focused }: { e: TimelineEvent; focused: boolean }) {
           </ul>
         )}
         <p className="field__hint">
-          {e.time}
+          {formatTime(e.time)}
           {e.actor && ` · ${e.actor}`}
           {e.visitId && (e.type === 'visit' || e.type === 'amendment') && (
             <>

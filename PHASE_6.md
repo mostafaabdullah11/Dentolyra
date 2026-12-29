@@ -98,3 +98,23 @@ The roadmap items listed above as not built are now built, with migration `20261
 - **Bookable chairs:** chairs per branch, a usual chair per dentist, two bookings never share a chair (database constraint), moving a booking to a free chair. Visit types (service durations) are editable.
 
 Self check-in was already built in Phase 6 as "I'm here" in the portal; Reception still confirms the person and checks them in.
+
+## Change (2026-12-25, uncommitted): optional patient email, no development mailbox
+Owner request: remove the mailbox option and make the patient's email optional.
+
+- **Online booking:** Dentist & visit → Date & time → Your details (name, mobile, **Email (optional)**) → **Review** → Confirm booking. No code step. A given email is checked for format, gets the confirmation and reminder emails when the server can send email, and still lets that address manage the booking in the portal.
+- **Instead of the code, against filling the calendar:** at most 3 upcoming online bookings per mobile number (checked when the request starts and again at confirmation), and a per-address limit on starting bookings (`RateLimits:BookingPerMinute`, default 10). Confirmation stays idempotent and atomic.
+- **Development mailbox removed:** `DevMailbox`, `/dev/mailbox`, `/api/dev/mailbox`, `Dev:Mailbox`, the on-screen hint, the launcher line and the `/dev` proxy.
+- **Server without email** (the demo default now): patient sign-in and staff "Forgot password" say that email is not set up (`emailEnabled` of `/api/public/clinic`) instead of offering a code that cannot arrive. Booking works.
+- **Automated tests:** `Email:Provider=Folder` saves each message as a JSON file. Only the E2E stack uses it (its folder is emptied at each run), and Production refuses it at startup (tested).
+
+Decisions and reasons
+- An unverified email is accepted risk, as the owner asked: a mistyped address gets the confirmation (no name or treatment in it) and could manage that booking in the portal. The email says the same.
+- No migration: `BookingRequest.VerifiedAt` and `OtpChallenge.BookingRequestId` stay as legacy columns, so no data is deleted.
+- The patient portal now needs an SMTP server even in the demo, because its sign-in code goes by email.
+
+Files: `PublicEndpoints.cs`, `Program.cs`, `Email.cs` (`FolderEmailSender`), `CoreServices.cs`, `PortalEndpoints.cs`, `Entities.cs`, `appsettings*.json`; web `BookingWizard.tsx`, `SignInPage.tsx`, `AccountPages.tsx`, `LandingPage.tsx`, `BookPage.tsx`, `clinicClock.ts` (`useEmailEnabled`), `endpoints.ts`, `vite.config.ts`; `e2e/mailFolder.ts`, `e2e/helpers.ts`, `playwright.config.ts`; README, DEPLOYMENT, ARCHITECTURE, `start-demo.ps1`.
+
+Tests: backend 785 passed, 4 skipped (new: no email or code needed, email kept, three-per-number cap incl. two requests side by side, folder provider, Production refusal). Web 438 passed (new `emailOff.test.tsx`), typecheck clean. E2E 2026-12-25 (a Friday): half A 30/30, half B 40/43, AI specs 6/6. The 3 failures are all in spec 26 and come from the date, not this change: they book Dr. Omar (off on Fridays) or Dr. Nada (off Fridays and Saturdays). A temporary copy of the main spec-26 journey with Dr. Layla passed, covering booking, the confirmation email, the portal and check-in. Demo restarted and checked: booking without email reaches Review, patient sign-in shows the notice, `/dev/mailbox` serves nothing.
+
+Limits: the presentation shots `docs/presentation/05-…dev-mailbox-hint.png` and `06-dev-mailbox…png` still show the old mailbox until the presentation script is run again; older reports describe the mailbox as it was. Spec 26 fails on Fridays and Saturdays (seeded doctors off); not fixed here.

@@ -81,7 +81,7 @@ public static class PatientTimeline
                 var (procedure, tooth) = stepDetails.GetValueOrDefault(c.StepId);
                 var planned = stepPlannedAt.GetValueOrDefault(c.StepId);
                 events.Add(E($"done-{c.Id}", at, TimelineTypes.Treatment, $"Completed from earlier plan: {Proc(procedure, tooth)}",
-                    planned is { } p ? $"Planned on {time.Date(p)}" : null, Name(c.CompletedBy) ?? doctor, v.Id, "success", rank: 2));
+                    planned is { } p ? $"Planned on {time.DayWords(p)}" : null, Name(c.CompletedBy) ?? doctor, v.Id, "success", rank: 2));
             }
             foreach (var e in v.SpecialtyEntries.OrderBy(e => e.CreatedAt))
             {
@@ -97,7 +97,7 @@ public static class PatientTimeline
                 events.Add(E($"ack-{v.Id}-{a.Code}", at, TimelineTypes.Safety, $"Safety alert acknowledged: {a.Title}",
                     $"Reason: {a.Reason}", Name(v.SignedBy) ?? doctor, v.Id, "danger", rank: 1));
             foreach (var a in v.Amendments)
-                events.Add(E($"amend-{a.Id}", a.CreatedAt, TimelineTypes.Amendment, $"Amendment to the visit of {time.Date(at)}",
+                events.Add(E($"amend-{a.Id}", a.CreatedAt, TimelineTypes.Amendment, $"Amendment to the visit of {time.DayWords(at)}",
                     $"{a.Reason}: {a.Text}", Name(a.AuthorId), v.Id, "warning"));
         }
 
@@ -138,7 +138,7 @@ public static class PatientTimeline
         foreach (var e in apptEvents)
         {
             var a = apptById[e.AppointmentId];
-            var slot = $"{time.Date(a.StartsAt)} {time.Time(a.StartsAt)}";
+            var slot = time.SlotWords(a.StartsAt);
             var what = $"{a.Service.Name} with {DoctorName(a.DoctorId) ?? "a doctor"}";
             var actor = e.ActorType switch
             {
@@ -167,7 +167,7 @@ public static class PatientTimeline
         foreach (var c in apptContacts)
         {
             var a = apptById[c.TargetId];
-            events.Add(E($"apptc-{c.Id}", c.At, TimelineTypes.Appointment, $"Reception followed up the appointment of {time.Date(a.StartsAt)}",
+            events.Add(E($"apptc-{c.Id}", c.At, TimelineTypes.Appointment, $"Reception followed up the appointment of {time.DayWords(a.StartsAt)}",
                 c.Note, Name(c.ContactedBy)));
         }
 
@@ -175,7 +175,7 @@ public static class PatientTimeline
         var identity = await db.PatientIdentityChanges.AsNoTracking().Where(c => c.PatientId == patientId).ToListAsync();
         foreach (var c in identity)
             events.Add(E($"id-{c.Id}", c.ChangedAt, TimelineTypes.Admin,
-                $"{(c.Field == "FullName" ? "Name" : "Date of birth")} corrected: {c.OldValue ?? "—"} → {c.NewValue ?? "—"}",
+                $"{(c.Field == "FullName" ? "Name" : "Date of birth")} corrected: {Identity(c.Field, c.OldValue)} → {Identity(c.Field, c.NewValue)}",
                 $"Reason: {c.Reason}", Name(c.ChangedBy)));
         var grants = await db.EmergencyAccess.AsNoTracking().Where(g => g.PatientId == patientId).ToListAsync();
         foreach (var g in grants)
@@ -208,7 +208,7 @@ public static class PatientTimeline
         foreach (var x in scans)
         {
             var what = Scans.KindLabel(x.Kind).ToLowerInvariant();
-            var captured = $"Captured {x.CapturedOn.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
+            var captured = $"Captured {x.CapturedOn.Words()}";
             // "scan-" ids can be opened; a scan removed later keeps its entry under "scanx-" (the file is no longer served).
             events.Add(E($"{(x.RemovedAt is null ? "scan" : "scanx")}-{x.Id}", x.UploadedAt, TimelineTypes.Imaging, $"3D scan added: {what}",
                 string.IsNullOrWhiteSpace(x.Note) ? captured : $"{captured} · {x.Note}", Name(x.UploadedBy), x.VisitId, rank: 5));
@@ -222,7 +222,7 @@ public static class PatientTimeline
         foreach (var x in images)
         {
             var what = Imaging.KindLabel(x.Kind);
-            var taken = $"Taken {x.TakenOn.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
+            var taken = $"Taken {x.TakenOn.Words()}";
             if (x.Teeth.Length > 0) taken += $" · teeth {string.Join(", ", x.Teeth)}";
             var lines = new List<string>();
             if (x.PatientCheck == "confirmed") lines.Add($"The file named a different patient; confirmed: {x.MismatchReason}");
@@ -257,7 +257,7 @@ public static class PatientTimeline
             var detail = s.Note.Length > 160 ? s.Note[..157] + "…" : s.Note;
             var lines = new List<string>();
             if (s.CompareImageId is { } c && images.FirstOrDefault(i => i.Id == c) is { } before)
-                lines.Add($"Shown with the {Imaging.KindLabel(before.Kind).ToLowerInvariant()} of {before.TakenOn.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)}");
+                lines.Add($"Shown with the {Imaging.KindLabel(before.Kind).ToLowerInvariant()} of {before.TakenOn.Words()}");
             if (s.AnnotationNumber is { } n) lines.Add($"Measurements included (version {n})");
             // "imageshare-<image>.<share>" opens the image; after removal the entry stays without a link.
             events.Add(E($"{(open ? "imageshare" : "imagesharex")}-{s.ImageId}.{s.Id}", s.SharedAt, TimelineTypes.Imaging, $"Image shared with the patient: {what}",
@@ -345,6 +345,8 @@ string procedure, int? tooth) => tooth is { } t ? $"{procedure} (tooth {t})" : p
     private static string? Assessment(Visit v) =>
         string.Join(" · ", new[] { v.Category, v.Severity, v.Tooth is { } t ? $"tooth {t}" : null }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } s ? s : null;
     private static string? Summary(Visit v) => v.Complaints.Length > 0 ? $"Complaint: {string.Join(", ", v.Complaints)}" : null;
-    private static string? Slot(DateTimeOffset? at, ClinicTime time) => at is { } x ? $"{time.Date(x)} {time.Time(x)}" : null;
+    private static string? Slot(DateTimeOffset? at, ClinicTime time) => at is { } x ? time.SlotWords(x) : null;
+    private static string Identity(string field, string? value) =>
+        value is null ? "—" : field == "DateOfBirth" && DateOnly.TryParseExact(value, "yyyy-MM-dd", out var day) ? day.Words() : value;
     private static string Reason(string? r) => string.IsNullOrWhiteSpace(r) ? "" : $" · Reason: {r}";
 }

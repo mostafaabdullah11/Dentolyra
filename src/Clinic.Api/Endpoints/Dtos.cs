@@ -1,3 +1,4 @@
+using System.Globalization;
 using Clinic.Domain;
 
 namespace Clinic.Api.Endpoints;
@@ -27,6 +28,14 @@ public static class DtoMapping
 {
     public static string Date(this ClinicTime t, DateTimeOffset utc) => t.LocalDate(utc).ToString("yyyy-MM-dd");
     public static string Time(this ClinicTime t, DateTimeOffset utc) => t.LocalTime(utc).ToString("HH:mm");
+
+    /// <summary>A day inside a sentence that the server writes, as people read it: "Jan 3, 2027". Fields keep the plain date; screens format those.</summary>
+    public static string Words(this DateOnly d) => d.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+    public static string DayWords(this ClinicTime t, DateTimeOffset utc) => t.LocalDate(utc).Words();
+    /// <summary>"10:30 AM".</summary>
+    public static string ClockWords(this ClinicTime t, DateTimeOffset utc) => t.LocalTime(utc).ToString("h:mm tt", CultureInfo.InvariantCulture);
+    /// <summary>"Jan 3, 2027, 10:30 AM".</summary>
+    public static string SlotWords(this ClinicTime t, DateTimeOffset utc) => $"{t.DayWords(utc)}, {t.ClockWords(utc)}";
 
     public static AppointmentDto ToDto(this Appointment a, ClinicTime t, bool includeContact, Visit? visit = null) => new(
         a.Id, a.Reference, t.Date(a.StartsAt), t.Time(a.StartsAt), a.Status.ToString(),

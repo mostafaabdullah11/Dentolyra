@@ -9,7 +9,7 @@ import { useToast } from '../../components/ui/Toast';
 import { formatDate } from '../../data/dates';
 import { ApiError, errorMessage } from '../../lib/api';
 import { imagingApi, SHARE_NOTE_MAX, SHARE_NOTE_MIN, teethLabel, type ImageShareRecord, type PatientImage } from './imagingApi';
-import { locale } from '../../i18n/language';
+import { formatInstantDay } from '../../data/clinicClock';
 
 /**
  * Sharing chosen images with the patient (Phase 4d), doctor side: the share dialog with a wording check, and the list
@@ -230,13 +230,12 @@ export function ShareDialog({
 
 /* ---------------- Shares of one image ---------------- */
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' });
 
 export function ShareStatus({ share }: { share: ImageShareRecord }) {
   if (share.withdrawnAt) return <Badge tone="neutral">Withdrawn</Badge>;
   if (!share.visible) return <Badge tone="neutral">Not shown (image removed)</Badge>;
-  if (share.firstViewedAt) return <Badge tone="success">Opened {shortDate(share.firstViewedAt)}</Badge>;
-  return <Badge tone="teal">In the portal · not opened yet</Badge>;
+  if (share.firstViewedAt) return <Badge tone="success">Opened {formatInstantDay(share.firstViewedAt)}</Badge>;
+  return <Badge tone="accent">In the portal · not opened yet</Badge>;
 }
 
 /** The shares that show this image, newest first, with a withdrawal that asks why. */
@@ -281,20 +280,20 @@ export function ImageShares({
                 <div className="image-shares__row">
                   <ShareStatus share={s} />
                   {!s.withdrawnAt && (
-                    <Button size="sm" variant="ghost" onClick={() => setWithdrawing(s)} aria-label={`Withdraw the share of ${shortDate(s.sharedAt)}`}>
+                    <Button size="sm" variant="ghost" onClick={() => setWithdrawing(s)} aria-label={`Withdraw the share of ${formatInstantDay(s.sharedAt)}`}>
                       Withdraw
                     </Button>
                   )}
                 </div>
                 <blockquote className="image-shares__note">{s.note}</blockquote>
                 <p className="field__hint">
-                  {s.sharedBy} · {shortDate(s.sharedAt)}
+                  {s.sharedBy} · {formatInstantDay(s.sharedAt)}
                   {s.compareImageId && (s.imageId === image.id ? ` · shown with the ${pair ? `${known(pair.kindLabel).toLowerCase()} of ${formatDate(pair.takenOn)}` : 'earlier image'} as before` : ` · shown as “before” for the ${pair ? `${known(pair.kindLabel).toLowerCase()} of ${formatDate(pair.takenOn)}` : 'later image'}`)}
                   {s.annotationVersion ? ` · measurements version ${s.annotationVersion}` : ''}
                 </p>
                 {s.withdrawnAt && (
                   <p className="field__hint">
-                    Withdrawn by {s.withdrawnBy} · {shortDate(s.withdrawnAt)} · {s.withdrawnReason}
+                    Withdrawn by {s.withdrawnBy} · {formatInstantDay(s.withdrawnAt)} · {s.withdrawnReason}
                   </p>
                 )}
               </li>

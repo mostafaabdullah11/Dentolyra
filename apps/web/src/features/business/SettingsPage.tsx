@@ -10,11 +10,12 @@ import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
 import { businessApi, insuranceApi, manageApi, PERMISSION as P, type Branch, type Company, type PermissionInfo, type PriceItem, type StaffPermissions } from '../../data/business';
+import { actionLabel, detailLabel, permissionsLabel } from '../../lib/audit';
 import { amountProblem, formatMoney, fromCents, parseMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { ChairsSection } from './ChairsSection';
 import { Money, MoneyField, problemOf, useCan, useTab } from './common';
-import { locale } from '../../i18n/language';
+import { formatInstant } from '../../data/clinicClock';
 
 const TABS = ['prices', 'insurers', 'branches', 'chairs', 'people', 'activity'] as const;
 type Tab = (typeof TABS)[number];
@@ -33,7 +34,7 @@ export function SettingsPage() {
   const current = tabs.some((t) => t.value === tab) ? tab : tabs[0]?.value;
   return (
     <>
-      <PageHeader eyebrow="Settings" title="Practice settings" subtitle="Changes are kept in the activity log." />
+      <PageHeader title="Practice settings" subtitle="Changes are kept in the activity log." />
       {tabs.length > 1 && (
         <div className="tabs-row">
           <Segmented label="Settings" value={current ?? 'prices'} onChange={setTab} options={tabs} />
@@ -79,8 +80,8 @@ function PricesSection() {
                 <ul className="chip-list">
                   {d.missing.map((m) => (
                     <li key={m}>
-                      <Button size="sm" variant="secondary" onClick={() => setEdit({ name: m })}>
-                        <Icon name="plus" size={14} /> {m}
+                      <Button size="sm" variant="secondary" icon={<Icon name="plus" size={14} />} onClick={() => setEdit({ name: m })}>
+                        {`Set price: ${m}`}
                       </Button>
                     </li>
                   ))}
@@ -180,7 +181,7 @@ function PriceHistoryDialog({ item, onClose }: { item: PriceItem; onClose: () =>
             rowKey={(r) => String(r.id)}
             empty={<EmptyState title="No changes" compact />}
             columns={[
-              { key: 'd', header: 'When', kind: 'time', render: (r) => new Date(r.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) },
+              { key: 'd', header: 'When', kind: 'time', render: (r) => formatInstant(r.at) },
               { key: 'o', header: 'Before', render: (r) => (r.oldPrice === null ? 'New' : formatMoney(r.oldPrice)) },
               { key: 'n', header: 'After', kind: 'primary', render: (r) => formatMoney(r.newPrice) },
               { key: 'b', header: 'By', render: (r) => r.by ?? '—' },
@@ -308,7 +309,7 @@ function BranchesSection() {
                 { key: 'a', header: 'Address', render: (b) => b.address ?? '—' },
                 { key: 'p', header: 'Phone', render: (b) => b.phone ?? '—' },
                 { key: 's', header: 'Staff', render: (b) => b.staff },
-                { key: 'x', header: 'State', render: (b) => (b.active ? <Badge tone="success">Open</Badge> : <Badge>Closed</Badge>) },
+                { key: 'x', header: 'State', render: (b) => (b.active ? <Badge tone="success">Active</Badge> : <Badge>Inactive</Badge>) },
                 {
                   key: 'e',
                   header: 'Actions',
@@ -356,7 +357,7 @@ function BranchDialog({ branch, onClose, onDone }: { branch?: Branch; onClose: (
         <TextField label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} required />
         <TextField label="Address (optional)" value={address} maxLength={200} onChange={(e) => setAddress(e.target.value)} />
         <TextField label="Phone (optional)" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} />
-        {branch && <CheckboxField label="Open" checked={active} onChange={setActive} />}
+        {branch && <CheckboxField label="This branch is open" checked={active} onChange={setActive} />}
       </form>
     </Dialog>
   );
@@ -492,6 +493,8 @@ function ActivitySection() {
   const [before, setBefore] = useState<number | undefined>();
   const [pages, setPages] = useState<number[]>([]);
   const state = useAsync(() => manageApi.activity(before), [before], { keepPrevious: true });
+  const people = useAsync(() => manageApi.staff(), []);
+  const rights = new Map((people.data?.permissions ?? []).map((p) => [p.key, p.label]));
   return (
     <Card title="Activity" subtitle="Who did what with money, stock, pay, settings and permissions. Clinical work is in the clinical audit log.">
       <Async state={state} loadingLabel="Loading activity">
@@ -503,38 +506,48 @@ function ActivitySection() {
               rowKey={(a) => String(a.id)}
               empty={<EmptyState title="No activity yet" compact />}
               columns={[
-                { key: 't', header: 'When', kind: 'time', render: (a) => new Date(a.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) },
+                { key: 't', header: 'When', kind: 'time', render: (a) => formatInstant(a.at) },
                 { key: 'b', header: 'Who', render: (a) => a.by ?? 'System' },
-                { key: 'a', header: 'What', kind: 'primary', render: (a) => a.action.replace(/([a-z])([A-Z])/g, '$1 $2') },
-                { key: 'd', header: 'Detail', render: (a) => a.detail ?? '' },
+                { key: 'a', header: 'What', kind: 'primary', render: (a) => <span title={a.action}>{actionLabel(a.action)}</span> },
+                {
+                  key: 'd',
+                  header: 'Detail',
+                  render: (a) => {
+                    const detail = a.action === 'PermissionsChanged' && a.detail ? permissionsLabel(a.detail, rights) : detailLabel(a.detail);
+                    const lines = [a.about, detail].filter(Boolean).join('\n');
+                    return lines && <span className="pre-line">{lines}</span>; // a card on a phone leaves out what is empty
+                  },
+                },
               ]}
             />
-            <div className="row row--between">
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={pages.length === 0}
-                onClick={() => {
-                  const p = [...pages];
-                  p.pop();
-                  setPages(p);
-                  setBefore(p[p.length - 1]);
-                }}
-              >
-                Newer
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={d.nextBefore === null}
-                onClick={() => {
-                  setPages([...pages, d.nextBefore!]);
-                  setBefore(d.nextBefore!);
-                }}
-              >
-                Older
-              </Button>
-            </div>
+            {(pages.length > 0 || d.nextBefore !== null) && (
+              <div className="row row--between">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={pages.length === 0}
+                  onClick={() => {
+                    const p = [...pages];
+                    p.pop();
+                    setPages(p);
+                    setBefore(p[p.length - 1]);
+                  }}
+                >
+                  Newer
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={d.nextBefore === null}
+                  onClick={() => {
+                    setPages([...pages, d.nextBefore!]);
+                    setBefore(d.nextBefore!);
+                  }}
+                >
+                  Older
+                </Button>
+              </div>
+            )}
           </>
         )}
       </Async>

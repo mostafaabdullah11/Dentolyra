@@ -285,6 +285,30 @@ public sealed class PatientServiceTests(ClinicApiFactory f)
     // ---------------- Parents, guardians and carers ----------------
 
     [Fact]
+    public async Task The_account_shows_its_email_until_reception_has_checked_whose_it_is_and_then_their_name()
+    {
+        static async Task<string?> Name(Api a) => (await a.Json("/api/auth/session")).GetProperty("user").Str("displayName");
+        var reception = await f.Reception();
+        var patient = await _b.Flow.NewPatient("Named");
+        var full = (await reception.Json($"/api/patients/{patient}")).GetProperty("patient").Str("fullName");
+
+        // The patient: the name on their record, from the moment the account is linked, and only while it is.
+        var email = $"n{Guid.NewGuid():N}@example.test";
+        var self = await f.Patient(email);
+        Assert.Equal(email, await Name(self));
+        var link = await Link(patient, email);
+        Assert.Equal(full, await Name(self));
+
+        // Someone who opens another person's record: their own name, never the patient's.
+        var other = $"o{Guid.NewGuid():N}@example.test";
+        await Link(patient, other, "Carer", "Synthetic Helper", adultConfirmed: true);
+        Assert.Equal("Synthetic Helper", await Name(await f.Patient(other)));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await reception.Http.DeleteAsync($"/api/patients/{patient}/portal-links/{link}")).StatusCode);
+        Assert.Equal(email, await Name(self));
+    }
+
+    [Fact]
     public async Task Guardian_access_is_named_can_end_by_itself_and_is_reviewed_when_the_child_grows_up()
     {
         var reception = await f.Reception();

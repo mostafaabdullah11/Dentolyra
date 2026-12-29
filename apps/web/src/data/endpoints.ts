@@ -3,6 +3,7 @@
  * these functions only shape requests and responses.
  */
 import { api } from '../lib/api';
+import type { LabelQuote } from './drugs';
 import type { ActiveCondition, ChartEvent, DraftChartEntry } from '../features/chart/chartModel';
 import type { SpecialtyDef, SpecialtyDraft, SpecialtyEntry, SpecialtyRecord } from '../features/specialty/specialtyModel';
 import type {
@@ -28,16 +29,16 @@ const q = (params: Record<string, string | undefined>) => {
 };
 
 export const publicApi = {
-  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; devMailbox?: boolean; demo?: boolean; environment?: string; emailEnabled?: boolean }>('/api/public/clinic'),
+  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; demo?: boolean; environment?: string; emailEnabled?: boolean }>('/api/public/clinic'),
   doctors: () => api.get<Doctor[]>('/api/public/doctors'),
   services: () => api.get<Service[]>('/api/public/services'),
   /** `next` is filled only when the day has no free time left. */
   slots: (doctorId: string, date: IsoDate, minutes?: number, ignore?: string) =>
     api.get<{ date: IsoDate; times: ClockTime[]; next?: { date: IsoDate; time: ClockTime }[] }>(`/api/public/slots${q({ doctorId, date, minutes: minutes?.toString(), ignore })}`),
-  startBooking: (body: { doctorId: string; serviceId: string; date: IsoDate; time: ClockTime; fullName: string; phone: string; email: string; reason?: string }) =>
-    api.post<{ bookingRequestId: string; retryAfterSeconds: number | null; expiresAt: string }>('/api/public/booking/start', body),
-  resend: (bookingRequestId: string) => api.post<{ retryAfterSeconds: number | null }>('/api/public/booking/resend', { bookingRequestId }),
-  confirm: (body: { bookingRequestId: string; code?: string; date?: IsoDate; time?: ClockTime }) =>
+  /** Email is optional contact information (not verified). */
+  startBooking: (body: { doctorId: string; serviceId: string; date: IsoDate; time: ClockTime; fullName: string; phone: string; email?: string; reason?: string }) =>
+    api.post<{ bookingRequestId: string; expiresAt: string }>('/api/public/booking/start', body),
+  confirm: (body: { bookingRequestId: string; date?: IsoDate; time?: ClockTime }) =>
     api.post<BookingConfirmation>('/api/public/booking/confirm', body),
 };
 
@@ -408,6 +409,8 @@ export interface SafetyAlert {
   detail: string;
   sources: string[];
   requiresAcknowledgement: boolean;
+  /** For interactions between medicines: the sentences of the official labels behind the prompt. */
+  quotes?: LabelQuote[] | null;
 }
 
 export interface SafetyAcknowledgement {
@@ -503,6 +506,8 @@ export const clinicalApi = {
       alerts?: SafetyAlert[];
       visits: VisitSummary[];
       appointments: Appointment[];
+      /** The appointment whose visit this doctor can start or go on with now. */
+      current: Appointment | null;
       identityCorrections: IdentityCorrection[];
     }>(`/api/doctor/patients/${patientId}/record`),
   timeline: (patientId: string) => api.get<PatientTimelineData>(`/api/doctor/patients/${patientId}/timeline`),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { clinicNow, clinicTimePassed, formatInstant } from '../../data/clinicClock';
-import { formatLongDate, formatTime, todayIso } from '../../data/dates';
+import { formatDate, formatLongDate, formatTime, todayIso } from '../../data/dates';
 import { receptionApi } from '../../data/endpoints';
 import type { Appointment, AppointmentEvent, ConflictBody, IsoDate, PatientSummary } from '../../data/model';
 import type { Reference } from '../../data/useReference';
@@ -23,7 +23,7 @@ import { SlotPicker } from '../booking/SlotPicker';
 import { PatientFormsCard } from '../forms/StaffForms';
 import { minutesLate, NO_SHOW_FROM } from './queue';
 import { TimeOffDialog } from './TimeOffPanel';
-import { locale } from '../../i18n/language';
+import { comma } from '../../i18n/language';
 
 export type DialogState =
   | { kind: 'none' }
@@ -612,7 +612,7 @@ function IdentityDialog({ appointment: a, open, close, changed }: { appointment:
                 <span>
                   <strong>{p.fullName}</strong>
                   <small>
-                    {p.code} · born {p.dateOfBirth ?? 'not recorded'} · {p.phone}
+                    {p.code} · born {p.dateOfBirth ? formatDate(p.dateOfBirth) : 'not recorded'} · {p.phone}
                   </small>
                 </span>
               </span>
@@ -701,7 +701,7 @@ function RegisterDialog({ prefill, then, close, changed }: { prefill?: { name?: 
       {candidates && (
         <div className="stack stack--sm" aria-live="polite">
           <Alert tone={candidates.exact ? 'error' : 'warning'} title={candidates.exact ? 'Already registered' : 'Possible existing patient with this phone'}>
-            {candidates.list.map((p) => `${p.fullName} (${p.code}${p.dateOfBirth ? `, born ${p.dateOfBirth}` : ''})`).join(', ')}.{' '}
+            {candidates.list.map((p) => `${p.fullName} (${p.code}${p.dateOfBirth ? `, born ${formatDate(p.dateOfBirth)}` : ''})`).join(', ')}.{' '}
             {candidates.exact ? 'Open their record instead of creating a duplicate.' : 'Never merge patients on a phone number alone.'}
           </Alert>
           {!candidates.exact && <CheckboxField checked={distinct} onChange={setDistinct} label="I checked the ID: this is a different person who shares this phone number." />}
@@ -788,7 +788,7 @@ function IdentityCorrection({ patientId, fullName, dateOfBirth, onSaved }: { pat
                   {h.field === 'FullName' ? 'Name' : 'Date of birth'}: {h.oldValue ?? '—'} → {h.newValue ?? '—'}
                 </div>
                 <div className="list__meta">
-                  {h.reason} · {h.changedBy}, {new Date(h.changedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
+                  {h.reason} · {h.changedBy}{comma()}{formatInstant(h.changedAt)}
                 </div>
               </div>
             </li>
@@ -846,7 +846,7 @@ function PatientDialog({ patientId, open, close, changed }: { patientId: string 
               navigate(`/reception/messages?to=${patientId}`);
             }}
           >
-            Message
+            Send message
           </Button>
           <Button icon={<Icon name="plus" size={18} />} onClick={() => open({ kind: 'book', patientId })}>
             Book for patient

@@ -6,14 +6,18 @@ import type { NavItem } from '../../components/layout/navigation';
 import { Dialog } from '../../components/ui/Dialog';
 import { Icon, type IconName } from '../../components/ui/Icon';
 import { billingApi, businessApi, PERMISSION as P } from '../../data/business';
+import { drugApi, type DrugBrief } from '../../data/drugs';
 import { clinicalApi, receptionApi } from '../../data/endpoints';
 import { language } from '../../i18n/language';
+import { known } from '../../i18n/text';
+import { drugKind, listedName } from '../drugs/drugKind';
 import { errorMessage } from '../../lib/api';
 import { matches, quickActions, subPages } from './places';
 
 interface Found {
   patients: { id: string; code: string; fullName: string }[];
   invoices: { id: string; number: string; patient: string }[];
+  medicines: DrugBrief[];
 }
 interface Choice {
   label: string;
@@ -22,14 +26,14 @@ interface Choice {
 /** One line of the list. The first choice is what Enter opens; the others are reached with the arrow keys or a click. */
 interface Row {
   key: string;
-  group: 'Patients' | 'Invoices' | 'Actions' | 'Pages';
+  group: 'Patients' | 'Invoices' | 'Medicines' | 'Actions' | 'Pages';
   icon: IconName;
   title: string;
   detail?: string;
   choices: Choice[];
 }
 
-const NONE: Found = { patients: [], invoices: [] };
+const NONE: Found = { patients: [], invoices: [], medicines: [] };
 
 /**
  * One search for the whole workspace (Ctrl+K): patients, invoices, pages and common actions. It only leads to screens
@@ -97,12 +101,15 @@ function FindPanel({ role, items, close }: { role: Exclude<Role, 'Patient'>; ite
             : businessApi.patients(text);
       // An invoice is looked up by its number; a patient's invoices are on their account.
       const invoices = canBill && /\d{2}/.test(text) && !/^p-/i.test(text) ? billingApi.invoices('all', text).then((r) => r.items) : Promise.resolve([]);
-      Promise.all([patients, invoices]).then(
-        ([p, i]) => {
+      // A medicine is a help beside the search: without the reference the rest is still found.
+      const medicines = role === 'Doctor' ? drugApi.search(text).then((r) => (r.close ? [] : r.drugs), () => []) : Promise.resolve([]);
+      Promise.all([patients, invoices, medicines]).then(
+        ([p, i, m]) => {
           if (!current) return;
           setFound({
             patients: p.slice(0, 6).map(({ id, code, fullName }) => ({ id, code, fullName })),
             invoices: i.filter((x) => x.number?.toLowerCase().includes(text.toLowerCase())).slice(0, 4).map((x) => ({ id: x.id, number: x.number!, patient: x.patient?.fullName ?? '' })),
+            medicines: m.slice(0, 4),
           });
           setSearched(text);
         },
@@ -134,6 +141,17 @@ function FindPanel({ role, items, close }: { role: Exclude<Role, 'Patient'>; ite
     return [
       ...found.patients.map(patientRow).filter((r) => r.choices.length),
       ...found.invoices.map((i): Row => ({ key: `i-${i.id}`, group: 'Invoices', icon: 'receipt', title: i.number, detail: i.patient, choices: [{ label: 'Open invoice', to: `${base}/billing/invoices/${i.id}` }] })),
+      ...found.medicines.map(
+        (d): Row => ({
+          key: `m-${d.id}`,
+          group: 'Medicines',
+          icon: 'pill',
+          title: listedName(d),
+          detail: known(drugKind(d)),
+          // A combined brand leads to the medicines in it.
+          choices: (d.parts ?? [{ id: d.id, name: 'Open details' }]).map((p) => ({ label: p.name, to: `/doctor/medicines?tab=lookup&drug=${p.id}` })),
+        }),
+      ),
       ...actions.map((a): Row => ({ key: a.to, group: 'Actions', icon: a.icon, title: a.label, choices: [{ label: a.label, to: a.to }] })),
       ...(text ? pages : items).map((i): Row => ({ key: i.to, group: 'Pages', icon: i.icon, title: i.label, choices: [{ label: i.label, to: i.to }] })),
     ];
@@ -192,7 +210,7 @@ function FindPanel({ role, items, close }: { role: Exclude<Role, 'Patient'>; ite
           aria-activedescendant={rows.length ? id(row, cell) : undefined}
           autoComplete="off"
           spellCheck={false}
-          placeholder={!canFindPatients ? 'Page or action' : role === 'Doctor' ? 'Patient name or number, page or action' : canBill ? 'Patient name, number or phone, invoice, page' : 'Patient name, number or phone, page or action'}
+          placeholder={!canFindPatients ? 'Page or action' : role === 'Doctor' ? 'Patient, medicine, page or action' : canBill ? 'Patient name, number or phone, invoice, page' : 'Patient name, number or phone, page or action'}
           maxLength={80}
           value={term}
           onChange={(e) => {
@@ -207,7 +225,7 @@ function FindPanel({ role, items, close }: { role: Exclude<Role, 'Patient'>; ite
       </p>
       {error && <p className="find__note find__note--error">{error}</p>}
       <div id={listId} ref={listRef} role="grid" aria-label="Results" className="find__list">
-        {(['Patients', 'Invoices', 'Actions', 'Pages'] as const).map((group) => {
+        {(['Patients', 'Invoices', 'Medicines', 'Actions', 'Pages'] as const).map((group) => {
           const own = rows.map((r, i) => [r, i] as const).filter(([r]) => r.group === group);
           if (!own.length) return null;
           return (

@@ -1,11 +1,12 @@
 import { useParams } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
-import { formatDate, formatLongDate } from '../../data/dates';
+import { formatDate, formatLongDate, formatTime } from '../../data/dates';
 import { billingApi, ENTRY_LABEL, labApi, monthLabel, minutesText, teamApi } from '../../data/business';
 import { documentApi } from '../../data/endpoints';
 import { formatMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { DocHeader, Field, PrintAsync, PrintFrame, Verification } from './PrintPages';
+import { comma } from '../../i18n/language';
 
 /**
  * Printed money documents (Phase 8). Invoices and receipts carry a verification code whose public check shows amounts
@@ -129,7 +130,7 @@ export function ReceiptPrintPage() {
                 {r.patient.fullName} · {r.patient.code}
               </Field>
               <Field en="Date" ar="التاريخ">
-                {formatLongDate(e.date)} {e.time}
+                {formatLongDate(e.date)}{comma()}{formatTime(e.time)}
               </Field>
               <Field en={e.kind === 'CreditNote' ? 'Amount taken off' : e.kind === 'Refund' ? 'Amount given back' : 'Amount received'} ar="المبلغ">
                 <strong>{formatMoney(Math.abs(e.kind === 'CreditNote' ? e.charge : e.cash))}</strong>

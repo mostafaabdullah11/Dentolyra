@@ -10,7 +10,7 @@ import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
 import { clinicToday } from '../../data/clinicClock';
-import { addDays, formatDate } from '../../data/dates';
+import { addDays, formatDate, formatTime } from '../../data/dates';
 import {
   billingApi,
   businessApi,
@@ -65,7 +65,7 @@ export function BillingPage() {
   const [tab, setTab] = useTab<Tab>(TABS, 'bill');
   return (
     <>
-      <PageHeader eyebrow="Billing" title="Billing and payments" subtitle={`All amounts in EGP. Finished visits from the billing start date appear under “To bill”.`} />
+      <PageHeader title="Billing and payments" subtitle={`All amounts in EGP. Finished visits from the billing start date appear under “To bill”.`} />
       <Card title="Open a patient's account" subtitle="Invoices, payments, credit and insurance for one patient.">
         <PatientPicker onPick={(p) => navigate(`${base}/billing/patients/${p.id}`)} />
       </Card>
@@ -108,7 +108,7 @@ function ToBill({ base, canInvoice }: { base: string; canInvoice: boolean }) {
               empty={null}
               columns={[
                 { key: 'p', header: 'Patient', kind: 'primary', render: (r) => <Link to={`${base}/billing/patients/${r.patient.id}`}>{r.patient.fullName}</Link> },
-                { key: 'c', header: 'File', render: (r) => r.patient.code },
+                { key: 'c', header: 'File number', render: (r) => r.patient.code },
                 { key: 'w', header: 'Work', render: (r) => `${r.work.length} item${r.work.length === 1 ? '' : 's'}${r.work.some((w) => w.price === null) ? ' · price missing' : ''}` },
                 { key: 'd', header: 'Last done', render: (r) => formatDate(r.lastDoneOn) },
                 { key: 't', header: 'At list price', render: (r) => <Money value={r.total} /> },
@@ -442,7 +442,7 @@ function History({ rows, base, onRefund, oneInvoice }: { rows: EntryRow[]; base:
         { key: 'd', header: 'Date', kind: 'time', render: (r) => (
           <>
             {formatDate(r.entry.date)}
-            <span className="muted block">{r.entry.time}</span>
+            <span className="muted block">{formatTime(r.entry.time)}</span>
           </>
         ) },
         {

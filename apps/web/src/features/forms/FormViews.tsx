@@ -1,7 +1,8 @@
 import { Alert, Summary } from '../../components/ui/Display';
 import type { HealthAnswers, PatientFormFull } from '../../data/care';
+import { listOf } from '../../i18n/text';
 
-const list = (items: string[]) => (items.length ? <span dir="auto">{items.join(', ')}</span> : 'None given');
+const list = (items: string[]) => (items.length ? <span dir="auto">{listOf(items)}</span> : 'None given');
 const YES_NO: Record<string, string> = { Yes: 'Yes', No: 'No', NotSure: 'Not sure', NotApplicable: 'Does not apply' };
 const SMOKING: Record<string, string> = { Never: 'Never', Former: 'Stopped', Current: 'Smokes now' };
 

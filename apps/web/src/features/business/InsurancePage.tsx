@@ -7,13 +7,12 @@ import { Alert, Badge, Card, PageHeader } from '../../components/ui/Display';
 import { SearchField, TextareaField, TextField } from '../../components/ui/Field';
 import { Async, EmptyState, LoadingState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
-import { clinicToday } from '../../data/clinicClock';
+import { clinicToday, formatInstant } from '../../data/clinicClock';
 import { formatDate } from '../../data/dates';
 import { CLAIM_STATE, insuranceApi, PERMISSION as P, type Claim, type ClaimDetail } from '../../data/business';
 import { formatMoney, fromCents, newRequestId, parseMoney, amountProblem, toCents } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Facts, Money, MoneyField, problemOf, useBase, useBusinessOptions, useCan, useTab } from './common';
-import { locale } from '../../i18n/language';
 
 const SHOW = ['open', 'toSend', 'waiting', 'late', 'closed', 'all'] as const;
 type Show = (typeof SHOW)[number];
@@ -43,7 +42,7 @@ export function InsurancePage() {
     );
   return (
     <>
-      <PageHeader eyebrow="Insurance" title="Insurance claims" subtitle="A claim is made when an invoice with an insurer share is issued. Send it on paper or by email, then record the answer and the money here." />
+      <PageHeader title="Insurance claims" subtitle="A claim is made when an invoice with an insurer share is issued. Send it on paper or by email, then record the answer and the money here." />
       <div className="tabs-row">
         <Segmented
           label="Claims"
@@ -163,7 +162,7 @@ function ClaimDialog({ id, onClose, onChanged }: { id: string; onClose: () => vo
                   {e.amount !== null && <> · {formatMoney(e.amount)}</>}
                   <span className="muted">
                     {' '}
-                    · {new Date(e.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })} · {e.by ?? '—'}
+                    · {formatInstant(e.at)} · {e.by ?? '—'}
                   </span>
                   {e.note && <div className="muted">{e.note}</div>}
                 </li>

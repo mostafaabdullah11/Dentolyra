@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
-import { formatInstant } from '../../data/clinicClock';
+import { formatInstant, formatInstantTime } from '../../data/clinicClock';
 import { ageFrom, formatDate, formatDay, formatLongDate, formatTime, todayIso, weekOf } from '../../data/dates';
 import { clinicalApi, doctorApi, timeOffApi, type VisitSummary } from '../../data/endpoints';
 import type { Appointment, Availability, IsoDate, TimeOff } from '../../data/model';
@@ -32,8 +32,7 @@ import { opsApi, saveJson } from '../../data/care';
 import { VisitTypesCard } from './VisitTypesCard';
 import { TimeOffPanel } from '../../features/reception/TimeOffPanel';
 import { DoctorAppointmentAction } from './doctorShared';
-import { locale } from '../../i18n/language';
-import { t } from '../../i18n/text';
+import { listOf, t } from '../../i18n/text';
 
 /* ---------------- Patients directory ---------------- */
 export function DoctorPatientsPage() {
@@ -43,7 +42,6 @@ export function DoctorPatientsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Medical records"
         title="Patients"
         subtitle="Patients in your care: seen by you, or booked with you in the next 7 days. Open a record for the full clinical timeline."
       />
@@ -71,7 +69,7 @@ export function DoctorPatientsPage() {
                         <Person name={p.fullName} meta={`${p.code}${age !== undefined ? ` · ${age} yrs` : ''}`} />
                         {emergencyAccessUntil && (
                           <span>
-                            <Badge tone="warning">Emergency access until {new Date(emergencyAccessUntil).toLocaleTimeString(locale(), { timeStyle: 'short' })}</Badge>
+                            <Badge tone="warning">Emergency access until {formatInstantTime(emergencyAccessUntil)}</Badge>
                           </span>
                         )}
                       </span>
@@ -82,7 +80,7 @@ export function DoctorPatientsPage() {
                 { key: 'next', header: 'Next appointment', render: (r) => (r.nextAppointment ? formatInstant(r.nextAppointment) : 'None') },
                 {
                   key: 'open',
-                  header: 'Open',
+                  header: 'Actions',
                   kind: 'actions',
                   render: ({ patient: p }) => (
                     <Link className={buttonClass('secondary', 'sm')} to={`/doctor/patients/${p.id}`} aria-label={`Open record for ${p.fullName}`}>
@@ -163,7 +161,7 @@ function EmergencyAccessForm({ patient, onGranted }: { patient: { id: string; co
     setError(undefined);
     try {
       const g = await clinicalApi.emergencyAccess(patient.id, reason.trim());
-      toast(`Emergency access until ${new Date(g.expiresAt).toLocaleTimeString(locale(), { timeStyle: 'short' })}`);
+      toast(`Emergency access until ${formatInstantTime(g.expiresAt)}`);
       onGranted();
     } catch (err) {
       setError(errorMessage(err));
@@ -232,166 +230,166 @@ export function DoctorPatientRecordPage() {
 
   return (
     <Async state={state} loadingLabel="Loading patient record" rows={4}>
-      {({ patient, history, historyVersions, alerts, visits, appointments, identityCorrections }) => {
-        const openVisit = appointments.find((a) => a.date === todayIso() && a.status === 'WithDoctor');
-        return (
-          <>
-            <Link to="/doctor/patients" className="back-link">
-              <Icon name="back" size={16} /> Patients
-            </Link>
-            <div className="page-header">
-              <PatientIdentity patient={patient} asHeading />
-              <div className="page-header__actions">
-                <Link to={`/doctor/messages?to=${patientId}`} className={buttonClass('secondary')}>
-                  <Icon name="mail" size={16} /> Message
-                </Link>
-                <Link to={`/doctor/patients/${patientId}/explain`} className={buttonClass('secondary')}>
-                  <Icon name="edit" size={16} /> Explain to the patient
-                </Link>
-                {openVisit && <DoctorAppointmentAction appointment={openVisit} size="md" />}
-              </div>
+      {({ patient, history, historyVersions, alerts, visits, appointments, current, identityCorrections }) => (
+        <>
+          <Link to="/doctor/patients" className="back-link">
+            <Icon name="back" size={16} /> Patients
+          </Link>
+          <div className="page-header">
+            <PatientIdentity patient={patient} asHeading />
+            <div className="page-header__actions">
+              <Link to={`/doctor/messages?to=${patientId}`} className={buttonClass('secondary')}>
+                <Icon name="mail" size={16} /> Send message
+              </Link>
+              <Link to={`/doctor/medicines?patient=${patientId}`} className={buttonClass('secondary')}>
+                <Icon name="pill" size={16} /> Check medicines
+              </Link>
+              <Link to={`/doctor/patients/${patientId}/explain`} className={buttonClass('secondary')}>
+                <Icon name="edit" size={16} /> Explain to the patient
+              </Link>
+              {current && <DoctorAppointmentAction appointment={current} size="md" />}
             </div>
-            <div className="grid-main">
-              <div className="stack">
-                <AllergyBanner history={history} />
-                <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
-                <AskRecord patientId={patientId} />
-                <Card
-                  title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'specialty' ? 'Specialist care' : view === 'plans' ? 'Treatment plans' : view === 'images' ? 'X-rays and photos' : view === 'scans' ? '3D scans' : 'Visit details'}
-                  subtitle={
-                    view === 'timeline'
-                      ? 'Visits, treatment, prescriptions, history changes, appointments and record access, newest first. Built from the record itself.'
-                      : view === 'chart'
-                        ? 'The chart after any signed visit. Compare two visits or play the history.'
-                      : view === 'perio'
-                        ? 'Six-point charts from signed visits. Pick a chart and compare it with any other.'
-                      : view === 'specialty'
-                        ? 'One record per treatment: its stages, measurements over time, images and visits.'
-                      : view === 'plans'
-                        ? 'Multi-visit plans with alternatives, the patient’s signed decision and progress from signed visits.'
-                      : view === 'images'
-                        ? 'Radiographs (DICOM included), intra-oral and face photos, and documents. Stored encrypted; photo location data removed.'
-                      : view === 'scans'
-                        ? 'Intraoral and model scans. Turn them in 3D, measure, cut through them and compare visits.'
-                      : 'Signed visits from every doctor, newest first. Your unsigned drafts are marked.'
-                  }
-                  actions={
-                    <Segmented
-                      label="Record view"
-                      value={view}
-                      onChange={setView}
-                      options={[
-                        { value: 'timeline', label: 'Timeline' },
-                        { value: 'chart', label: 'Dental chart' },
-                        { value: 'perio', label: 'Periodontal' },
-                        { value: 'specialty', label: 'Specialist care' },
-                        { value: 'visits', label: 'Visit details' },
-                        { value: 'plans', label: 'Treatment plans' },
-                        { value: 'images', label: 'Images' },
-                        { value: 'scans', label: '3D scans' },
-                      ]}
-                    />
-                  }
-                >
-                  {view === 'timeline' ? (
-                    <Async state={timeline} loadingLabel="Loading timeline" rows={3}>
-                      {(data) => <PatientTimeline data={data} focusId={params.get('event')} />}
-                    </Async>
-                  ) : view === 'chart' ? (
-                    <PatientChartView patientId={patientId} />
-                  ) : view === 'perio' ? (
-                    <PerioHistory patientId={patientId} />
-                  ) : view === 'specialty' ? (
-                    <SpecialtyHistory patientId={patientId} />
-                  ) : view === 'plans' ? (
-                    <PatientPlans patientId={patientId} />
-                  ) : view === 'images' ? (
-                    <ImageLibrary patient={patient} visits={visits} />
-                  ) : view === 'scans' ? (
-                    <ScanLibrary patientId={patientId} visits={visits} dateOfBirth={patient.dateOfBirth} />
-                  ) : visits.length ? (
-                    <ol className="record-timeline">
-                      {visits.map((v) => (
-                        <VisitEntry key={v.id} v={v} />
-                      ))}
-                    </ol>
-                  ) : (
-                    <EmptyState compact bare icon="file" title="No clinical visits yet" />
-                  )}
-                </Card>
-                <Card title="Appointments" padded={false} id="appointments">
-                  <DataTable<Appointment>
-                    caption="Appointments"
-                    rows={appointments}
-                    rowKey={(a) => a.id}
-                    empty={<EmptyState compact bare title="No appointments" />}
-                    columns={[
-                      { key: 'date', header: 'Date', kind: 'primary', render: (a) => `${formatDate(a.date)} · ${formatTime(a.time)}` },
-                      { key: 'doctor', header: 'Doctor', render: (a) => a.doctorName },
-                      { key: 'service', header: 'Service', render: (a) => a.serviceName },
-                      { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
+          </div>
+          <div className="grid-main">
+            <div className="stack">
+              <AllergyBanner history={history} />
+              <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
+              <AskRecord patientId={patientId} />
+              <Card
+                title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'specialty' ? 'Specialist care' : view === 'plans' ? 'Treatment plans' : view === 'images' ? 'X-rays and photos' : view === 'scans' ? '3D scans' : 'Visit details'}
+                subtitle={
+                  view === 'timeline'
+                    ? 'Visits, treatment, prescriptions, history changes, appointments and record access, newest first. Built from the record itself.'
+                    : view === 'chart'
+                      ? 'The chart after any signed visit. Compare two visits or play the history.'
+                    : view === 'perio'
+                      ? 'Six-point charts from signed visits. Pick a chart and compare it with any other.'
+                    : view === 'specialty'
+                      ? 'One record per treatment: its stages, measurements over time, images and visits.'
+                    : view === 'plans'
+                      ? 'Multi-visit plans with alternatives, the patient’s signed decision and progress from signed visits.'
+                    : view === 'images'
+                      ? 'Radiographs (DICOM included), intra-oral and face photos, and documents. Stored encrypted; photo location data removed.'
+                    : view === 'scans'
+                      ? 'Intraoral and model scans. Turn them in 3D, measure, cut through them and compare visits.'
+                    : 'Signed visits from every doctor, newest first. Your unsigned drafts are marked.'
+                }
+                actions={
+                  <Segmented
+                    label="Record view"
+                    value={view}
+                    onChange={setView}
+                    options={[
+                      { value: 'timeline', label: 'Timeline' },
+                      { value: 'chart', label: 'Dental chart' },
+                      { value: 'perio', label: 'Periodontal' },
+                      { value: 'specialty', label: 'Specialist care' },
+                      { value: 'visits', label: 'Visit details' },
+                      { value: 'plans', label: 'Treatment plans' },
+                      { value: 'images', label: 'Images' },
+                      { value: 'scans', label: '3D scans' },
                     ]}
                   />
-                </Card>
-              </div>
-              <div className="stack">
-                <Card title="Medical history">
-                  {history.conditions.length ? (
-                    <ul className="checklist">
-                      {history.conditions.map((h) => (
-                        <li key={h}>
-                          <Icon name="check" size={16} /> {h}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="muted">No conditions recorded.</p>
-                  )}
-                  <h3 style={{ marginTop: 'var(--sp-4)', fontSize: 'var(--fs-sm)' }}>Current medicines</h3>
-                  {history.medications?.length ? (
-                    <ul className="checklist" aria-label="Current medicines">
-                      {history.medications.map((m) => (
-                        <li key={m.name}>
-                          <Icon name="pill" size={16} /> {m.name}
-                          {(m.dose || m.frequency) && <span className="muted"> · {[m.dose, m.frequency].filter(Boolean).join(' · ')}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="muted">No current medicines recorded.</p>
-                  )}
-                  <p className="field__hint" style={{ marginTop: 'var(--sp-3)' }}>
-                    {history.recordedAt ? `Updated ${formatDate(history.recordedAt.slice(0, 10))} by ${history.recordedBy} · ${historyVersions} version${historyVersions === 1 ? '' : 's'} kept` : 'Not recorded yet. Update it during the next visit.'}
-                  </p>
-                </Card>
-                <PatientFormsCard patientId={patientId} history={history} onHistory={() => setAttempt((n) => n + 1)} />
-                <ExportCard patientId={patientId} code={patient.code} />
-                {identityCorrections.length > 0 && (
-                  <Card title="Identity corrections" subtitle="Made by Reception with a documented reason.">
-                    <ul className="list">
-                      {identityCorrections.map((c) => (
-                        <li key={`${c.field}-${c.changedAt}`} className="list__item">
-                          <div>
-                            <div className="list__title">
-                              {c.field === 'FullName' ? 'Name' : 'Date of birth'}: {c.oldValue ?? '—'} → {c.newValue ?? '—'}
-                            </div>
-                            <div className="list__meta">
-                              {c.reason} · {c.changedBy}, {new Date(c.changedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
-                            </div>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </Card>
+                }
+              >
+                {view === 'timeline' ? (
+                  <Async state={timeline} loadingLabel="Loading timeline" rows={3}>
+                    {(data) => <PatientTimeline data={data} focusId={params.get('event')} />}
+                  </Async>
+                ) : view === 'chart' ? (
+                  <PatientChartView patientId={patientId} />
+                ) : view === 'perio' ? (
+                  <PerioHistory patientId={patientId} />
+                ) : view === 'specialty' ? (
+                  <SpecialtyHistory patientId={patientId} />
+                ) : view === 'plans' ? (
+                  <PatientPlans patientId={patientId} />
+                ) : view === 'images' ? (
+                  <ImageLibrary patient={patient} visits={visits} />
+                ) : view === 'scans' ? (
+                  <ScanLibrary patientId={patientId} visits={visits} dateOfBirth={patient.dateOfBirth} />
+                ) : visits.length ? (
+                  <ol className="record-timeline">
+                    {visits.map((v) => (
+                      <VisitEntry key={v.id} v={v} />
+                    ))}
+                  </ol>
+                ) : (
+                  <EmptyState compact bare icon="file" title="No clinical visits yet" />
                 )}
-                <Alert tone="info" title="Record integrity" icon="shield">
-                  Signed entries record the author and time and are locked by the database. Corrections are added as dated amendments; history is never silently overwritten.
-                </Alert>
-              </div>
+              </Card>
+              <Card title="Appointments" padded={false} id="appointments">
+                <DataTable<Appointment>
+                  caption="Appointments"
+                  rows={appointments}
+                  rowKey={(a) => a.id}
+                  empty={<EmptyState compact bare title="No appointments" />}
+                  columns={[
+                    { key: 'date', header: 'Date', kind: 'primary', render: (a) => `${formatDate(a.date)} · ${formatTime(a.time)}` },
+                    { key: 'doctor', header: 'Doctor', render: (a) => a.doctorName },
+                    { key: 'service', header: 'Service', render: (a) => a.serviceName },
+                    { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
+                  ]}
+                />
+              </Card>
             </div>
-          </>
-        );
-      }}
+            <div className="stack">
+              <Card title="Medical history">
+                {history.conditions.length ? (
+                  <ul className="checklist">
+                    {history.conditions.map((h) => (
+                      <li key={h}>
+                        <Icon name="check" size={16} /> {h}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">No conditions recorded.</p>
+                )}
+                <h3 style={{ marginTop: 'var(--sp-4)', fontSize: 'var(--fs-sm)' }}>Current medicines</h3>
+                {history.medications?.length ? (
+                  <ul className="checklist" aria-label="Current medicines">
+                    {history.medications.map((m) => (
+                      <li key={m.name}>
+                        <Icon name="pill" size={16} /> {m.name}
+                        {(m.dose || m.frequency) && <span className="muted"> · {[m.dose, m.frequency].filter(Boolean).join(' · ')}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">No current medicines recorded.</p>
+                )}
+                <p className="field__hint" style={{ marginTop: 'var(--sp-3)' }}>
+                  {history.recordedAt ? `Updated ${formatDate(history.recordedAt.slice(0, 10))} by ${history.recordedBy} · ${historyVersions} version${historyVersions === 1 ? '' : 's'} kept` : 'Not recorded yet. Update it during the next visit.'}
+                </p>
+              </Card>
+              <PatientFormsCard patientId={patientId} history={history} onHistory={() => setAttempt((n) => n + 1)} />
+              <ExportCard patientId={patientId} code={patient.code} />
+              {identityCorrections.length > 0 && (
+                <Card title="Identity corrections" subtitle="Made by Reception with a documented reason.">
+                  <ul className="list">
+                    {identityCorrections.map((c) => (
+                      <li key={`${c.field}-${c.changedAt}`} className="list__item">
+                        <div>
+                          <div className="list__title">
+                            {c.field === 'FullName' ? 'Name' : 'Date of birth'}: {c.oldValue ?? '—'} → {c.newValue ?? '—'}
+                          </div>
+                          <div className="list__meta">
+                            {c.reason} · {c.changedBy}, {formatInstant(c.changedAt)}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+              <Alert tone="info" title="Record integrity" icon="shield">
+                Signed entries record the author and time and are locked by the database. Corrections are added as dated amendments; history is never silently overwritten.
+              </Alert>
+            </div>
+          </div>
+        </>
+      )}
     </Async>
   );
 }
@@ -436,7 +434,7 @@ function VisitEntry({ v }: { v: VisitSummary }) {
       <dl className="pairs">
         <div>
           <dt>Complaint</dt>
-          <dd>{d.complaints.join(', ') || '—'}</dd>
+          <dd>{listOf(d.complaints) || '—'}</dd>
         </div>
         <div>
           <dt>Assessment</dt>
@@ -492,7 +490,7 @@ function VisitEntry({ v }: { v: VisitSummary }) {
       )}
       {v.signedAt && (
         <p className="field__hint">
-          Signed by {v.signedBy} · {new Date(v.signedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
+          Signed by {v.signedBy} · {formatInstant(v.signedAt)}
         </p>
       )}
       {v.amendments.map((a) => (
@@ -500,7 +498,7 @@ function VisitEntry({ v }: { v: VisitSummary }) {
           <strong>Amendment ({a.reason}):</strong> {a.text}
           <span className="field__hint">
             {' '}
-            — {a.author}, {new Date(a.createdAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}
+            — {a.author}, {formatInstant(a.createdAt)}
           </span>
         </p>
       ))}
@@ -529,7 +527,7 @@ export function DoctorSchedulePage() {
   };
   return (
     <>
-      <PageHeader eyebrow="Schedule" title="My appointments" subtitle="Prepare for each encounter and keep your working hours up to date." />
+      <PageHeader title="My appointments" subtitle="Prepare for each encounter and keep your working hours up to date." />
       <div className="stack">
         <Card padded={false} title={view === 'week' ? 'Week view' : 'Day view'} actions={<DateNav value={date} onChange={setDate} by={view} />}>
           <div className="card__body toolbar">
@@ -728,7 +726,7 @@ export function DoctorFollowUpsPage() {
   const state = useAsync(() => clinicalApi.followUps(), []);
   return (
     <>
-      <PageHeader eyebrow="Follow-up care" title="Follow-ups" subtitle="Unsigned drafts, specialist care and planned treatment. No messages are sent to patients automatically." />
+      <PageHeader title="Follow-ups" subtitle="Unsigned drafts, specialist care and planned treatment. No messages are sent to patients automatically." />
       <Async state={state} rows={3}>
         {({ drafts, plannedTreatments, specialties }) => (
           <div className="stack">
@@ -741,7 +739,7 @@ export function DoctorFollowUpsPage() {
                         <div className="list__title">
                           {d.patientName} · {d.patientCode}
                         </div>
-                        <div className="list__meta">Last saved {new Date(d.updatedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}</div>
+                        <div className="list__meta">Last saved {formatInstant(d.updatedAt)}</div>
                       </div>
                       <Link className={buttonClass('primary', 'sm')} to={`/doctor/visits/${d.visitId}`}>
                         Continue draft

@@ -157,13 +157,13 @@ describe('doctor visit workspace', () => {
 });
 
 describe('public booking wizard (U02)', () => {
-  it('validates, uses server slots, sends the code and shows alternatives after a conflict', async () => {
+  it('validates, uses server slots, needs no email and shows alternatives after a conflict', async () => {
     const { calls } = mockApi({
-      'POST /api/public/booking/start': { bookingRequestId: 'br1', retryAfterSeconds: null, expiresAt: '' },
+      'POST /api/public/booking/start': { bookingRequestId: 'br1', expiresAt: '' },
       'POST /api/public/booking/confirm': (_u: URL, init: RequestInit & { body?: string }) =>
         JSON.parse(init.body!).time
           ? jsonResponse({ reference: 'A-XYZ123', date: '2026-12-04', time: '10:00', doctorName: 'Dr. Layla Ahmed', status: 'Confirmed' })
-          : jsonResponse({ title: 'This time is no longer available', detail: 'Someone else just booked this time.', alternatives: [{ date: '2026-12-04', time: '10:00' }], verified: true }, 409),
+          : jsonResponse({ title: 'This time is no longer available', detail: 'Someone else just booked this time.', alternatives: [{ date: '2026-12-04', time: '10:00' }] }, 409),
     });
     renderApp('/book?doctor=d1', null);
     await userEvent.click(await screen.findByRole('button', { name: 'Continue' }));
@@ -171,19 +171,30 @@ describe('public booking wizard (U02)', () => {
     expect(screen.getByText('Choose an available time.')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('radio', { name: '9:30 AM' }));
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByText('Enter the full name.')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/full name/i), 'Test Booker');
     await userEvent.type(screen.getByLabelText(/mobile number/i), '01012345678');
-    await userEvent.type(screen.getByLabelText(/email for verification/i), 'test@example.test');
-    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
-    await userEvent.type(await screen.findByLabelText(/6-digit code/i), '123456');
-    await userEvent.click(screen.getByRole('button', { name: /verify & confirm booking/i }));
+    // The email is optional, but a wrong one is still caught.
+    await userEvent.type(screen.getByLabelText(/email \(optional\)/i), 'not-an-email');
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByText('Enter a valid email address.')).toBeInTheDocument();
+    expect(calls.some((c) => c.url === '/api/public/booking/start')).toBe(false);
+    await userEvent.clear(screen.getByLabelText(/email \(optional\)/i));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    // Review: nothing to verify, the details to check.
+    expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument();
+    expect(screen.getByText('Not given')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/code/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm booking' }));
     expect(await screen.findByText('This time is no longer available')).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole('group', { name: 'Alternative times' })).getByRole('button'));
     expect(await screen.findByRole('heading', { name: 'Your appointment is confirmed' })).toBeInTheDocument();
     expect(screen.getByText('A-XYZ123')).toBeInTheDocument();
-    expect(calls.find((c) => c.url === '/api/public/booking/start')!.body).toMatchObject({ doctorId: 'd1', time: '09:30', phone: '01012345678' });
+    expect(screen.getByText('Keep this reference. To change or cancel the visit, call the clinic.')).toBeInTheDocument();
+    const started = calls.find((c) => c.url === '/api/public/booking/start')!.body as Record<string, unknown>;
+    expect(started).toMatchObject({ doctorId: 'd1', time: '09:30', phone: '01012345678' });
+    expect(started).not.toHaveProperty('email');
   });
 });
 

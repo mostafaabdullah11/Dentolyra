@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Claims;
 using Clinic.Api.Auth;
 using Clinic.Api.Services;
@@ -259,6 +258,16 @@ public static class PortalEndpoints
     internal static async Task<bool> IsLinked(ClinicDbContext db, Guid accountId, Guid patientId, ClinicTime time) =>
         await LinkAsync(db, accountId, patientId, time) is not null;
 
+    /// <summary>
+    /// What to call the person behind an account: the name on their own record, or a parent's or carer's name as checked at
+    /// the desk. Null while the clinic has not linked the account: until then only the email is known.
+    /// </summary>
+    internal static async Task<string?> PersonName(ClinicDbContext db, Guid accountId, ClinicTime time)
+    {
+        var links = await LinkedPatients(db, accountId, time).OrderBy(l => l.VerifiedAt).Select(l => new { l.Relationship, l.PersonName, l.Patient.FullName }).ToListAsync();
+        return links.FirstOrDefault(l => l.Relationship == PortalRelationship.Self)?.FullName ?? links.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.PersonName))?.PersonName;
+    }
+
     /// <summary>Someone can open this record online now.</summary>
     internal static Task<bool> HasPortal(ClinicDbContext db, Guid patientId, ClinicTime time)
     {
@@ -273,40 +282,12 @@ public static class PortalEndpoints
         return db.PortalAccounts.AnyAsync(p => p.ClinicUpdates && db.PortalLinks.Any(l => l.PortalAccountId == p.Id && l.PatientId == patientId && l.RevokedAt == null && (l.EndsAt == null || l.EndsAt > now)));
     }
 
-    /// <summary>An appointment the patient may manage: linked chart, or booked with their verified email.</summary>
+    /// <summary>An appointment the patient may manage: linked chart, or booked with the email they signed in with.</summary>
     private static async Task<Appointment?> OwnAppointment(ClinicDbContext db, ClaimsPrincipal user, Guid id, ClinicTime time)
     {
         var account = await db.PortalAccounts.AsNoTracking().FirstAsync(a => a.Id == user.SubjectId());
         var linked = await LinkedPatients(db, account.Id, time).Select(l => l.PatientId).ToListAsync();
         return await db.Appointments.Include(a => a.Doctor).ThenInclude(d => d.User).Include(a => a.Service).Include(a => a.Patient)
             .FirstOrDefaultAsync(a => a.Id == id && ((a.PatientId != null && linked.Contains(a.PatientId.Value)) || a.ContactEmail == account.Email));
-    }
-}
-
-public static class DevEndpoints
-{
-    /// <summary>Development-only local mailbox (separate from the clinic app). Never mapped outside Development.</summary>
-    public static IEndpointRouteBuilder MapDevMailbox(this IEndpointRouteBuilder app)
-    {
-        app.MapGet("/api/dev/mailbox", (string? to, DevMailbox box) => Results.Ok(box.Recent(to?.Trim().ToLowerInvariant())))
-            .AllowAnonymous();
-
-        app.MapGet("/dev/mailbox", (DevMailbox box) =>
-        {
-            var rows = string.Join("", box.Recent().Select(m =>
-                $"<article><header><strong>{WebUtility.HtmlEncode(m.Subject)}</strong><span>to {WebUtility.HtmlEncode(m.To)} · {m.SentAt.ToLocalTime():HH:mm:ss}</span></header><p>{WebUtility.HtmlEncode(m.Body)}</p></article>"));
-            var html = $$"""
-                <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-                <meta http-equiv="refresh" content="5"><title>Development mailbox · Dental Clinic</title>
-                <style>body{font-family:Segoe UI,system-ui,sans-serif;background:#f6f9fa;color:#173449;max-width:760px;margin:32px auto;padding:0 16px}
-                h1{color:#153448;font-size:22px}.note{background:#fdf4e3;border:1px solid #f2dfb8;border-radius:12px;padding:12px 16px;font-size:14px}
-                article{background:#fff;border:1px solid #dfe9ee;border-radius:14px;padding:14px 18px;margin:12px 0}
-                header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}span{color:#667f8d;font-size:13px}p{margin:8px 0 0;white-space:pre-line}</style></head>
-                <body><h1>Development mailbox</h1><p class="note">Local development tool only — emails the API would send (one-time codes and appointment emails). Not part of the clinic app and not available in production. Refreshes every 5 seconds.</p>
-                {{(rows.Length > 0 ? rows : "<p>No messages yet.</p>")}}</body></html>
-                """;
-            return Results.Content(html, "text/html");
-        }).AllowAnonymous();
-        return app;
     }
 }

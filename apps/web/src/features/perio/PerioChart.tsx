@@ -22,6 +22,7 @@ import {
   furcationSites,
   firstSite,
   move,
+  plural,
   siteKey,
   siteName,
   sideLabel,
@@ -350,7 +351,8 @@ function ToothCells({ ctx, tooth, index, side, kind }: { ctx: GridContext; tooth
             )}
             onClick={editable ? () => ctx.pick({ tooth, site, field }) : undefined}
           >
-            {v ?? ''}
+            {v != null && v < 0 && <span className="perio-sign">-</span>}
+            {v == null ? '' : Math.abs(v)}
             {deeper && <span className="perio-change" aria-hidden="true">▲</span>}
             {shallower && <span className="perio-change" aria-hidden="true">▼</span>}
           </div>
@@ -558,7 +560,7 @@ function Legend({ previous }: { previous: PerioExam | null }) {
       </li>
       {previous && (
         <li>
-          <span className="perio-key perio-key--prev" aria-hidden="true" /> Margin and depth on {formatDate(previous.date)}
+          <span className="perio-key perio-key--prev" aria-hidden="true" /> Exam on {formatDate(previous.date)}
         </li>
       )}
       <li>
@@ -626,7 +628,7 @@ const TILES: TileSpec[] = [
     label: 'Sites ≥4 mm',
     value: (s) => (s.sitesProbed ? s.pd4Plus : null),
     format: (v) => `${v}`,
-    delta: (d) => `${Math.abs(d)} ${Math.abs(d) === 1 ? 'site' : 'sites'}`,
+    delta: (d) => plural(Math.abs(d), 'site', 'sites'),
     hint: (s) => (s.pd6Plus ? `${s.pd6Plus} at ≥6 mm` : null),
   },
   { label: 'Deepest', value: (s) => s.maxPd, format: (v) => `${v} mm`, delta: (d) => `${Math.abs(d)} mm` },

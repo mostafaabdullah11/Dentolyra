@@ -6,6 +6,7 @@ import { errorMessage } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { ChipMultiSelect, RadioChips } from '../../components/ui/Choice';
 import { TextField } from '../../components/ui/Field';
+import { MedicineField } from '../../components/domain/MedicineField';
 import { useToast } from '../../components/ui/Toast';
 
 export function HistoryEditor({ patientId, history, catalog, fromFormId, onSaved, onCancel }: { patientId: string; history: MedicalHistory; catalog: Catalog; /** The patient's online answers this update is based on: they are marked as reviewed in the same step. */ fromFormId?: string; onSaved: (h: MedicalHistory) => void; onCancel: () => void }) {
@@ -22,6 +23,7 @@ export function HistoryEditor({ patientId, history, catalog, fromFormId, onSaved
   const [error, setError] = useState<string>();
   const allergyOptions = useMemo(() => labels(catalog.allergy, allergies), [catalog.allergy, allergies]);
   const conditionOptions = useMemo(() => labels(catalog.condition, conditions), [catalog.condition, conditions]);
+  const clinicMedicines = useMemo(() => catalog.medication.map((m) => m.label), [catalog.medication]);
 
   async function save() {
     // A medicine or allergy that was typed but not added must not be lost without a word.
@@ -95,15 +97,10 @@ export function HistoryEditor({ patientId, history, catalog, fromFormId, onSaved
           <p className="muted">No current medicines recorded.</p>
         )}
         <div className="form-grid">
-          <TextField label="Medicine" list="medication-terms" autoComplete="off" value={medName} onChange={(e) => setMedName(e.target.value)} />
+          <MedicineField label="Medicine" placeholder="Generic or brand name" clinicList={clinicMedicines} value={medName} onChange={setMedName} />
           <TextField label="Dose" autoComplete="off" value={medDose} onChange={(e) => setMedDose(e.target.value)} />
           <TextField label="How often" autoComplete="off" value={medFrequency} onChange={(e) => setMedFrequency(e.target.value)} />
         </div>
-        <datalist id="medication-terms">
-          {catalog.medication.map((m) => (
-            <option key={m.label} value={m.label} />
-          ))}
-        </datalist>
         <div>
           <Button
             variant="secondary"
@@ -119,7 +116,7 @@ export function HistoryEditor({ patientId, history, catalog, fromFormId, onSaved
             Add medicine
           </Button>
         </div>
-        <p className="field__hint">Names from the clinic's medication list are checked by the safety rules; other names are recorded but not checked.</p>
+        <p className="field__hint">Medicines of the drug reference and of the clinic's list are checked for interactions and risks. Any other name is recorded, and the check says that it does not know it.</p>
       </fieldset>
       {error && <span className="field__error">{error}</span>}
       <div className="row">

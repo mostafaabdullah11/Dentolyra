@@ -92,6 +92,7 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Notices:Enabled", "false"); // tests run the outbox themselves
         builder.UseSetting("RateLimits:AuthPerMinute", AuthPerMinute.ToString());
         builder.UseSetting("RateLimits:OtpPerMinute", "1000");
+        builder.UseSetting("RateLimits:BookingPerMinute", "1000");
         builder.UseSetting("RateLimits:PublicPerMinute", "1000");
         builder.UseSetting("RateLimits:SearchPerMinute", "1000");
         builder.UseSetting("RateLimits:SpeechPerMinute", "1000");

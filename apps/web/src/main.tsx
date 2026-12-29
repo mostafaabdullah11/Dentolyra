@@ -2,6 +2,7 @@ import { initClinicClock } from './data/clinicClock';
 import { applyLanguage, language } from './i18n/language';
 import { loadDictionary } from './i18n/text';
 import { startTheme } from './lib/theme';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
@@ -14,6 +15,7 @@ import './styles/imaging.css';
 import './styles/specialty.css';
 import './styles/business.css';
 import './styles/messages.css';
+import './styles/medicines.css';
 import './styles/rtl.css';
 
 applyLanguage();

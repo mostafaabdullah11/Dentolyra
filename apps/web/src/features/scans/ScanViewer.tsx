@@ -15,7 +15,8 @@ import { downloadScan, formatBytes, formatSize, scanApi, scanFileUrl, type Patie
 import { cutAxis, DEVIATION_STOPS, displayRotation, IDENTITY, projectProfile, type AlignResult, type CutPlane, type Vec3 } from './scanGeometry';
 import { ScanScene, type Measurement, type ScanLook, type ScanStats, type ScanViewName } from './scanScene';
 import { ScanWorkerClient, type LoadedScan } from './scanWorkerClient';
-import { locale } from '../../i18n/language';
+import { formatInstantDay } from '../../data/clinicClock';
+import { comma } from '../../i18n/language';
 
 /**
  * 3D scan viewer (Phase 3e): one scan, or two of the same patient compared. Lazy-loaded with three.js.
@@ -758,7 +759,7 @@ function ScanWorkbench({ scan, other, scans, onCompare }: { scan: PatientScan; o
             <div>
               <dt>Added</dt>
               <dd>
-                {scan.uploadedBy}, {new Date(scan.uploadedAt).toLocaleDateString(locale(), { dateStyle: 'medium' })}
+                {scan.uploadedBy}{comma()}{formatInstantDay(scan.uploadedAt)}
               </dd>
             </div>
             {scan.note && (

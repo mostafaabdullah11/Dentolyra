@@ -103,9 +103,8 @@ export function ReceptionTodayPage() {
   return (
     <>
       <PageHeader
-        eyebrow={formatLongDate(today)}
         title={greeting() + (first ? comma() + first : '')}
-        subtitle="Here is what is happening at the clinic today."
+        subtitle={formatLongDate(today)}
         actions={
           <>
             <Button variant="secondary" icon={<Icon name="plus" size={18} />} onClick={() => frame.open({ kind: 'register' })}>
@@ -223,7 +222,6 @@ export function ReceptionCalendarPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Booking operations"
         title="Appointment calendar"
         subtitle="Each doctor's day at a glance. Select a free time to book it."
         actions={
@@ -329,7 +327,6 @@ export function ReceptionPatientsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Patient directory"
         title="Patients"
         subtitle="Find a patient by name, phone number or patient ID."
         actions={
@@ -342,7 +339,7 @@ export function ReceptionPatientsPage() {
         <div className="card__body toolbar">
           <SearchField label="Search patients" placeholder="Search name, phone or patient ID" value={query} onChange={setQuery} />
           {data.data && (
-            <span className="muted" aria-live="polite" style={{ fontSize: 'var(--fs-sm)' }}>
+            <span className="toolbar__count" aria-live="polite">
               {data.data.length} patient{data.data.length === 1 ? '' : 's'}
               {data.data.length === 50 ? ' (refine your search)' : ''}
             </span>
@@ -365,7 +362,7 @@ export function ReceptionPatientsPage() {
                 />
               }
               columns={[
-                { key: 'patient', header: 'Patient', kind: 'primary', render: ({ patient: p }) => <Person name={p.fullName} meta={`${p.code}${p.dateOfBirth ? ` · born ${p.dateOfBirth}` : ''}`} /> },
+                { key: 'patient', header: 'Patient', kind: 'primary', render: ({ patient: p }) => <Person name={p.fullName} meta={`${p.code}${p.dateOfBirth ? ` · born ${formatDate(p.dateOfBirth)}` : ''}`} /> },
                 { key: 'phone', header: 'Mobile', render: ({ patient: p }) => p.phone },
                 { key: 'email', header: 'Email', render: ({ patient: p }) => p.email ?? <span className="muted">Not provided</span> },
                 { key: 'last', header: 'Last booking', render: (r) => (r.lastBooking ? formatDate(r.lastBooking.slice(0, 10)) : 'No bookings') },
@@ -408,7 +405,6 @@ export function ReceptionCheckInPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Patient arrival"
         title="Check-in & doctor queue"
         subtitle="Find the booking, check the patient in, then send them to their doctor."
         actions={
@@ -450,7 +446,7 @@ export function ReceptionCheckInPage() {
                 />
                 <div className="card__body">
                   <Alert tone="info" icon="stethoscope" title="Clinical boundary">
-                    Medical history, Diagnosis and prescriptions belong to the Doctor workspace and are never shown here.
+                    Medical history, diagnosis and prescriptions belong to the doctor’s workspace and are never shown here.
                   </Alert>
                 </div>
               </Card>
@@ -530,7 +526,7 @@ export function ReceptionFollowUpsPage() {
   };
   return (
     <>
-      <PageHeader eyebrow="Patient communication" title="Follow-ups" subtitle="Your call list. Reminder emails go only to patients who agreed to them, so calls still matter." />
+      <PageHeader title="Follow-ups" subtitle="Your call list. Reminder emails go only to patients who agreed to them, so calls still matter." />
       <Async state={data} rows={4}>
         {(f) => (
           <div className="stack">
@@ -709,7 +705,7 @@ function ScheduleCalls({
                       </strong>
                     </div>
                   ) : (
-                    <div className="list__meta">No {w.current ? 'earlier' : 'free'} time in the next two weeks yet.</div>
+                    <div className="list__meta">{w.current ? 'No earlier time in the next two weeks yet.' : 'No free time in the next two weeks yet.'}</div>
                   )}
                 </div>
                 <span className="actions">

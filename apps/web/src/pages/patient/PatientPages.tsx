@@ -1,13 +1,15 @@
-import { known, t } from '../../i18n/text';
+import { known, listOf, t } from '../../i18n/text';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { addDays, dayOfMonth, formatDate, formatLongDate, formatMonthShort, formatTime, greeting, todayIso } from '../../data/dates';
+import { addDays, formatDate, formatLongDate, formatTime, greeting, todayIso } from '../../data/dates';
 import { formatInstant } from '../../data/clinicClock';
 import { portalApi } from '../../data/endpoints';
 import type { ConflictBody } from '../../data/model';
 import { ApiError, errorMessage } from '../../lib/api';
 import { saveCalendarFile } from '../../lib/calendarFile';
 import { useAsync } from '../../lib/useAsync';
+import { Avatar } from '../../components/ui/Avatar';
+import { LogoMark } from '../../components/ui/Logo';
 import { StatusBadge } from '../../components/domain/StatusBadge';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { RadioChips, Segmented } from '../../components/ui/Choice';
@@ -125,7 +127,7 @@ export function PatientOverviewPage() {
         const name = link?.fullName.split(' ')[0];
         return (
           <>
-            <PageHeader eyebrow="Patient portal" title={greeting() + (name ? comma() + name : '')} subtitle="Here is what is coming up in your dental care." actions={<BookButton />} />
+            <PageHeader title={greeting() + (name ? comma() + name : '')} subtitle="Here is what is coming up in your dental care." actions={<BookButton />} />
             {!account.links.length && (
               <div className="preview-notice">
                 <Alert tone="info" icon="shield" title="Account not linked to a patient record">
@@ -158,40 +160,39 @@ export function PatientOverviewPage() {
                     </div>
                     <div className="grid-main">
                       <div className="stack">
-                        <Card
-                          title="Next appointment"
-                          subtitle="What you need before your visit."
-                          actions={
-                            <Link className="btn btn--link btn--sm" to="/patient/appointments">
-                              All appointments <Icon name="arrow" size={14} />
-                            </Link>
-                          }
-                        >
-                          {next ? (
-                            <div className="appt-feature">
-                              <div className="date-tile" aria-hidden="true">
-                                <small>{formatMonthShort(next.date)}</small>
-                                <strong>{dayOfMonth(next.date)}</strong>
-                              </div>
-                              <div>
-                                <h3>{next.serviceName}</h3>
-                                <p className="muted">
-                                  {next.doctorName} · {formatLongDate(next.date)} at {formatTime(next.time)}
-                                </p>
-                                <span className="row">
-                                  <StatusBadge status={next.status} />
-                                  <span className="muted" style={{ fontSize: 'var(--fs-xs)' }}>
-                                    Ref {next.reference}
-                                  </span>
-                                  <ArrivalButton a={next} changed={appts.reload} />
-                                  <Arrived a={next} />
-                                </span>
-                              </div>
+                        {next ? (
+                          <section className="next-card next-visit" aria-labelledby="next-visit-title">
+                            <LogoMark className="next-card__mark" />
+                            <div className="next-visit__top">
+                              <h2 id="next-visit-title" className="next-card__label">
+                                Next appointment
+                              </h2>
+                              <StatusBadge status={next.status} />
                             </div>
-                          ) : (
+                            <p className="next-visit__when">
+                              {formatLongDate(next.date)}, at {formatTime(next.time)}
+                            </p>
+                            <p className="next-visit__who">
+                              <Avatar name={next.doctorName ?? ''} large />
+                              <span>
+                                <strong>{next.doctorName}</strong>
+                                {next.serviceName}
+                              </span>
+                            </p>
+                            <div className="next-visit__foot">
+                              <ArrivalButton a={next} changed={appts.reload} />
+                              <Link className="btn btn--on-night btn--sm" to="/patient/appointments">
+                                All appointments
+                              </Link>
+                              <span>Ref {next.reference}</span>
+                              <Arrived a={next} />
+                            </div>
+                          </section>
+                        ) : (
+                          <Card title="Next appointment">
                             <EmptyState compact bare icon="calendar" title="No upcoming appointments" body="Book a visit when you are ready." action={<BookButton />} />
-                          )}
-                        </Card>
+                          </Card>
+                        )}
                         {account.links.length > 0 && (
                           <Card
                             title="Care progress"
@@ -264,7 +265,7 @@ export function PatientAppointmentsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Your visits" title="Appointments" subtitle="Your next visit and your booking history." actions={<BookButton />} />
+      <PageHeader title="Appointments" subtitle="Your next visit and your booking history." actions={<BookButton />} />
       <div style={{ marginBottom: 'var(--sp-4)' }}>
         <Segmented
           label="Show appointments"
@@ -462,7 +463,7 @@ export function PatientCarePlanPage() {
   const care = useAsync(() => (link ? portalApi.care(link.patientId) : Promise.resolve(null)), [link?.patientId]);
   return (
     <>
-      <PageHeader eyebrow="Shared by your dentist" title="My care plan" subtitle="What is completed and what comes next." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
+      <PageHeader title="My care plan" subtitle="What is completed and what comes next." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
       <Async state={me}>
         {() =>
           !link ? (
@@ -537,7 +538,7 @@ export function PatientPrescriptionsPage() {
   const [open, setOpen] = useState<Awaited<ReturnType<typeof portalApi.prescriptions>>[number] | null>(null);
   return (
     <>
-      <PageHeader eyebrow="Shared by your dentist" title="Prescriptions & instructions" subtitle="Prescriptions your dentist has signed and shared. Read-only." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
+      <PageHeader title="Prescriptions & instructions" subtitle="Prescriptions your dentist has signed and shared. Read-only." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
       <Async state={me}>
         {() =>
           !link ? (
@@ -619,7 +620,7 @@ export function PatientProfilePage() {
 
   return (
     <>
-      <PageHeader eyebrow="Your details" title="My profile" subtitle="Your account, linked records and contact preferences." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
+      <PageHeader title="My profile" subtitle="Your account, linked records and contact preferences." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
       <Async state={me}>
         {(account) => (
           <div className="grid-main">
@@ -628,7 +629,7 @@ export function PatientProfilePage() {
                 <Summary
                   items={[
                     { label: 'Sign-in email', value: account.email },
-                    { label: 'Linked records', value: account.links.length ? account.links.map((l) => `${l.fullName} (${l.code})`).join(', ') : 'None yet' },
+                    { label: 'Linked records', value: account.links.length ? listOf(account.links.map((l) => `${l.fullName} (${l.code})`)) : 'None yet' },
                   ]}
                 />
               </Card>
@@ -734,7 +735,7 @@ export function PatientBookPage() {
   const me = useAsync(() => portalApi.me(), []);
   return (
     <>
-      <PageHeader eyebrow="New booking" title="Book a visit" subtitle="Choose a dentist and a time. You are already verified." />
+      <PageHeader title="Book a visit" subtitle="Choose a dentist and a time. You are already verified." />
       <Async state={me}>{(account) => <BookingWizard mode="portal" portal={{ links: account.links }} />}</Async>
     </>
   );

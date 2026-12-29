@@ -12,23 +12,27 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  font-feature-settings: 'kern' 1;
+  font-optical-sizing: auto;
 }
 /* Switching theme fades instead of flashing. */
 html.theme-switching, html.theme-switching * { transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease !important; }
 
-h1, h2, h3, h4 { color: var(--c-ink); line-height: 1.22; margin: 0; font-weight: 650; letter-spacing: -0.012em; text-wrap: balance; }
-h1, h2 { font-family: var(--font-display); }
+h1, h2, h3, h4 { color: var(--c-ink); line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.022em; text-wrap: balance; }
+h1 { letter-spacing: -0.035em; line-height: 1.12; }
 p { margin: 0; text-wrap: pretty; }
-a { color: var(--c-teal); text-underline-offset: 3px; text-decoration-thickness: from-font; }
-a:hover { color: var(--c-teal-hover); }
+a { color: var(--c-accent); text-underline-offset: 3px; text-decoration-thickness: from-font; }
+a:hover { color: var(--c-accent-hover); }
 img, svg { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
-::selection { background: color-mix(in srgb, var(--c-teal) 26%, transparent); }
+/* A group of fields has no frame of its own. Floated, its heading becomes an ordinary first row, also inside a framed group. */
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; }
+:is(.stack, .subcard) > legend { float: left; }
+::selection { background: color-mix(in srgb, var(--c-accent) 26%, transparent); }
 /* Times, amounts, codes and counts keep their columns. */
 time, .tabular, kbd { font-variant-numeric: tabular-nums; }
 
-:focus-visible { outline: 2.5px solid var(--c-focus); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2.5px solid var(--c-focus); outline-offset: 2px; border-radius: 8px; }
 
 /* Quiet scrollbars that still show where you are. */
 * { scrollbar-width: thin; scrollbar-color: var(--c-border-strong) transparent; }
@@ -40,7 +44,7 @@ time, .tabular, kbd { font-variant-numeric: tabular-nums; }
 
 .skip-link {
   position: absolute; inset-inline-start: var(--sp-4); top: -100px; z-index: 100;
-  background: var(--c-navy); color: #fff; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-control);
+  background: var(--c-night); color: #fff; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-control);
 }
 .skip-link:focus { top: var(--sp-3); color: #fff; }
 

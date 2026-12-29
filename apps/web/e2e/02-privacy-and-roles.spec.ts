@@ -19,7 +19,7 @@ async function patientId(reception: APIRequestContext, name: string) {
 test.describe('privacy and role boundaries', () => {
   test('shared family email reaches only the staff-verified chart', async ({ page, request }) => {
     // Maya and her daughter Hana share the same phone AND email; only Maya is linked to the account.
-    await patientSignIn(page, request, 'maya@example.test');
+    await patientSignIn(page, 'maya@example.test');
     await page.getByRole('link', { name: 'Profile' }).click();
     await expect(page.getByText('Maya Hassan (P-1001)')).toBeVisible();
     await expect(page.getByText(/Hana Ali/)).toHaveCount(0);
@@ -38,7 +38,7 @@ test.describe('privacy and role boundaries', () => {
   });
 
   test('a fresh email login sees no clinical history', async ({ page, request }) => {
-    await patientSignIn(page, request, `stranger.${Date.now()}@example.test`);
+    await patientSignIn(page, `stranger.${Date.now()}@example.test`);
     await expect(page.getByText('Account not linked to a patient record')).toBeVisible();
     await page.getByRole('link', { name: 'Care plan' }).click();
     await expect(page.getByRole('heading', { name: 'Your records are not linked yet' })).toBeVisible();

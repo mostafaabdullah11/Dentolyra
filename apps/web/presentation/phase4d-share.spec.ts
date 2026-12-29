@@ -108,7 +108,7 @@ test('Phase 4d evidence: sharing images with the patient', async ({ page, browse
   // 4. Maya's portal, on her own device.
   const mayaContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 });
   const maya = await mayaContext.newPage();
-  await patientSignIn(maya, request, 'maya@example.test');
+  await patientSignIn(maya, 'maya@example.test');
   await maya.getByRole('link', { name: 'My images' }).click();
   await expect(maya.getByRole('list', { name: /^Images shared with/ }).getByRole('listitem')).toHaveCount(2);
   for (const img of await maya.locator('.portal-images img').all()) await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);

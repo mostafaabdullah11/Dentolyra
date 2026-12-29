@@ -186,7 +186,11 @@ public static class ManageEndpoints
             var names = await Clinical.StaffNames(db);
             return Results.Ok(new
             {
-                items = rows.Take(size).Select(a => new { a.Id, a.At, by = a.ActorId is { } id ? names.GetValueOrDefault(id) : null, a.Action, a.Detail }),
+                items = rows.Take(size).Select(a => new
+                {
+                    a.Id, a.At, by = a.ActorId is { } id ? names.GetValueOrDefault(id) : null, a.Action, a.Detail,
+                    about = a.Entity == "StaffUser" && Guid.TryParse(a.EntityId, out var person) ? names.GetValueOrDefault(person) : null, // whose permissions or branch
+                }),
                 nextBefore = rows.Count > size ? rows[size - 1].Id : (long?)null,
             });
         });

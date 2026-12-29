@@ -5,13 +5,10 @@
    picture), and arrows, ornaments and gestures are turned round.
    ========================================================= */
 .language-switch { gap: 6px; }
-.auth { position: relative; }
-.auth__tools { position: absolute; top: var(--sp-3); inset-inline-end: var(--sp-3); display: flex; align-items: center; gap: var(--sp-1); }
 
 /* Arabic letters join: extra spacing would break the words apart. */
 [lang='ar'] body, [lang='ar'] body * { letter-spacing: 0 !important; }
 [lang='ar'] body { line-height: 1.65; }
-[lang='ar'] { --font-sans: 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'Geeza Pro', Arial, sans-serif; }
 [lang='ar'] :is(.eyebrow, .ws__section-label, .logo__sub) { font-size: 0.8125rem; font-weight: 700; line-height: 1.7; }
 [lang='ar'] :is(h1, h2, h3, h4) { line-height: 1.4; font-weight: 700; }
 
@@ -19,12 +16,12 @@
 [dir='rtl'] :is(svg, canvas, .odo__grid, .odo__row, .odo__sides, .odo3d__stage, .surface-picker, .surface-picker__buttons, .perio__sheet, .perio__switch, .perio-graph, .tsec, .cutaway,
   .image-stage, .compare-panes, .image-scale, .mount__films, .mount__sides, .mount__board, .portal-image__pair, .scan-stage, .scan-profile, .chart__scroll, .spec-trend) { direction: ltr; }
 /* …but Arabic sentences on top of them still read from the right. */
-[dir='rtl'] :is(.odo3d__hint, .odo3d__info, .image-stage__hint, .image-stage__status, .scan-stage__hint, .scan-stage__status, .scan-legend, .cutaway__legend, .cutaway__hint, .chart__tip, .perio-tip, .mount__head, .mount__summary, .tsec__caption) { direction: rtl; }
+[dir='rtl'] :is(.odo3d__views, .odo3d__hint, .odo3d__info, .image-stage__hint, .image-stage__status, .scan-stage__hint, .scan-stage__status, .scan-legend, .cutaway__legend, .cutaway__hint, .chart__tip, .perio-tip, .mount__head, .mount__summary, .tsec__caption) { direction: rtl; }
 
 [dir='rtl'] .icon--directed { transform: scaleX(-1); }
+[dir='rtl'] .next-card__mark { left: -46px; right: auto; }
 [dir='rtl'] .select { background-position: left 14px center; }
 [dir='rtl'] .ws__sidebar { border-radius: 0; }
-[dir='rtl'] .ws__nav-link.active::before { border-radius: 4px 0 0 4px; }
 [dir='rtl'] .portal-image__note { border-radius: 10px 0 0 10px; }
 [dir='rtl'] :is(.spec-table th, .spec-table td) { padding: 0 0 6px 6px; }
 @media (max-width: 1100px) {
@@ -37,9 +34,10 @@
 [dir='rtl'] :is(input[type='email'], input[type='tel'], input[type='url'], input[type='password']) { direction: ltr; text-align: right; }
 /* What people write themselves takes the direction of its own first word. */
 [dir='rtl'] :is(textarea, input:not([type]), input[type='text'], input[type='search']) { unicode-bidi: plaintext; }
+[dir='rtl'] :is(textarea, input)[dir='auto']:placeholder-shown { direction: rtl; }
 
-/* Arabic row names ("مفترق الجذور") are longer than the English ones, and the sheet itself keeps left and right. */
-[lang='ar'] .perio { --perio-label: 88px; }
-[lang='ar'] .perio.is-full { --perio-label: 104px; }
-[lang='ar'] .perio-row__label { direction: rtl; justify-content: flex-start; }
+[lang='ar'] .image-toolbar__preset .input { width: 132px; }
+
+/* The sheet keeps left and right, so an Arabic row name ends beside the teeth and needs its gap on that side. */
+[lang='ar'] .perio-row__label { direction: rtl; justify-content: flex-start; padding-inline: 8px 0; }
 [lang='ar'] .perio-axis { direction: ltr; }

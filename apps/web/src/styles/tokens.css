@@ -1,160 +1,173 @@
-/* Dental Clinic design tokens, version 2 — source: design/specs/01_DESIGN_SYSTEM.md, refined 2026-12.
-   One brand (navy type, teal actions) in two themes. Components use the meaning of a colour (surface, ink, accent,
-   success…), never a raw value, so the dark theme only changes the values below. Every text colour here reaches WCAG AA
-   (4.5:1) on the surfaces it is used on, in both themes. */
+/* Dental Clinic design tokens, version 3 (2026-12): violet actions on quiet neutral surfaces, after design/Dentolyra-Enhanced.
+   Two themes. Components use the meaning of a colour (surface, ink, accent, success…), never a raw value, so the dark
+   theme only changes the values below. Every text colour reaches WCAG AA (4.5:1) on the surfaces it is used on, in both.
+   The dark theme is neutral graphite: violet is kept for what can be pressed or is selected, so a page of clinical data
+   stays calm and the status colours stay readable. */
 :root,
 .theme-light,
 .print-doc,
 .tsec__svg {
   color-scheme: light;
 
-  /* Brand fills: stay dark in both themes, so white text on them always reads. */
-  --c-navy: #153448;
-  --c-navy-dark: #10293a;
-  --c-primary: #07757a;
-  --c-primary-hover: #065f64;
+  /* Fills that stay dark in both themes, so white text on them always reads. */
+  --c-night: #1d1a3a;
+  --c-night-deep: #141229;
+  --c-night-line: rgba(255, 255, 255, 0.13);
+  --c-night-text: #c9c6de;
+  --c-primary: #5b41e0;
+  --c-primary-hover: #4a31c9;
   --c-on-primary: #ffffff;
 
   /* Surfaces, from the page behind everything to the raised card. */
-  --c-canvas: #f4f7f9;
+  --c-canvas: #f6f6fa;
   --c-surface: #ffffff;
-  --c-surface-2: #f8fafb; /* table heads, card footers, quiet panels */
-  --c-surface-3: #eef3f6; /* hover, tracks, pressed */
-  --c-border: #dde6eb;
-  --c-border-strong: #c5d3db;
-  --c-divider: #ebf0f3;
-  --c-glass: rgba(255, 255, 255, 0.86); /* sticky bars over scrolling content */
-  --c-scrim: rgba(12, 30, 42, 0.45);
+  --c-surface-2: #fafafc; /* card footers, quiet panels */
+  --c-surface-3: #f2f2f7; /* table heads, hover */
+  --c-track: #ebebf3; /* behind the choices of a switch */
+  /* Notes that float on a picture or a model, and the ground a 3D model stands on. */
+  --c-veil: rgba(255, 255, 255, 0.92);
+  --c-stage: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #f3f2f9 62%, #e6e4f1 100%);
+  --c-border: #e6e6ef;
+  --c-border-strong: #cfcfdd;
+  --c-divider: #eeeef4;
+  --c-glass: rgba(255, 255, 255, 0.92); /* sticky bars over scrolling content */
+  --c-scrim: rgba(20, 18, 41, 0.42);
 
   /* Text */
-  --c-ink: #132f42; /* headings, names, values */
-  --c-text: #1f3a4b;
-  --c-text-2: #36515f; /* secondary sentences */
-  --c-muted: #55707e;
-  --c-faint: #8aa0ab; /* lines and ornaments only, never text */
+  --c-ink: #191a3c; /* headings, names, values */
+  --c-text: #33344f;
+  --c-text-2: #474965; /* secondary sentences */
+  --c-muted: #5f6179;
+  --c-faint: #9a9bb0; /* lines and ornaments only, never text */
 
   /* Accent for text, icons and outlines (links, selected borders, focus). */
-  --c-teal: #07757a;
-  --c-teal-hover: #065f64;
-  --c-focus: #087e83;
+  --c-accent: #5b41e0;
+  --c-accent-hover: #4a31c9;
+  --c-focus: #5b41e0;
 
   /* Tints: soft background, the ink that reads on it, and its outline. */
-  --c-mint: #e7f5f1;
-  --c-mint-ink: #0b6b65;
-  --c-mint-line: #a9dcd3;
-  --c-mint-faint: #f3faf8;
-  --c-sky: #e4f3f9;
-  --c-sky-ink: #1f5f7a;
-  --c-sky-line: #cfe5ef;
-  --c-sky-faint: #f1f8fb;
-  --c-success: #18785f;
-  --c-success-soft: #e6f6ee;
-  --c-success-ink: #17694f;
-  --c-success-line: #c5e8d6;
-  --c-warning: #8a5a00;
-  --c-warning-soft: #fdf4e3;
-  --c-warning-ink: #5c3d00;
-  --c-warning-line: #f2dfb8;
-  --c-warning-faint: #fffcf5;
-  --c-error: #bf384b;
-  --c-error-soft: #fbedef;
-  --c-error-ink: #7d1f2d;
-  --c-error-line: #f2c9cf;
+  --c-soft: #efecfe;
+  --c-soft-ink: #4a31c9;
+  --c-soft-line: #cfc7f8;
+  --c-soft-faint: #f8f7ff;
+  --c-sky: #e8f0fb;
+  --c-sky-ink: #23588f;
+  --c-sky-line: #cddff3;
+  --c-sky-faint: #f4f8fd;
+  --c-success: #117a56;
+  --c-success-soft: #e4f5ee;
+  --c-success-ink: #0f6749;
+  --c-success-line: #bfe5d5;
+  --c-warning: #8f5700;
+  --c-warning-soft: #fdf1dd;
+  --c-warning-ink: #6b4100;
+  --c-warning-line: #f1dbb0;
+  --c-warning-faint: #fffbf3;
+  --c-error: #b93249;
+  --c-error-soft: #fdecef;
+  --c-error-ink: #8c2136;
+  --c-error-line: #f3c9d1;
   --c-on-error: #ffffff;
-  --c-info: #3d6a96;
-  --c-info-soft: #eaf2fb;
-  --c-info-ink: #2f5a82;
-  --c-info-line: #d4e3f3;
-  --c-neutral-soft: #eef3f6;
-  --c-neutral-ink: #4d6673;
+  --c-info: #2f64a3;
+  --c-info-soft: #e9f1fb;
+  --c-info-ink: #275489;
+  --c-info-line: #cddff3;
+  --c-neutral-soft: #efeff5;
+  --c-neutral-ink: #54566e;
 
-  /* Elevation: a hairline and a soft shadow; popovers float clearly above. */
-  --shadow-xs: 0 1px 2px rgba(16, 41, 58, 0.05);
-  --shadow-card: 0 1px 2px rgba(16, 41, 58, 0.04), 0 3px 12px rgba(16, 41, 58, 0.045);
-  --shadow-raised: 0 2px 4px rgba(16, 41, 58, 0.05), 0 10px 28px rgba(16, 41, 58, 0.09);
-  --shadow-pop: 0 2px 6px rgba(16, 41, 58, 0.06), 0 16px 44px rgba(16, 41, 58, 0.18);
-  --ring: 0 0 0 3px rgba(8, 126, 131, 0.2);
+  /* Elevation: a hairline does the work; shadows only say "this floats". */
+  --shadow-xs: 0 1px 2px rgba(25, 26, 60, 0.04);
+  --shadow-card: 0 1px 2px rgba(25, 26, 60, 0.03), 0 6px 18px -8px rgba(25, 26, 60, 0.07);
+  --shadow-raised: 0 2px 4px rgba(25, 26, 60, 0.04), 0 14px 32px -12px rgba(25, 26, 60, 0.16);
+  --shadow-pop: 0 2px 6px rgba(25, 26, 60, 0.06), 0 20px 48px -12px rgba(25, 26, 60, 0.26);
+  --ring: 0 0 0 3px rgba(91, 65, 224, 0.18);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --c-navy: #17394e;
-  --c-navy-dark: #0d2231;
-  --c-primary: #0a7a76;
-  --c-primary-hover: #0b6f6b;
+  --c-night: #211e33;
+  --c-night-deep: #141417;
+  --c-night-line: rgba(255, 255, 255, 0.1);
+  --c-night-text: #bdbad0;
+  --c-primary: #6a51e6;
+  --c-primary-hover: #5b43d6;
   --c-on-primary: #ffffff;
 
-  --c-canvas: #0a1115;
-  --c-surface: #101a20;
-  --c-surface-2: #131f26;
-  --c-surface-3: #192830;
-  --c-border: #22333d;
-  --c-border-strong: #2f4552;
-  --c-divider: #1a2830;
-  --c-glass: rgba(16, 26, 32, 0.86);
-  --c-scrim: rgba(0, 0, 0, 0.62);
+  --c-canvas: #101013;
+  --c-surface: #18181c;
+  --c-surface-2: #1d1d22;
+  --c-surface-3: #26262d;
+  --c-track: #26262d;
+  /* Notes that float on a picture or a model, and the ground a 3D model stands on. */
+  --c-veil: rgba(30, 30, 35, 0.92);
+  --c-stage: radial-gradient(ellipse at 50% 38%, #34343c 0%, #232329 58%, #18181c 100%);
+  --c-border: #2a2a32;
+  --c-border-strong: #41414d;
+  --c-divider: #232329;
+  --c-glass: rgba(20, 20, 24, 0.92);
+  --c-scrim: rgba(0, 0, 0, 0.6);
 
-  --c-ink: #e9f2f6;
-  --c-text: #d2e0e7;
-  --c-text-2: #b5c8d1;
-  --c-muted: #93a8b4;
-  --c-faint: #5f7682;
+  --c-ink: #f5f4f7;
+  --c-text: #dad9df;
+  --c-text-2: #bdbbc6;
+  --c-muted: #9f9da9;
+  --c-faint: #6b6977;
 
-  --c-teal: #4fc3ba;
-  --c-teal-hover: #74d5cd;
-  --c-focus: #4fc3ba;
+  --c-accent: #b4a8ff;
+  --c-accent-hover: #cbc3ff;
+  --c-focus: #a497ff;
 
-  --c-mint: #0f2e2a;
-  --c-mint-ink: #7fd8cf;
-  --c-mint-line: #1d5850;
-  --c-mint-faint: #0d2522;
-  --c-sky: #0f2a35;
-  --c-sky-ink: #8fcfe8;
-  --c-sky-line: #1e4a5c;
-  --c-sky-faint: #0e222b;
-  --c-success: #4cc28f;
-  --c-success-soft: #0f2a1f;
-  --c-success-ink: #86dcb3;
-  --c-success-line: #1f4d38;
-  --c-warning: #e6b04f;
-  --c-warning-soft: #2d2311;
-  --c-warning-ink: #f3cd85;
-  --c-warning-line: #5a4420;
-  --c-warning-faint: #1b1910;
-  --c-error: #f07a8a;
-  --c-error-soft: #33161c;
-  --c-error-ink: #f7a9b4;
-  --c-error-line: #5e2a33;
+  --c-soft: #28243c;
+  --c-soft-ink: #c6bdff;
+  --c-soft-line: #453d6b;
+  --c-soft-faint: #1e1c29;
+  --c-sky: #1c2633;
+  --c-sky-ink: #a3c7ee;
+  --c-sky-line: #2f435a;
+  --c-sky-faint: #191f28;
+  --c-success: #5cc99a;
+  --c-success-soft: #17291f;
+  --c-success-ink: #8edcb8;
+  --c-success-line: #2a4b3a;
+  --c-warning: #e5b25c;
+  --c-warning-soft: #2d2416;
+  --c-warning-ink: #f1cd8d;
+  --c-warning-line: #54431f;
+  --c-warning-faint: #1f1b14;
+  --c-error: #f08495;
+  --c-error-soft: #341c22;
+  --c-error-ink: #f8b0bb;
+  --c-error-line: #5e303b;
   --c-on-error: #2a0b10;
-  --c-info: #8ab8e6;
-  --c-info-soft: #14243a;
-  --c-info-ink: #a9cbef;
-  --c-info-line: #2a4466;
-  --c-neutral-soft: #1b2830;
-  --c-neutral-ink: #a9bcc6;
+  --c-info: #8db7e8;
+  --c-info-soft: #1b2635;
+  --c-info-ink: #aeccf0;
+  --c-info-line: #2f435a;
+  --c-neutral-soft: #292930;
+  --c-neutral-ink: #b7b5c0;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 3px 12px rgba(0, 0, 0, 0.22);
-  --shadow-raised: 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.35);
-  --shadow-pop: 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 44px rgba(0, 0, 0, 0.55);
-  --ring: 0 0 0 3px rgba(79, 195, 186, 0.28);
+  --shadow-xs: none;
+  --shadow-card: none;
+  --shadow-raised: 0 12px 28px -8px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 2px 6px rgba(0, 0, 0, 0.3), 0 20px 48px -8px rgba(0, 0, 0, 0.65);
+  --ring: 0 0 0 3px rgba(164, 151, 255, 0.26);
 }
 
 :root {
-  /* Typography: the system's own interface face (Segoe UI Variable, SF Pro, Roboto), nothing to download. */
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Typography: DM Sans, with Noto Sans Arabic for Arabic letters (styles/fonts.css). */
+  --font-sans: 'DM Sans', 'Noto Sans Arabic', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: var(--font-sans);
   --font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
-  --fs-xs: 0.75rem;
+  --fs-xs: 0.78125rem;
   --fs-sm: 0.875rem;
   --fs-md: 1rem;
   --fs-lg: 1.125rem;
-  --fs-xl: 1.375rem;
-  --fs-2xl: 1.75rem;
-  --fs-hero: clamp(2.1rem, 4.6vw, 3.5rem);
-  --fw-medium: 550;
-  --fw-semibold: 620;
+  --fs-xl: 1.4375rem;
+  --fs-2xl: 1.875rem;
+  --fs-hero: clamp(2.35rem, 5vw, 3.85rem);
+  --fw-medium: 500;
+  --fw-semibold: 600;
   --fw-bold: 700;
 
   /* 8px spacing rhythm */
@@ -167,19 +180,19 @@
   --sp-7: 48px;
   --sp-8: 64px;
 
-  /* Shape: crisp controls, friendly cards. */
-  --r-control: 10px;
-  --r-card: 16px;
-  --r-feature: 24px;
+  /* Shape */
+  --r-control: 12px;
+  --r-card: 20px;
+  --r-feature: 28px;
   --r-pill: 999px;
 
   /* Layout */
-  --w-public: 1180px;
+  --w-public: 1220px;
   --w-workspace: 1400px;
   --h-control: 44px;
-  --sidebar-w: 256px;
-  --sidebar-rail: 76px;
-  --topbar-h: 64px;
+  --sidebar-w: 264px;
+  --sidebar-rail: 80px;
+  --topbar-h: 72px;
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -189,7 +202,7 @@
 
 /* A mouse is precise: controls can be a little tighter than on a touch screen, where 44px stays. */
 @media (pointer: fine) {
-  :root { --h-control: 40px; }
+  :root { --h-control: 42px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,15 +3,17 @@ import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'rea
 import { useAuth } from '../../auth/AuthContext';
 import type { Role } from '../../auth/roles';
 import { Button } from '../ui/Button';
-import { initials } from '../ui/Display';
+import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { LanguageSwitch } from '../ui/LanguageSwitch';
 import { ThemeSwitch } from '../ui/ThemeSwitch';
 import { Logo } from '../ui/Logo';
 import { activeNavItem, NAVIGATION, visibleItems, type NavItem } from './navigation';
 import { useDemoMode } from '../../data/clinicClock';
+import { AlertsBell } from '../../features/alerts/AlertsBell';
 import { QuickFind } from '../../features/find/QuickFind';
 import { useWaiting } from '../../features/messages/waiting';
+import { useMedia } from '../../lib/useMedia';
 
 export interface RouteHandle {
   /** Extra breadcrumb for detail pages, e.g. "Patient visit". */
@@ -19,8 +21,10 @@ export interface RouteHandle {
 }
 
 /**
- * Shared AppShell for Doctor, Reception, Manager and Patient: white sidebar on desktop,
- * drawer opened from the top bar on tablet/phone. Breadcrumb + role indicator always visible.
+ * Shared AppShell for Doctor, Reception, Manager and Patient: a quiet sidebar on desktop, a drawer opened from the
+ * top bar on tablet/phone. The bar names the page and who is signed in, with their role; on tablets and phones the
+ * person is in the drawer. On a phone the theme, the language and signing out are there too: the bar keeps the search
+ * and the alerts.
  */
 export function WorkspaceLayout({ role }: { role: Role }) {
   const { session, signOut } = useAuth();
@@ -54,11 +58,28 @@ export function WorkspaceLayout({ role }: { role: Role }) {
       saveRail(!r);
       return !r;
     });
+  const phone = useMedia('(max-width: 560px)');
+  const signOutButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="ws__sign-out"
+      title="Sign out"
+      icon={<Icon name="logout" size={19} />}
+      onClick={() => {
+        void signOut('user');
+        navigate('/sign-in', { replace: true });
+      }}
+    >
+      Sign out
+    </Button>
+  );
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
 
   const current = activeNavItem(role, location.pathname, nav.items);
-  const detailCrumb = [...matches].reverse().map((m) => (m.handle as RouteHandle | undefined)?.crumb).find(Boolean);
+  // A page that has its own menu item is already named by it.
+  const detailCrumb = current.to === location.pathname ? undefined : [...matches].reverse().map((m) => (m.handle as RouteHandle | undefined)?.crumb).find(Boolean);
 
   // Close the drawer after navigating.
   useEffect(() => setDrawerOpen(false), [location.pathname]);
@@ -101,7 +122,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
             const items = nav.items.filter((i) => (i.group ?? 'main') === group);
             if (!items.length) return null;
             return (
-              <div key={group} className="ws__section">
+              <div key={group} className={`ws__section ws__section--${group}`}>
                 <div className="ws__section-label">{label}</div>
                 {items.map((item) => (
                   <MenuLink key={item.to} item={item} rail={rail} count={waiting[item.to]} />
@@ -126,14 +147,19 @@ export function WorkspaceLayout({ role }: { role: Role }) {
         <div className="ws__sidebar-foot">
           {demo && <p className="ws__note">Demonstration environment: synthetic data only.</p>}
           <div className="ws__profile">
-            <span className="avatar" aria-hidden="true">
-              {initials(name)}
-            </span>
+            <Avatar name={name} />
             <div className="ws__profile-text">
               <strong>{name}</strong>
               <small>{role}</small>
             </div>
           </div>
+          {phone && (
+            <div className="ws__phone-tools">
+              <ThemeSwitch />
+              <LanguageSwitch />
+              {signOutButton}
+            </div>
+          )}
         </div>
       </aside>
       <div className="ws__backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
@@ -170,23 +196,21 @@ export function WorkspaceLayout({ role }: { role: Role }) {
           </div>
           <div className="ws__topbar-right">
             {role !== 'Patient' && <QuickFind role={role} items={nav.items} />}
-            <span className="badge badge--teal ws__hide-sm" title="Your role">
-              {role}
+            {!phone && (
+              <>
+                <ThemeSwitch />
+                <LanguageSwitch />
+              </>
+            )}
+            <AlertsBell role={role} waiting={waiting} />
+            <span className="ws__me">
+              <Avatar name={name} />
+              <span className="ws__me-text">
+                <strong>{name}</strong>
+                <small title="Your role">{role}</small>
+              </span>
             </span>
-            <ThemeSwitch />
-            <LanguageSwitch />
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ws__sign-out"
-              icon={<Icon name="logout" size={18} />}
-              onClick={() => {
-                void signOut('user');
-                navigate('/sign-in', { replace: true });
-              }}
-            >
-              Sign out
-            </Button>
+            {!phone && signOutButton}
           </div>
         </header>
         <main id="main" className="ws__main" tabIndex={-1}>

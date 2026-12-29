@@ -8,14 +8,15 @@ import { ApiError, errorMessage } from '../../lib/api';
 import { normalizeName, normalizePhone, validateContact } from '../../lib/validation';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { RadioChips, WizardSteps } from '../../components/ui/Choice';
-import { Alert, Card, initials, Summary } from '../../components/ui/Display';
+import { Avatar } from '../../components/ui/Avatar';
+import { Alert, Card, Summary } from '../../components/ui/Display';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async } from '../../components/ui/States';
-import { DevMailboxHint } from '../../components/ui/DevMailboxHint';
+import { useEmailEnabled } from '../../data/clinicClock';
 import { SlotPicker } from './SlotPicker';
 
-const PUBLIC_STEPS = ['Dentist & visit', 'Date & time', 'Your details', 'Verify email'] as const;
+const PUBLIC_STEPS = ['Dentist & visit', 'Date & time', 'Your details', 'Review'] as const;
 const PORTAL_STEPS = ['Dentist & visit', 'Date & time', 'Who is it for?', 'Review'] as const;
 
 export interface PortalContext {
@@ -23,16 +24,30 @@ export interface PortalContext {
 }
 
 /**
- * Booking for the public site (guest, email OTP) and the signed-in patient portal.
+ * Booking for the public site (guest: name and mobile, email optional) and the signed-in patient portal.
  * The server validates the slot atomically; a lost race returns alternatives to pick from.
  */
-export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'public' | 'portal'; initialDoctorId?: string; portal?: PortalContext }) {
+export function BookingWizard({
+  mode,
+  initialDoctorId = '',
+  initialServiceId = '',
+  initialDate = '',
+  portal,
+}: {
+  mode: 'public' | 'portal';
+  initialDoctorId?: string;
+  /** From a service of the home page; an unknown one is ignored. */
+  initialServiceId?: string;
+  initialDate?: IsoDate;
+  portal?: PortalContext;
+}) {
   const ref = useReference();
+  const emailEnabled = useEmailEnabled();
   const steps = mode === 'public' ? PUBLIC_STEPS : PORTAL_STEPS;
   const [step, setStep] = useState(0);
   const [doctorId, setDoctorId] = useState(initialDoctorId);
-  const [serviceId, setServiceId] = useState('');
-  const [date, setDate] = useState(addDays(todayIso(), 1));
+  const [serviceId, setServiceId] = useState(initialServiceId);
+  const [date, setDate] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(initialDate) && initialDate >= todayIso() && initialDate <= addDays(todayIso(), 90) ? initialDate : addDays(todayIso(), 1)));
   const [time, setTime] = useState('');
   const [reason, setReason] = useState('');
   const [contact, setContact] = useState({ name: '', phone: '', email: '' });
@@ -40,21 +55,14 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState(false);
   const [requestId, setRequestId] = useState<string>();
-  const [code, setCode] = useState('');
-  const [cooldown, setCooldown] = useState(0);
   const [conflict, setConflict] = useState<ConflictBody>();
   const [confirmed, setConfirmed] = useState<BookingConfirmation>();
   const [slotRefresh, setSlotRefresh] = useState(0);
   const onTime = useCallback((t: string) => setTime(t), []);
 
   useEffect(() => {
-    if (!serviceId && ref.data?.services[0]) setServiceId(ref.data.services[0].id);
+    if (ref.data?.services[0] && !ref.data.service(serviceId)) setServiceId(ref.data.services[0].id);
   }, [ref.data, serviceId]);
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => window.clearTimeout(t);
-  }, [cooldown]);
 
   const minDate = addDays(todayIso(), mode === 'public' ? 0 : 0);
   const maxDate = addDays(todayIso(), 90);
@@ -86,7 +94,7 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
       if (!date || date < minDate || date > maxDate) e.date = 'Choose a date within the next 90 days.';
       if (!time) e.time = 'Choose an available time.';
     }
-    if (step === 2 && mode === 'public') Object.assign(e, validateContact(contact, true));
+    if (step === 2 && mode === 'public') Object.assign(e, validateContact(contact, false));
     if (step === 2 && mode === 'portal' && !usingLinks) Object.assign(e, validateContact({ ...contact, email: '' }, false));
     if (step === 2 && usingLinks && !patientId) e.patient = 'Choose who the visit is for.';
     setErrors(e);
@@ -103,11 +111,10 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
           time,
           fullName: normalizeName(contact.name),
           phone: normalizePhone(contact.phone),
-          email: contact.email.trim().toLowerCase(),
+          email: contact.email.trim().toLowerCase() || undefined,
           reason: reason.trim() || undefined,
         });
         setRequestId(res.bookingRequestId);
-        setCooldown(res.retryAfterSeconds ?? 60);
         setStep(3);
       } catch (err) {
         fail(err);
@@ -122,19 +129,14 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
 
   async function confirmPublic(alternative?: { date: IsoDate; time: string }) {
     if (!requestId) return;
-    if (!alternative && !/^\d{6}$/.test(code)) {
-      setErrors({ code: 'Enter the 6-digit code from the email.' });
-      return;
-    }
     setBusy(true);
     setErrors({});
     try {
-      const res = await publicApi.confirm({ bookingRequestId: requestId, code: alternative ? undefined : code, date: alternative?.date, time: alternative?.time });
+      const res = await publicApi.confirm({ bookingRequestId: requestId, date: alternative?.date, time: alternative?.time });
       setConfirmed(res);
       setConflict(undefined);
     } catch (err) {
-      if (err instanceof ApiError && !err.isConflict) setErrors({ code: err.message });
-      else fail(err);
+      fail(err);
     } finally {
       setBusy(false);
     }
@@ -161,16 +163,6 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
     }
   }
 
-  async function resend() {
-    if (!requestId) return;
-    try {
-      const r = await publicApi.resend(requestId);
-      setCooldown(r.retryAfterSeconds ?? 60);
-    } catch (err) {
-      setErrors({ code: errorMessage(err) });
-    }
-  }
-
   if (confirmed) {
     return (
       <Card className="booking">
@@ -185,6 +177,11 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
           <p className="booking-done__ref">
             Booking reference <strong>{confirmed.reference}</strong>
           </p>
+          {mode === 'public' && (
+            <p className="muted">
+              {contact.email.trim() && emailEnabled ? `We will email the details to ${contact.email.trim().toLowerCase()}.` : 'Keep this reference. To change or cancel the visit, call the clinic.'}
+            </p>
+          )}
           <Alert tone="info" icon="shield">
             {mode === 'public'
               ? 'Please bring an ID to your visit. Your booking does not open any medical record; the clinic confirms your identity at check-in.'
@@ -252,9 +249,7 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
                     const d = r.doctor(id)!;
                     return (
                       <span className="doctor-option">
-                        <span className="avatar avatar--sky" aria-hidden="true">
-                          {initials(d.name)}
-                        </span>
+                        <Avatar name={d.name} />
                         <span>
                           <strong>{d.name}</strong>
                           <small>{d.specialty}</small>
@@ -299,7 +294,7 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
                 <div className="form-grid">
                   <TextField className="span-2" label="Full name" required autoComplete="name" value={contact.name} error={errors.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
                   <TextField label="Mobile number" required type="tel" inputMode="numeric" autoComplete="tel" hint="11 digits, e.g. 010 1234 5678" value={contact.phone} error={errors.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
-                  <TextField label="Email for verification" required type="email" autoComplete="email" hint="We send a one-time code here, and emails about this appointment." value={contact.email} error={errors.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+                  <TextField label="Email (optional)" type="email" autoComplete="email" hint="For the confirmation and a reminder. You can leave it empty." value={contact.email} error={errors.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
                 </div>
                 <Alert tone="info" icon="shield">
                   A phone number is contact information, <strong>not your patient ID</strong>. Medical records are never opened with a name and phone number alone.
@@ -321,9 +316,7 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
                       const l = portal!.links.find((x) => x.patientId === id)!;
                       return (
                         <span className="doctor-option">
-                          <span className="avatar" aria-hidden="true">
-                            {initials(l.fullName)}
-                          </span>
+                          <Avatar name={l.fullName} />
                           <span>
                             <strong>{l.fullName}</strong>
                             <small>{l.code}</small>
@@ -352,26 +345,12 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
                     { label: 'Visit', value: service?.name ?? '—' },
                     { label: 'Date', value: formatLongDate(date) },
                     { label: 'Time', value: time ? formatTime(time) : '—' },
-                    { label: 'Email', value: contact.email },
+                    { label: 'Name', value: normalizeName(contact.name) },
+                    { label: 'Mobile', value: normalizePhone(contact.phone) },
+                    { label: 'Email', value: contact.email.trim() || 'Not given' },
                   ]}
                 />
-                <TextField
-                  label="6-digit code from your email"
-                  className="otp"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={code}
-                  error={errors.code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                  hint={`We sent it to ${contact.email}. It expires in 10 minutes.`}
-                />
-                <DevMailboxHint />
-                <div>
-                  <Button variant="link" size="sm" disabled={cooldown > 0} onClick={() => void resend()}>
-                    {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
-                  </Button>
-                </div>
+                <p className="muted">Check the details, then confirm. The time is booked only when you confirm.</p>
               </div>
             )}
 
@@ -401,14 +380,10 @@ export function BookingWizard({ mode, initialDoctorId = '', portal }: { mode: 'p
               )}
               {!isLast ? (
                 <Button onClick={() => void next()} loading={busy} iconAfter={<Icon name="arrow" size={18} />}>
-                  {mode === 'public' && step === 2 ? 'Send code' : 'Continue'}
-                </Button>
-              ) : mode === 'public' ? (
-                <Button onClick={() => void confirmPublic()} loading={busy} loadingLabel="Confirming" icon={<Icon name="check" size={18} />}>
-                  Verify & confirm booking
+                  Continue
                 </Button>
               ) : (
-                <Button onClick={() => void confirmPortal()} loading={busy} loadingLabel="Booking" icon={<Icon name="check" size={18} />}>
+                <Button onClick={() => void (mode === 'public' ? confirmPublic() : confirmPortal())} loading={busy} loadingLabel="Booking" icon={<Icon name="check" size={18} />}>
                   Confirm booking
                 </Button>
               )}

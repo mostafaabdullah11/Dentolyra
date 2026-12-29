@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { known } from '../../i18n/text';
+import { comma } from '../../i18n/language';
+import { known, listOf } from '../../i18n/text';
 import type { Examination, VisitDetail } from '../../data/endpoints';
 import type { MedicalHistory } from '../../data/model';
 import { EXAM, examIsEmpty, type VisitDraft } from './visitDraft';
@@ -11,7 +12,7 @@ export function examLines(e: Examination): { label: string; value: string }[] {
   if (examIsEmpty(e)) return [];
   const rows: { label: string; value: string }[] = [];
   const vitals = [e.bpSystolic != null && e.bpDiastolic != null && `BP ${e.bpSystolic}/${e.bpDiastolic} mmHg`, e.pulse != null && `pulse ${e.pulse}/min`].filter(Boolean);
-  rows.push({ label: 'Vital signs', value: vitals.length ? vitals.join(', ') : 'Not recorded' });
+  rows.push({ label: 'Vital signs', value: vitals.length ? vitals.join(comma()) : 'Not recorded' });
   const extra = [
     e.facialSymmetry && `Facial symmetry: ${known(e.facialSymmetry)}`,
     e.tmj && `TMJ: ${known(e.tmj)}`,
@@ -23,11 +24,11 @@ export function examLines(e: Examination): { label: string; value: string }[] {
   if (e.softTissue.length === 0) rows.push({ label: 'Soft tissues', value: 'Not examined' });
   else {
     const abnormal = e.softTissue.filter((t) => t.status === 'Abnormal').map((t) => `${known(t.site)}: ${t.note}`);
-    const normal = e.softTissue.filter((t) => t.status === 'Normal').map((t) => known(t.site));
+    const normal = e.softTissue.filter((t) => t.status === 'Normal').map((t) => t.site);
     const missing = EXAM.softTissueSites.filter((s) => !e.softTissue.some((t) => t.site === s));
     rows.push({
       label: 'Soft tissues',
-      value: [abnormal.join('; '), normal.length && `No abnormality: ${normal.join(', ')}`, missing.length && `Not examined: ${missing.map((s) => known(s)).join(', ')}`].filter(Boolean).join('. '),
+      value: [abnormal.join('; '), normal.length && `No abnormality: ${listOf(normal)}`, missing.length && `Not examined: ${listOf(missing)}`].filter(Boolean).join('. '),
     });
   }
   rows.push({ label: 'Oral hygiene', value: e.oralHygiene ?? 'Not recorded' });
@@ -65,17 +66,17 @@ const tooth = (t: string | number | null | undefined) => (t ? ` (tooth ${t})` : 
 export function SoapNote({ draft, history, visit, forms = [] }: { draft: VisitDraft; history: MedicalHistory; visit: VisitDetail; /** Needed only for an unsigned draft; a signed visit brings its own lines. */ forms?: readonly SpecialtyDef[] }) {
   const done = (draft.completedSteps ?? []).map((id) => visit.completedSteps.find((c) => c.stepId === id) ?? visit.openPlannedSteps.find((s) => s.id === id)).filter(Boolean);
   const specialist = specialtyRows(draft, visit, forms);
-  const allergies = history.allergyStatus === 'Known' ? history.allergies.join(', ') : history.allergyStatus === 'None' ? 'No known allergies' : 'Not confirmed';
+  const allergies = history.allergyStatus === 'Known' ? listOf(history.allergies) : history.allergyStatus === 'None' ? 'No known allergies' : 'Not confirmed';
   return (
     <div className="soap" aria-label="SOAP note" role="region">
       <Block
         letter="S"
         title="Subjective"
         rows={[
-          { label: 'Chief complaint', value: draft.complaints.join(', ') || 'Not entered' },
+          { label: 'Chief complaint', value: listOf(draft.complaints) || 'Not entered' },
           { label: 'Reason for visit', value: visit.appointment.reason ?? visit.appointment.serviceName },
           { label: 'Allergies', value: allergies },
-          { label: 'Medical conditions', value: history.conditions.join(', ') || 'None recorded' },
+          { label: 'Medical conditions', value: listOf(history.conditions) || 'None recorded' },
           { label: 'Current medicines', value: history.medications?.length ? history.medications.map((m) => [m.name, m.dose, m.frequency].filter(Boolean).join(' ')).join('; ') : 'None recorded' },
           { label: 'History reviewed', value: draft.historyReviewed ? 'Yes' : 'Not yet confirmed' },
         ]}
@@ -86,7 +87,7 @@ export function SoapNote({ draft, history, visit, forms = [] }: { draft: VisitDr
         rows={[
           ...(examIsEmpty(draft.examination) ? [{ label: 'Examination', value: 'Not recorded' }] : examLines(draft.examination)),
           ...perioRows(draft),
-          { label: 'Findings', value: draft.findings.join(', ') || 'None selected' },
+          { label: 'Findings', value: listOf(draft.findings) || 'None selected' },
           { label: 'Dental chart', value: draft.toothFindings.length ? draft.toothFindings.map((f) => `${f.tooth}: ${known(f.finding)}${f.note ? ` (${f.note})` : ''}`).join('; ') : 'No tooth findings' },
         ]}
       />

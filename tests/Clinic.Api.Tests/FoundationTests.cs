@@ -535,12 +535,37 @@ public sealed class SmtpFactory : ClinicApiFactory
     }
 }
 
+/// <summary>Host using the Folder provider (automated tests only) in a fresh temporary directory.</summary>
+public sealed class FolderEmailFactory : ClinicApiFactory
+{
+    public string Folder { get; } = Path.Combine(Path.GetTempPath(), $"dental-clinic-mail-{Guid.NewGuid():N}");
+    protected override bool Reset => false;
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Email:Provider", "Folder");
+        builder.UseSetting("Email:Folder", Folder);
+        builder.ConfigureServices(s =>
+        {
+            s.RemoveAll<IEmailSender>();
+            s.AddSingleton<IEmailSender, FolderEmailSender>();
+        });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true);
+        base.Dispose(disposing);
+    }
+}
+
 [Collection("db")]
-public sealed class EmailConfigurationTests : IClassFixture<NoEmailFactory>, IClassFixture<SmtpFactory>
+public sealed class EmailConfigurationTests : IClassFixture<NoEmailFactory>, IClassFixture<SmtpFactory>, IClassFixture<FolderEmailFactory>
 {
     private readonly NoEmailFactory _none;
     private readonly SmtpFactory _smtp;
-    public EmailConfigurationTests(NoEmailFactory none, SmtpFactory smtp) => (_none, _smtp) = (none, smtp);
+    private readonly FolderEmailFactory _folder;
+    public EmailConfigurationTests(NoEmailFactory none, SmtpFactory smtp, FolderEmailFactory folder) => (_none, _smtp, _folder) = (none, smtp, folder);
 
     [Fact]
     public async Task Without_an_email_provider_code_features_say_so_instead_of_pretending()
@@ -552,10 +577,39 @@ public sealed class EmailConfigurationTests : IClassFixture<NoEmailFactory>, ICl
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await api.Post("/api/auth/staff/forgot-password", new { email = Demo.Sara })).StatusCode);
         Assert.False((await api.Json("/api/public/clinic")).GetProperty("emailEnabled").GetBoolean());
 
-        var doctors = await api.Json("/api/public/doctors");
-        var services = await api.Json("/api/public/services");
-        var booking = await api.Post("/api/public/booking/start", new { doctorId = doctors[0].Id(), serviceId = services[0].Id(), date = "2030-01-01", time = "10:00", fullName = "No Email", phone = "01012345678", email = "x@example.test" });
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, booking.StatusCode);
+        // Online booking does not depend on email: name and mobile are enough.
+        var doctor = (await api.Json("/api/public/doctors"))[0].Id();
+        var service = (await api.Json("/api/public/services"))[0].Id();
+        var (date, time) = await FreeSlot(api, doctor);
+        var booking = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date, time, fullName = "No Email", phone = $"012{Random.Shared.Next(0, 100_000_000):D8}" });
+        Assert.Equal(HttpStatusCode.OK, booking.StatusCode);
+        var confirmed = await api.Post("/api/public/booking/confirm", new { bookingRequestId = (await Api.Body(booking)).Id("bookingRequestId") });
+        Assert.Equal("Confirmed", (await Api.Body(confirmed)).Str("status"));
+    }
+
+    private static async Task<(string Date, string Time)> FreeSlot(Api api, Guid doctor)
+    {
+        var today = DateOnly.Parse((await api.Json("/api/public/clinic")).Str("today"));
+        for (var day = 50; day < 80; day++)
+        {
+            var date = today.AddDays(day).ToString("yyyy-MM-dd");
+            var times = (await api.Json($"/api/public/slots?doctorId={doctor}&date={date}")).GetProperty("times");
+            if (times.GetArrayLength() > 0) return (date, times[times.GetArrayLength() - 1].GetString()!);
+        }
+        throw new InvalidOperationException("No free online slot in the coming weeks.");
+    }
+
+    [Fact]
+    public async Task The_folder_provider_saves_each_email_as_a_whole_file()
+    {
+        var api = _folder.Client();
+        var email = $"folder-{Guid.NewGuid():N}@example.test";
+        Assert.Equal(HttpStatusCode.Accepted, (await api.Post("/api/auth/patient/request-code", new { email })).StatusCode);
+        var files = Directory.GetFiles(_folder.Folder);
+        Assert.DoesNotContain(files, f => f.EndsWith(".tmp"));
+        var saved = files.Select(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement).Single(m => m.Str("to") == email);
+        Assert.Matches(@"code is \d{6}\b", saved.Str("body"));
+        Assert.True((await api.Json("/api/public/clinic")).GetProperty("emailEnabled").GetBoolean());
     }
 
     [Fact]

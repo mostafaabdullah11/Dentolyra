@@ -157,7 +157,7 @@ public static class AuthEndpoints
             var expires = await AuthSetup.SignInAsync(http, db, time, "Portal", account.Id, Roles.Patient, email, TimeSpan.FromMinutes(opts.Value.PatientMinutes));
             AuditLog.Add(db, null, "PatientLogin", "PortalAccount", account.Id);
             await db.SaveChangesAsync();
-            return Results.Ok(SessionPayload(account.Id, email, Roles.Patient, expires, false));
+            return Results.Ok(SessionPayload(account.Id, await PortalEndpoints.PersonName(db, account.Id, time) ?? email, Roles.Patient, expires, false));
         }).RequireRateLimiting("otp");
 
         app.MapPost("/api/auth/logout", async (HttpContext http, ClinicDbContext db, ClinicTime time) =>
@@ -179,7 +179,9 @@ public static class AuthEndpoints
             var s = await db.Sessions.AsNoTracking().FirstAsync(x => x.Id == user.SessionId());
             var expiresAt = DateTimeOffset.UtcNow + (s.ExpiresAt - time.UtcNow); // real-clock equivalent for the browser
             var custom = s.SubjectType == "Staff" ? await db.StaffUsers.AsNoTracking().Where(u => u.Id == s.SubjectId).Select(u => u.Permissions).FirstOrDefaultAsync() : null;
-            return Results.Ok(SessionPayload(user.SubjectId(), user.Identity!.Name ?? "", user.RoleName(), expiresAt,
+            // Looked up each time, so the name appears as soon as Reception has linked the account.
+            var name = (s.SubjectType == "Portal" ? await PortalEndpoints.PersonName(db, s.SubjectId, time) : null) ?? user.Identity!.Name ?? "";
+            return Results.Ok(SessionPayload(user.SubjectId(), name, user.RoleName(), expiresAt,
                 user.HasClaim(ClinicClaims.CanProvision, "true"), user.HasClaim(ClinicClaims.MustChangePassword, "true"), custom, user.HasClaim(ClinicClaims.MustSetUpTwoStep, "true")));
         });
 

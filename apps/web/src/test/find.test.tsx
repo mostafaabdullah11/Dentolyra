@@ -58,6 +58,19 @@ describe('Find (Ctrl+K)', () => {
     expect(await screen.findByRole('dialog', { name: 'Patient profile' })).toBeInTheDocument();
   });
 
+  it('finds a medicine by its brand for a doctor, and never lists one that is only spelled like it', async () => {
+    const warfarin = { id: 'warfarin', name: 'Warfarin', group: 'patient', alias: 'marevan', tags: ['warfarin', 'anticoagulant'] };
+    mockApi({ 'GET /api/doctor/patients': [], 'GET /api/doctor/drugs': (url: URL) => ({ labelsUpdated: '2026-12-25', total: 200, close: url.searchParams.get('q') !== 'marevan', drugs: [warfarin] }) });
+    const { router } = renderApp('/doctor', fakeSession('Doctor'));
+    const { dialog, input } = await openFind();
+    await userEvent.type(input, 'mariwan'); // could as well be a patient
+    expect(await within(dialog).findByText(/^Nothing found\./)).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, 'marevan');
+    await userEvent.click(await within(dialog).findByRole('gridcell', { name: /^Warfarin \(Marevan\).*Open details$/ }));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=lookup&drug=warfarin'));
+  });
+
   it('finds an invoice by its number and a section inside a page', async () => {
     const invoice = { id: 'i7', number: 'INV-2026-0007', status: 'Issued', date: '2026-12-01', patient: maya, summary: 'Filling', total: 500, insurerShare: 0, balance: null };
     mockApi({ 'GET /api/business/patients': [], 'GET /api/billing/invoices': { items: [invoice], more: false } });

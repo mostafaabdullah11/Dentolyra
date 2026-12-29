@@ -1,4 +1,7 @@
-import { expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, request as pwRequest, type Page } from '@playwright/test';
+import { MAIL_FOLDER } from './mailFolder';
 
 export const API = `http://localhost:${5180 + Number(process.env.E2E_STACK ?? 0)}`;
 export const STAFF_PASSWORD = 'Demo#Clinic2026';
@@ -6,16 +9,32 @@ export const LAYLA = 'layla.ahmed@dentalclinic.test';
 export const OMAR = 'omar.ali@dentalclinic.test';
 export const SARA = 'sara.ahmed@dentalclinic.test';
 
-/** Reads the newest one-time code sent to an address from the development mailbox. */
-export async function latestCode(request: APIRequestContext, email: string, codesBefore = 0): Promise<string> {
+/** Emails the E2E API saved for an address, newest first (file names start with the send time). */
+function mailTo(email: string): { subject: string; body: string }[] {
+  let names: string[];
+  try {
+    names = readdirSync(MAIL_FOLDER).filter((n) => n.endsWith('.json'));
+  } catch {
+    return []; // nothing sent yet
+  }
+  const to = email.trim().toLowerCase();
+  return names
+    .sort()
+    .reverse()
+    .map((n) => JSON.parse(readFileSync(join(MAIL_FOLDER, n), 'utf8')) as { to: string; subject: string; body: string })
+    .filter((m) => m.to === to);
+}
+
+const codesIn = (messages: { body: string }[]) => messages.map((m) => m.body.match(/code is (\d{6})\b/)?.[1]).filter(Boolean) as string[];
+
+/** Reads the newest one-time code sent to an address. */
+export async function latestCode(email: string, codesBefore = 0): Promise<string> {
   let code = '';
   await expect
     .poll(
-      async () => {
-        const res = await request.get(`${API}/api/dev/mailbox?to=${encodeURIComponent(email)}`);
-        const messages = (await res.json()) as { body: string }[];
-        // Appointment emails reach the same mailbox, so look for the newest message with a code.
-        const codes = messages.map((m) => m.body.match(/code is (\d{6})\b/)?.[1]).filter(Boolean) as string[];
+      () => {
+        // Appointment emails go to the same address, so look for the newest message with a code.
+        const codes = codesIn(mailTo(email));
         // A second sign-in waits for its own code, not the one of the previous sign-in.
         code = codes.length > codesBefore ? codes[0]! : '';
         return code;
@@ -27,13 +46,12 @@ export async function latestCode(request: APIRequestContext, email: string, code
 }
 
 /** Waits for an email (newest first) whose subject matches. */
-export async function waitForEmail(request: APIRequestContext, email: string, subject: RegExp): Promise<{ subject: string; body: string }> {
+export async function waitForEmail(email: string, subject: RegExp): Promise<{ subject: string; body: string }> {
   let mail: { subject: string; body: string } | undefined;
   await expect
     .poll(
-      async () => {
-        const res = await request.get(`${API}/api/dev/mailbox?to=${encodeURIComponent(email)}`);
-        mail = ((await res.json()) as { subject: string; body: string }[]).find((m) => subject.test(m.subject));
+      () => {
+        mail = mailTo(email).find((m) => subject.test(m.subject));
         return !!mail;
       },
       { timeout: 15_000, message: `an email to ${email} with subject ${subject}` },
@@ -42,27 +60,36 @@ export async function waitForEmail(request: APIRequestContext, email: string, su
   return mail!;
 }
 
+/** Up to this width "Sign out" is in the drawer, not in the bar (WorkspaceLayout.tsx). */
+const onPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) <= 560;
+
+/** Somebody is signed in: the bar of the workspace is there. */
+async function expectWorkspace(page: Page) {
+  await expect(page.getByRole('button', { name: onPhone(page) ? 'Open menu' : 'Sign out' })).toBeVisible();
+}
+
 export async function staffSignIn(page: Page, email: string) {
   await page.goto('/sign-in');
   await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password').fill(STAFF_PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expectWorkspace(page);
 }
 
-export async function patientSignIn(page: Page, request: APIRequestContext, email: string) {
+export async function patientSignIn(page: Page, email: string) {
   await page.goto('/sign-in?as=patient');
   await page.getByLabel('Email address').fill(email);
-  const before = (await (await request.get(`${API}/api/dev/mailbox?to=${encodeURIComponent(email)}`)).json() as { body: string }[]).filter((m) => /code is \d{6}\b/.test(m.body)).length;
+  const before = codesIn(mailTo(email)).length;
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect(page.getByLabel('6-digit code')).toBeVisible();
-  await page.getByLabel('6-digit code').fill(await latestCode(request, email, before));
+  await page.getByLabel('6-digit code').fill(await latestCode(email, before));
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible(); // nav may be inside the closed phone drawer
+  await expectWorkspace(page);
   await expect(page).toHaveURL(/\/patient/);
 }
 
 export async function signOut(page: Page) {
+  if (onPhone(page)) await page.getByRole('button', { name: 'Open menu' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 }

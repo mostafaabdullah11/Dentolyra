@@ -39,7 +39,7 @@ export function VisitTypesCard() {
               empty={<EmptyState compact bare icon="calendar" title="No visit types yet" body="Nobody can book until there is at least one." />}
               columns={[
                 { key: 'n', header: 'Visit type', kind: 'primary', render: (s) => s.name },
-                { key: 'l', header: 'Length', render: (s) => `${s.durationMinutes} minutes` },
+                { key: 'l', header: 'Duration', render: (s) => `${s.durationMinutes} minutes` },
                 { key: 'x', header: 'State', render: (s) => (s.active ? <Badge tone="success">Offered</Badge> : <Badge>Not offered</Badge>) },
                 {
                   key: 'a',
@@ -104,7 +104,7 @@ function VisitTypeDialog({ type, onClose, onDone }: { type?: VisitType; onClose:
         {error && <Alert tone="error">{error}</Alert>}
         <TextField label="Name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} required />
         <TextField label="What is it for? (shown on the website)" maxLength={200} value={description} onChange={(e) => setDescription(e.target.value)} />
-        <SelectField label="Length" value={String(minutes)} onChange={(e) => setMinutes(Number(e.target.value))} options={LENGTHS.map((m) => ({ value: String(m), label: `${m} minutes` }))} />
+        <SelectField label="Duration" value={String(minutes)} onChange={(e) => setMinutes(Number(e.target.value))} options={LENGTHS.map((m) => ({ value: String(m), label: `${m} minutes` }))} />
         {type && <CheckboxField label="Offered for new bookings" checked={active} onChange={setActive} />}
       </form>
     </Dialog>

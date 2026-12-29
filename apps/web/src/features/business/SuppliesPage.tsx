@@ -10,8 +10,8 @@ import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState, LoadingState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
-import { clinicToday } from '../../data/clinicClock';
-import { addDays, formatDate } from '../../data/dates';
+import { clinicToday, formatInstant, formatInstantDay } from '../../data/clinicClock';
+import { addDays, formatDate, formatTime } from '../../data/dates';
 import {
   equipmentApi,
   LAB_STATE,
@@ -29,7 +29,7 @@ import {
 import { amountProblem, formatMoney, fromCents, newRequestId, parseMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
 import { Facts, MoneyField, PatientPicker, problemOf, useBusinessOptions, useCan, useTab } from './common';
-import { locale } from '../../i18n/language';
+import { comma } from '../../i18n/language';
 
 const TABS = ['stock', 'lab', 'sterilization', 'equipment'] as const;
 type Tab = (typeof TABS)[number];
@@ -47,7 +47,7 @@ export function SuppliesPage() {
   const current = tabs.some((t) => t.value === tab) ? tab : tabs[0]?.value;
   return (
     <>
-      <PageHeader eyebrow="Lab & supplies" title="Lab work, stock and sterilisation" />
+      <PageHeader title="Lab work, stock and sterilisation" />
       {tabs.length > 1 && (
         <div className="tabs-row">
           <Segmented label="Sections" value={current ?? 'stock'} onChange={setTab} options={tabs} />
@@ -324,7 +324,7 @@ function ReceiveDialog({ item, branchId, onClose, onDone }: { item: StockItem; b
   );
 }
 
-const MOVE_LABEL: Record<string, string> = { Received: 'Received', Used: 'Used', Discarded: 'Discarded', Returned: 'Returned to supplier', Count: 'Count corrected', TransferOut: 'Sent to branch', TransferIn: 'From branch' };
+const MOVE_LABEL: Record<string, string> = { Received: 'Received into stock', Used: 'Used', Discarded: 'Discarded', Returned: 'Returned to supplier', Count: 'Count corrected', TransferOut: 'Sent to branch', TransferIn: 'From branch' };
 
 function ItemDialog({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const can = useCan();
@@ -350,7 +350,7 @@ function ItemDialog({ id, onClose, onChanged }: { id: string; onClose: () => voi
                 { key: 'l', header: 'Lot', kind: 'primary', render: (b) => b.lot ?? '—' },
                 { key: 'b', header: 'Branch', render: (b) => b.branch },
                 { key: 'e', header: 'Expires', render: (b) => (b.expiresOn ? b.expired ? <Badge tone="danger">{formatDate(b.expiresOn)} · expired</Badge> : formatDate(b.expiresOn) : '—') },
-                { key: 'q', header: 'Left', render: (b) => `${b.left} ${d.unit}` },
+                { key: 'q', header: 'Remaining', render: (b) => `${b.left} ${d.unit}` },
                 { key: 's', header: 'Supplier', render: (b) => b.supplier ?? '—' },
                 {
                   key: 'a',
@@ -359,11 +359,11 @@ function ItemDialog({ id, onClose, onChanged }: { id: string; onClose: () => voi
                   render: (b) => (
                     <div className="row">
                       <Button size="sm" variant="ghost" onClick={() => setAdjust(b)}>
-                        {b.expired ? 'Discard' : 'Discard or correct'}
+                        {b.expired ? 'Discard batch' : 'Discard or correct'}
                       </Button>
                       {can(P.stockManage) && (
                         <Button size="sm" variant="ghost" onClick={() => setTransfer(b)}>
-                          Move
+                          Transfer
                         </Button>
                       )}
                     </div>
@@ -378,7 +378,7 @@ function ItemDialog({ id, onClose, onChanged }: { id: string; onClose: () => voi
               rowKey={(m) => m.id}
               empty={<EmptyState title="No movements yet" compact />}
               columns={[
-                { key: 'd', header: 'When', kind: 'time', render: (m) => new Date(m.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) },
+                { key: 'd', header: 'When', kind: 'time', render: (m) => formatInstant(m.at) },
                 { key: 'k', header: 'What', kind: 'primary', render: (m) => MOVE_LABEL[m.kind] ?? m.kind },
                 { key: 'c', header: 'Change', render: (m) => (m.change > 0 ? `+${m.change}` : String(m.change)) },
                 { key: 'l', header: 'Lot', render: (m) => m.lot ?? '—' },
@@ -444,7 +444,7 @@ function TransferDialog({ batch, onClose, onDone }: { batch: StockBatch; onClose
     }
   }
   return (
-    <Dialog open onClose={onClose} title="Move to another branch" footer={<DialogFooter busy={busy} form="transfer-form" label="Move" onClose={onClose} />}>
+    <Dialog open onClose={onClose} title="Move to another branch" footer={<DialogFooter busy={busy} form="transfer-form" label="Transfer" onClose={onClose} />}>
       <form id="transfer-form" className="stack" onSubmit={submit} noValidate>
         {error && <Alert tone="error">{error}</Alert>}
         {others.length === 0 && <Alert tone="info">There is only one open branch.</Alert>}
@@ -583,7 +583,7 @@ function LotDialog({ onClose }: { onClose: () => void }) {
                       .filter((m) => m.patient)
                       .map((m) => (
                         <li key={m.id}>
-                          {new Date(m.at).toLocaleDateString(locale(), { dateStyle: 'medium' })}: {Math.abs(m.change)} used for {m.patient!.name ? `${m.patient!.name} (${m.patient!.code})` : m.patient!.code}
+                          {formatInstantDay(m.at)}: {Math.abs(m.change)} used for {m.patient!.name ? `${m.patient!.name} (${m.patient!.code})` : m.patient!.code}
                         </li>
                       ))}
                   </ul>
@@ -759,7 +759,7 @@ function LabOrderDialog({ id, onClose, onChanged }: { id: string; onClose: () =>
                 <strong>{e.action}</strong>
                 <span className="muted">
                   {' '}
-                  · {new Date(e.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })} · {e.by ?? '—'}
+                  · {formatInstant(e.at)} · {e.by ?? '—'}
                 </span>
                 {e.note && <div className="muted">{e.note}</div>}
               </li>
@@ -798,7 +798,7 @@ function LabStepForm({ order, action, onCancel, onDone }: { order: LabOrder; act
   return (
     <form className="stack inset" onSubmit={submit} noValidate>
       {error && <Alert tone="error">{error}</Alert>}
-      {action !== 'cancelled' && <TextField label="On" type="date" max={clinicToday()} value={on} onChange={(e) => setOn(e.target.value)} />}
+      {action !== 'cancelled' && <TextField label="Date" type="date" max={clinicToday()} value={on} onChange={(e) => setOn(e.target.value)} />}
       {action === 'returned' && <TextField label="Must be back by" type="date" min={clinicToday()} value={dueOn} onChange={(e) => setDueOn(e.target.value)} />}
       {action === 'received' && <MoneyField label="Lab cost (optional)" value={cost} onChange={setCost} required={false} allowZero />}
       <TextareaField label={needsNote ? 'Reason' : 'Note (optional)'} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} required={needsNote} />
@@ -998,7 +998,7 @@ function SterilizationSection() {
               empty={<EmptyState title="No cycles recorded" compact />}
               columns={[
                 { key: 'n', header: 'Cycle', kind: 'primary', render: (c) => c.number },
-                { key: 'd', header: 'When', kind: 'time', render: (c) => `${formatDate(c.date)} ${c.time}` },
+                { key: 'd', header: 'When', kind: 'time', render: (c) => `${formatDate(c.date)}${comma()}${formatTime(c.time)}` },
                 { key: 'e', header: 'Autoclave', render: (c) => c.equipment },
                 { key: 'p', header: 'Program', render: (c) => c.program },
                 { key: 'l', header: 'Load', render: (c) => c.load },
@@ -1033,7 +1033,7 @@ function SterilizationSection() {
           <ul className="plain-list">
             {affected.map((c) => (
               <li key={c.id}>
-                <strong>{c.number}</strong> · {formatDate(c.date)} {c.time} · {c.load}
+                <strong>{c.number}</strong> · {formatDate(c.date)}{comma()}{formatTime(c.time)} · {c.load}
               </li>
             ))}
           </ul>
@@ -1194,7 +1194,7 @@ function EquipmentLogDialog({ equipment: e, onClose, onChanged }: { equipment: E
           {error && <Alert tone="error">{error}</Alert>}
           <RadioChips label="What happened" options={options.data?.equipmentRecords ?? []} value={kind} onChange={setKind} renderLabel={(k) => RECORD_LABEL[k] ?? k} />
           <div className="grid-2">
-            <TextField label="On" type="date" max={clinicToday()} value={on} onChange={(ev) => setOn(ev.target.value)} />
+            <TextField label="Date" type="date" max={clinicToday()} value={on} onChange={(ev) => setOn(ev.target.value)} />
             <TextField label="Done by (optional)" hint="Engineer or company." value={doneBy} maxLength={120} onChange={(ev) => setDoneBy(ev.target.value)} />
           </div>
           <TextareaField label="What was found or done" value={note} maxLength={300} onChange={(ev) => setNote(ev.target.value)} required />
@@ -1213,7 +1213,7 @@ function EquipmentLogDialog({ equipment: e, onClose, onChanged }: { equipment: E
               rowKey={(r) => String(r.id)}
               empty={<EmptyState title="Nothing recorded yet" compact />}
               columns={[
-                { key: 'd', header: 'On', kind: 'time', render: (r) => formatDate(r.on) },
+                { key: 'd', header: 'Date', kind: 'time', render: (r) => formatDate(r.on) },
                 { key: 'k', header: 'What', kind: 'primary', render: (r) => RECORD_LABEL[r.kind] ?? r.kind },
                 { key: 'n', header: 'Note', render: (r) => r.note },
                 { key: 'o', header: 'Stopped', render: (r) => (r.outOfService ? 'Yes' : '') },

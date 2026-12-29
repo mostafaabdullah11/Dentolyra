@@ -4,6 +4,7 @@ import { formatDate } from '../../data/dates';
 import { useAsync } from '../../lib/useAsync';
 import { imageThumbUrl, imagingApi, type PatientImage } from './imagingApi';
 import { compareUrl, imagesOfTooth } from './mount';
+import { comma } from '../../i18n/language';
 
 /**
  * The X-rays and photos that show the selected tooth (Phase 4c), in the visit's chart step and the record's chart.
@@ -28,7 +29,7 @@ export function ToothImages({ patientId, tooth, newTab = false }: { patientId: s
         <ul className="tooth-images__list">
           {withTooth.slice(0, 6).map((i) => (
             <li key={i.id}>
-              <Link to={href(i)} {...target} title={`${i.kindLabel}, ${formatDate(i.takenOn)}`} aria-label={newTab ? `${shortKind(i)} ${formatDate(i.takenOn)}: open the image in a new tab` : `${shortKind(i)} ${formatDate(i.takenOn)}: open the image`}>
+              <Link to={href(i)} {...target} title={`${i.kindLabel}${comma()}${formatDate(i.takenOn)}`} aria-label={newTab ? `${shortKind(i)} ${formatDate(i.takenOn)}: open the image in a new tab` : `${shortKind(i)} ${formatDate(i.takenOn)}: open the image`}>
                 <Thumb image={i} />
                 <span>{shortKind(i)}</span>{' '}
                 <small>{formatDate(i.takenOn)}</small>

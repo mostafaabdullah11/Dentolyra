@@ -5,10 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Clinic.Api.Endpoints;
 
+/// <summary>Email is optional contact information: it is not verified and never opens a medical record.</summary>
 public sealed record BookingStartRequest(Guid DoctorId, Guid ServiceId, string? Date, string? Time, string? FullName, string? Phone, string? Email, string? Reason);
-public sealed record BookingResendRequest(Guid BookingRequestId);
-/// <summary>Date/Time are optional: used to choose another slot after a conflict (already verified).</summary>
-public sealed record BookingConfirmRequest(Guid BookingRequestId, string? Code, string? Date, string? Time);
+/// <summary>Date/Time are optional: used to choose another slot after a conflict.</summary>
+public sealed record BookingConfirmRequest(Guid BookingRequestId, string? Date, string? Time);
 
 public static class PublicEndpoints
 {
@@ -16,14 +16,13 @@ public static class PublicEndpoints
     {
         var pub = app.MapGroup("/api/public").AllowAnonymous().RequireRateLimiting("public");
 
-        // devMailbox tells the web app to label the development-only email mailbox (never true in production).
+        // emailEnabled tells the web app whether email features (sign-in codes, appointment emails) work on this server.
         // demo is true only where synthetic demo data is seeded (Clinic:DemoMode, or demo seeding enabled); the web app
         // shows its "demonstration environment" notice only then.
-        pub.MapGet("/clinic", (ClinicTime time, IServiceProvider sp, IConfiguration config, IWebHostEnvironment env, IEmailSender mail) =>
+        pub.MapGet("/clinic", (ClinicTime time, IConfiguration config, IWebHostEnvironment env, IEmailSender mail) =>
             Results.Ok(new
             {
                 today = time.Today.ToString("yyyy-MM-dd"), now = time.UtcNow, timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes,
-                devMailbox = sp.GetService<DevMailbox>() is not null,
                 demo = config.GetValue<bool?>("Clinic:DemoMode") ?? config.GetValue<bool>("Database:SeedDemoData"),
                 environment = env.EnvironmentName,
                 emailEnabled = mail.IsConfigured,
@@ -62,18 +61,19 @@ public static class PublicEndpoints
             });
         });
 
-        // Step 1: validate everything, create an expiring (unconfirmed) request and email a code.
-        pub.MapPost("/booking/start", async (BookingStartRequest body, ClinicDbContext db, ClinicTime time, Scheduling scheduling, OtpService otp, IEmailSender mail) =>
+        // Step 1 (leaving "Your details"): validate everything and create an expiring, unconfirmed request.
+        // No code is sent: the email is optional. A cap per mobile number and a per-address rate limit stop one
+        // person from filling the calendar.
+        pub.MapPost("/booking/start", async (BookingStartRequest body, ClinicDbContext db, ClinicTime time, Scheduling scheduling) =>
         {
-            // Online booking is confirmed by an emailed code; without email it cannot work, so say so up front.
-            if (!mail.IsConfigured) throw new EmailDeliveryException("Email delivery is not configured on this server.");
             var errors = new Dictionary<string, string[]>();
             var name = Codes.NormalizeName(body.FullName ?? "");
             var phone = Codes.NormalizePhone(body.Phone ?? "");
             var email = Codes.NormalizeEmail(body.Email ?? "");
             if (name.Length is < 3 or > 120) errors["fullName"] = ["Enter your full name."];
             if (!Validation.IsMobile(phone)) errors["phone"] = ["Enter an 11-digit mobile number starting with 010, 011, 012 or 015."];
-            if (!Validation.IsEmail(email)) errors["email"] = ["Enter a valid email address."];
+            else if (await OnlineLimitReached(db, time, phone)) errors["phone"] = [OnlineLimitMessage];
+            if (email.Length > 0 && !Validation.IsEmail(email)) errors["email"] = ["Enter a valid email address."];
             if (!Validation.TryDate(body.Date, out var date) || !Validation.TryTime(body.Time, out var t)) { errors["time"] = ["Choose a date and time."]; date = default; t = default; }
             var doctor = await db.Doctors.FirstOrDefaultAsync(d => d.Id == body.DoctorId && d.Active);
             if (doctor is null) errors["doctorId"] = ["Choose a dentist."];
@@ -92,21 +92,11 @@ public static class PublicEndpoints
             };
             db.BookingRequests.Add(req);
             await db.SaveChangesAsync();
-            var wait = await otp.IssueAsync(email, OtpPurpose.Booking, req.Id);
-            return Results.Ok(new { bookingRequestId = req.Id, retryAfterSeconds = wait, expiresAt = req.ExpiresAt });
-        });
+            return Results.Ok(new { bookingRequestId = req.Id, expiresAt = req.ExpiresAt });
+        }).RequireRateLimiting("booking");
 
-        pub.MapPost("/booking/resend", async (BookingResendRequest body, ClinicDbContext db, ClinicTime time, OtpService otp) =>
-        {
-            var req = await db.BookingRequests.FirstOrDefaultAsync(r => r.Id == body.BookingRequestId);
-            if (req is null || req.ExpiresAt <= time.UtcNow || req.AppointmentId is not null)
-                return Results.Problem("This booking request has expired. Please start again.", statusCode: 410, title: "Expired");
-            var wait = await otp.IssueAsync(req.Email, OtpPurpose.Booking, req.Id);
-            return Results.Ok(new { retryAfterSeconds = wait });
-        }).RequireRateLimiting("otp");
-
-        // Step 2: idempotent, atomic confirmation. The database constraints make double booking impossible.
-        pub.MapPost("/booking/confirm", async (BookingConfirmRequest body, ClinicDbContext db, ClinicTime time, Scheduling scheduling, OtpService otp) =>
+        // Step 2 (the review step): idempotent, atomic confirmation. The database constraints make double booking impossible.
+        pub.MapPost("/booking/confirm", async (BookingConfirmRequest body, ClinicDbContext db, ClinicTime time, Scheduling scheduling) =>
         {
             var req = await db.BookingRequests.FirstOrDefaultAsync(r => r.Id == body.BookingRequestId);
             if (req?.AppointmentId is { } existing)
@@ -114,24 +104,9 @@ public static class PublicEndpoints
 
             if (req is null || req.ExpiresAt <= time.UtcNow)
                 return Results.Problem("This booking request has expired. Please start again.", statusCode: 410, title: "Expired");
-
-            if (req.VerifiedAt is null)
-            {
-                // The same request sent twice (double click, or a retry after a lost answer) waits here for the first one,
-                // which uses up the code, instead of being told that the code is wrong.
-                await using var tx = await db.Database.BeginTransactionAsync();
-                await db.Database.ExecuteSqlAsync($"SELECT 1 FROM clinic.\"BookingRequests\" WHERE \"Id\" = {req.Id} FOR UPDATE");
-                await db.Entry(req).ReloadAsync();
-                if (req.AppointmentId is { } done) return Results.Ok(await Confirmation(db, time, done));
-                if (req.VerifiedAt is null)
-                {
-                    var result = await otp.VerifyAsync(req.Email, OtpPurpose.Booking, body.Code ?? "", req.Id);
-                    if (result == OtpResult.Ok) req.VerifiedAt = time.UtcNow;
-                    await db.SaveChangesAsync();
-                    await tx.CommitAsync(); // also when the code is wrong: failed attempts count
-                    if (result != OtpResult.Ok) return Results.Problem(OtpService.Message(result), statusCode: 400, title: "Verification failed");
-                }
-            }
+            // Checked again here: two requests started side by side must not pass the cap together.
+            if (await OnlineLimitReached(db, time, req.Phone))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["phone"] = [OnlineLimitMessage] });
 
             var doctor = await db.Doctors.FirstAsync(d => d.Id == req.DoctorId);
             var minutes = (await db.Services.AsNoTracking().FirstAsync(s => s.Id == req.ServiceId)).DurationMinutes;
@@ -145,13 +120,13 @@ public static class PublicEndpoints
             }
             // The chosen time may have passed, or the doctor's hours changed, while the code was on its way.
             else if (await scheduling.SlotProblemAsync(doctor, time.LocalDate(req.StartsAt), time.LocalTime(req.StartsAt), minutes, reception: false) is not null)
-                return Conflict(await scheduling.OffersAsync([doctor], time.LocalDate(req.StartsAt), false, minutes), verified: true, SlotConflict.DoctorAway);
+                return Conflict(await scheduling.OffersAsync([doctor], time.LocalDate(req.StartsAt), false, minutes), SlotConflict.DoctorAway);
 
             var appointment = new Appointment
             {
                 Reference = Codes.AppointmentReference(), DoctorId = req.DoctorId, ServiceId = req.ServiceId, StartsAt = req.StartsAt,
                 EndsAt = req.StartsAt.AddMinutes(minutes), Status = AppointmentStatus.Confirmed, Source = "Online",
-                Reason = req.Reason, ContactName = req.FullName, ContactPhone = req.Phone, ContactEmail = req.Email, CreatedAt = time.UtcNow,
+                Reason = req.Reason, ContactName = req.FullName, ContactPhone = req.Phone, ContactEmail = req.Email.Length > 0 ? req.Email : null, CreatedAt = time.UtcNow,
                 // PatientId stays null: an online booking never attaches itself to an existing chart.
             };
             db.Appointments.Add(appointment);
@@ -163,7 +138,7 @@ public static class PublicEndpoints
             {
                 if (await scheduling.SaveAsync(appointment) is { } conflict)
                     // The same request may have been confirmed a moment ago (double click, or a retry after a lost answer).
-                    return await Confirmed(db, time, req.Id) ?? Conflict(await scheduling.OffersAsync([doctor], time.LocalDate(req.StartsAt), false, minutes), verified: true, conflict);
+                    return await Confirmed(db, time, req.Id) ?? Conflict(await scheduling.OffersAsync([doctor], time.LocalDate(req.StartsAt), false, minutes), conflict);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -177,7 +152,7 @@ public static class PublicEndpoints
         return app;
     }
 
-    public static IResult Conflict(IEnumerable<SlotOffer> alternatives, bool verified = false, SlotConflict kind = SlotConflict.DoctorBusy) =>
+    public static IResult Conflict(IEnumerable<SlotOffer> alternatives, SlotConflict kind = SlotConflict.DoctorBusy) =>
         Results.Json(new
         {
             title = kind == SlotConflict.PatientBusy ? "Already booked at this time" : "This time is no longer available",
@@ -190,8 +165,17 @@ public static class PublicEndpoints
             },
             code = kind.ToString(),
             alternatives = alternatives.Select(o => new { o.Date, o.Time }),
-            verified,
         }, statusCode: StatusCodes.Status409Conflict);
+
+    public const string OnlineLimitMessage = "This mobile number already has 3 upcoming online bookings. To book another visit, please call the clinic.";
+
+    /// <summary>At most <see cref="AppointmentRules.OnlinePerPhone"/> upcoming online bookings per mobile number.</summary>
+    private static async Task<bool> OnlineLimitReached(ClinicDbContext db, ClinicTime time, string phone)
+    {
+        var now = time.UtcNow;
+        return await db.Appointments.CountAsync(a => a.Source == "Online" && a.ContactPhone == phone && a.Status == AppointmentStatus.Confirmed && a.StartsAt > now)
+            >= AppointmentRules.OnlinePerPhone;
+    }
 
     /// <summary>The result of a booking request that is already confirmed; null when it is not.</summary>
     private static async Task<IResult?> Confirmed(ClinicDbContext db, ClinicTime time, Guid requestId)

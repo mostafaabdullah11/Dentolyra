@@ -184,6 +184,11 @@ public static class DoctorEndpoints
                 alerts = ClinicalSafety.Evaluate(history.FirstOrDefault(), await ClinicalSafety.LoadCatalog(db), SafetyContext.None),
                 visits = visits.Select(v => Clinical.VisitSummary(v, time, names, steps, notes.GetValueOrDefault(v.Id))),
                 appointments = appts.Select(a => a.ToDto(time, false)),
+                // The visit this doctor can start or go on with from the record: handed over today, or opened and not signed yet. Never another doctor's.
+                current = appts.Where(a => a.Status == AppointmentStatus.WithDoctor && a.Doctor.UserId == myUserId)
+                    .Select(a => (Appointment: a, Visit: visits.Find(v => v.AppointmentId == a.Id)))
+                    .Where(x => x.Visit is not null || time.LocalDate(x.Appointment.StartsAt) == time.Today)
+                    .Select(x => x.Appointment.ToDto(time, false, x.Visit)).FirstOrDefault(),
                 identityCorrections = identity.Select(c => new { c.Field, c.OldValue, c.NewValue, c.Reason, c.ChangedAt, changedBy = names.GetValueOrDefault(c.ChangedBy) }),
             });
         });

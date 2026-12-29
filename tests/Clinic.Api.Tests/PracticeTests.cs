@@ -84,7 +84,8 @@ public sealed class PracticeTests(ClinicApiFactory f)
         // A manager's own rights cannot be cut (the clinic would be stuck), and the change is on record.
         var self = (await manager.Json("/api/manage/staff")).GetProperty("staff").Items().First(s => s.Str("role") == "Manager").Id();
         Assert.Equal(HttpStatusCode.Conflict, (await manager.Put($"/api/manage/staff/{self}", new { branchId = branch, permissions = Array.Empty<string>() })).StatusCode);
-        Assert.Contains((await manager.Json("/api/manage/activity")).GetProperty("items").Items(), a => a.Str("action") == "PermissionsChanged" && a.Str("detail").Contains("+reports.view"));
+        var name = (await manager.Json("/api/manage/staff")).GetProperty("staff").Items().First(s => s.Id() == id).Str("fullName");
+        Assert.Contains((await manager.Json("/api/manage/activity")).GetProperty("items").Items(), a => a.Str("action") == "PermissionsChanged" && a.Str("about") == name && a.Str("detail").Contains("+reports.view"));
         _ = lead;
     }
 

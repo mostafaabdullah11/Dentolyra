@@ -63,7 +63,7 @@ test('phase 1 screenshots', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Forgot password?' }).click();
   await page.getByLabel('Work email').fill('hana.mostafa@dentalclinic.test');
   await page.getByRole('button', { name: 'Send reset code' }).click();
-  await page.getByLabel('6-digit code').fill(await latestCode(request, 'hana.mostafa@dentalclinic.test'));
+  await page.getByLabel('6-digit code').fill(await latestCode('hana.mostafa@dentalclinic.test'));
   await page.getByLabel('New password').fill('HanaReset2026pw');
   await shot(page, 'staff-password-reset-by-email-code');
   await page.getByRole('button', { name: 'Set new password' }).click();

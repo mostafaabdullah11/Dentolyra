@@ -1,7 +1,9 @@
 import { useId, useMemo } from 'react';
 import { cx } from '../../components/ui/Button';
+import { ScrollBox } from '../../components/ui/ScrollBox';
 import { layerFill } from './sectionColors';
 import type { Label, Layer, LayerKind, Poly, Section } from './sectionGeometry';
+import { comma } from '../../i18n/language';
 
 /**
  * Labelled tooth cross-section (Phase 3d), drawn from `computeSection`. Units are millimetres (viewBox), so the
@@ -47,7 +49,7 @@ export function ToothSection({ section: full, emphasize, caption, className, mea
   const placed = useMemo(() => placeLabels(all, flip, minH, maxH), [all, flip, minH, maxH]);
   const desc = [
     `${section.sides.left} on the left, ${section.sides.right} on the right.`,
-    `Labelled: ${[...new Set(section.labels.map((l) => l.text))].join(', ')}.`,
+    `Labelled: ${[...new Set(section.labels.map((l) => l.text))].join(comma())}.`,
     ...section.measures.map((m) => `Pocket at the ${m.site} site: ${m.mm} mm${m.bleeding ? ', bleeding when measured' : ''}.`),
   ].join(' ');
 
@@ -57,75 +59,77 @@ export function ToothSection({ section: full, emphasize, caption, className, mea
   return (
     <figure className={cx('tsec', className)}>
       {caption && <figcaption className="tsec__caption">{caption}</figcaption>}
-      <svg
-        className="tsec__svg"
-        viewBox={`${vbX.toFixed(2)} ${vbY.toFixed(2)} ${vbW.toFixed(2)} ${vbH.toFixed(2)}`}
-        role="img"
-        aria-labelledby={`${id}-t`}
-        aria-describedby={`${id}-d`}
-        data-axis={section.axis}
-        data-layers={section.layers.map((l) => l.kind).join(' ')}
-      >
-        <title id={`${id}-t`}>{`Cross-section of tooth ${section.tooth} (${section.axis === 'bl' ? 'bucco-lingual' : 'mesio-distal'})`}</title>
-        <desc id={`${id}-d`}>{desc}</desc>
-        <defs>
-          <pattern id={`${id}-bone`} width="1.6" height="1.6" patternUnits="userSpaceOnUse">
-            <rect width="1.6" height="1.6" className="tsec__bone-fill" />
-            <circle cx="0.4" cy="0.5" r="0.22" className="tsec__bone-dot" />
-            <circle cx="1.2" cy="1.25" r="0.17" className="tsec__bone-dot" />
-          </pattern>
-          <pattern id={`${id}-plan`} width="0.9" height="0.9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="0.9" height="0.9" className="tsec__plan-fill" />
-            <rect width="0.32" height="0.9" className="tsec__plan-line" />
-          </pattern>
-        </defs>
-        {section.layers.map((layer: Layer, i) => (
-          <path
-            key={`${layer.kind}-${i}`}
-            d={path(layer.polys)}
-            className={cx(
-              'tsec__layer',
-              `tsec--${layer.kind}`,
-              layer.material === 'Temporary' && 'tsec--temporary',
-              layer.planned && 'is-planned',
-              dim(layer.kind) && 'is-dim',
-              focus(layer.kind) && 'is-focus',
-            )}
-            fill={layer.kind === 'bone' ? `url(#${id}-bone)` : layer.planned ? `url(#${id}-plan)` : layerFill(layer)}
-            data-kind={layer.kind}
-          />
-        ))}
-        {section.measures.map((m, i) => (
-          <g key={`m${i}`} className={cx('tsec__probe', m.mm >= 4 && 'is-deep')} data-site={m.site}>
-            <line x1={m.from[0]} y1={Y(m.from[1])} x2={m.to[0]} y2={Y(m.to[1])} />
-            <circle cx={m.to[0]} cy={Y(m.to[1])} r="0.16" />
-            {m.bleeding && <circle className="tsec__bleed" cx={m.from[0]} cy={Y(m.from[1] - 0.6)} r="0.24" />}
-          </g>
-        ))}
-        {placed.map((l, i) => (
-          <g key={`l${i}`} className={cx('tsec__label', `tsec__label--${l.kind}`, l.deep && 'is-deep', emphasize?.includes(l.kind) && 'is-focus')}>
-            <polyline points={`${l.at[0]},${Y(l.at[1])} ${l.elbow},${l.ty} ${l.tx},${l.ty}`} />
-            <circle cx={l.at[0]} cy={Y(l.at[1])} r="0.2" />
-            <text x={l.side === 'left' ? l.tx - 0.4 : l.tx + 0.4} y={l.ty} textAnchor={l.side === 'left' ? 'end' : 'start'} dominantBaseline="middle">
-              {l.text}
+      <ScrollBox middle className="tsec__sheet" label={`Cross-section of tooth ${section.tooth}`}>
+        <svg
+          className="tsec__svg"
+          viewBox={`${vbX.toFixed(2)} ${vbY.toFixed(2)} ${vbW.toFixed(2)} ${vbH.toFixed(2)}`}
+          role="img"
+          aria-labelledby={`${id}-t`}
+          aria-describedby={`${id}-d`}
+          data-axis={section.axis}
+          data-layers={section.layers.map((l) => l.kind).join(' ')}
+        >
+          <title id={`${id}-t`}>{`Cross-section of tooth ${section.tooth} (${section.axis === 'bl' ? 'bucco-lingual' : 'mesio-distal'})`}</title>
+          <desc id={`${id}-d`}>{desc}</desc>
+          <defs>
+            <pattern id={`${id}-bone`} width="1.6" height="1.6" patternUnits="userSpaceOnUse">
+              <rect width="1.6" height="1.6" className="tsec__bone-fill" />
+              <circle cx="0.4" cy="0.5" r="0.22" className="tsec__bone-dot" />
+              <circle cx="1.2" cy="1.25" r="0.17" className="tsec__bone-dot" />
+            </pattern>
+            <pattern id={`${id}-plan`} width="0.9" height="0.9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="0.9" height="0.9" className="tsec__plan-fill" />
+              <rect width="0.32" height="0.9" className="tsec__plan-line" />
+            </pattern>
+          </defs>
+          {section.layers.map((layer: Layer, i) => (
+            <path
+              key={`${layer.kind}-${i}`}
+              d={path(layer.polys)}
+              className={cx(
+                'tsec__layer',
+                `tsec--${layer.kind}`,
+                layer.material === 'Temporary' && 'tsec--temporary',
+                layer.planned && 'is-planned',
+                dim(layer.kind) && 'is-dim',
+                focus(layer.kind) && 'is-focus',
+              )}
+              fill={layer.kind === 'bone' ? `url(#${id}-bone)` : layer.planned ? `url(#${id}-plan)` : layerFill(layer)}
+              data-kind={layer.kind}
+            />
+          ))}
+          {section.measures.map((m, i) => (
+            <g key={`m${i}`} className={cx('tsec__probe', m.mm >= 4 && 'is-deep')} data-site={m.site}>
+              <line x1={m.from[0]} y1={Y(m.from[1])} x2={m.to[0]} y2={Y(m.to[1])} />
+              <circle cx={m.to[0]} cy={Y(m.to[1])} r="0.16" />
+              {m.bleeding && <circle className="tsec__bleed" cx={m.from[0]} cy={Y(m.from[1] - 0.6)} r="0.24" />}
+            </g>
+          ))}
+          {placed.map((l, i) => (
+            <g key={`l${i}`} className={cx('tsec__label', `tsec__label--${l.kind}`, l.deep && 'is-deep', emphasize?.includes(l.kind) && 'is-focus')}>
+              <polyline points={`${l.at[0]},${Y(l.at[1])} ${l.elbow},${l.ty} ${l.tx},${l.ty}`} />
+              <circle cx={l.at[0]} cy={Y(l.at[1])} r="0.2" />
+              <text x={l.side === 'left' ? l.tx - 0.4 : l.tx + 0.4} y={l.ty} textAnchor={l.side === 'left' ? 'end' : 'start'} dominantBaseline="middle">
+                {l.text}
+              </text>
+            </g>
+          ))}
+          <text className="tsec__side" x={minH} y={vbY + 1.6} textAnchor="start">
+            {section.sides.left}
+          </text>
+          <text className="tsec__side" x={maxH} y={vbY + 1.6} textAnchor="end">
+            {section.sides.right}
+          </text>
+          <g className="tsec__scale" transform={`translate(${vbX + 1.2} ${vbY + vbH - 1.4})`}>
+            <line x1="0" y1="0" x2="5" y2="0" />
+            <line x1="0" y1="-0.4" x2="0" y2="0.4" />
+            <line x1="5" y1="-0.4" x2="5" y2="0.4" />
+            <text x="2.5" y="-0.8" textAnchor="middle">
+              5 mm
             </text>
           </g>
-        ))}
-        <text className="tsec__side" x={minH} y={vbY + 1.6} textAnchor="start">
-          {section.sides.left}
-        </text>
-        <text className="tsec__side" x={maxH} y={vbY + 1.6} textAnchor="end">
-          {section.sides.right}
-        </text>
-        <g className="tsec__scale" transform={`translate(${vbX + 1.2} ${vbY + vbH - 1.4})`}>
-          <line x1="0" y1="0" x2="5" y2="0" />
-          <line x1="0" y1="-0.4" x2="0" y2="0.4" />
-          <line x1="5" y1="-0.4" x2="5" y2="0.4" />
-          <text x="2.5" y="-0.8" textAnchor="middle">
-            5 mm
-          </text>
-        </g>
-      </svg>
+        </svg>
+      </ScrollBox>
     </figure>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { explanationApi, type ExplainDraft, type ExplainFact, type SavedExplanation } from '../../data/endpoints';
+import { EntrySource } from '../../components/domain/EntrySource';
 import { formatDate } from '../../data/dates';
 import { errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
@@ -10,7 +11,7 @@ import { Alert, Badge, Card, PageHeader } from '../../components/ui/Display';
 import { CheckboxField, TextareaField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
-import { known } from '../../i18n/text';
+import { known, listOf } from '../../i18n/text';
 
 const GROUPS: { title: string; kinds: ExplainFact['kind'][] }[] = [
   { title: 'Findings', kinds: ['found', 'noted'] },
@@ -119,14 +120,14 @@ function Writer({ patientId, facts, maxItems, aiAvailable, aiExternal, onSaved }
             </div>
           ) : (
             <p className="field__hint">
-              {draft.problem ?? (draft.language === 'ar' ? 'This is the clinic’s fixed Egyptian Arabic wording, not AI: the local AI does not write Arabic reliably. A native speaker should read it before real use.' : 'The clinic’s fixed text, not AI.')}
+              {known(draft.problem) ?? (draft.language === 'ar' ? 'This is the clinic’s fixed Egyptian Arabic wording, not AI: the local AI does not write Arabic reliably. A native speaker should read it before real use.' : 'The clinic’s fixed text, not AI.')}
             </p>
           )}
           {draft.gaps.length > 0 && (
             <Alert tone="warning" title="Not in the text">
               <ul className="explain-gaps">
                 {draft.gaps.map((g) => (
-                  <li key={g}>{g}</li>
+                  <li key={g}>{known(g)}</li>
                 ))}
               </ul>
             </Alert>
@@ -191,10 +192,10 @@ function Writer({ patientId, facts, maxItems, aiAvailable, aiExternal, onSaved }
                       label={known(f.text)}
                     />
                     <p className="field__hint">
-                      {f.date} · <Link to={f.link}>{f.source}</Link>
+                      <EntrySource date={f.date} source={f.source} link={f.link} />
                       {!f.explained && ' · no standard explanation, add your own words'}
                     </p>
-                    {f.conflict && <p className="explain-choice__conflict">{f.conflict}. Sort this out before you explain it.</p>}
+                    {f.conflict && <p className="explain-choice__conflict">{known(f.conflict)}. Sort this out before you explain it.</p>}
                   </div>
                 ))}
               </fieldset>
@@ -259,7 +260,7 @@ function SavedList({ list, hasPortal, onChanged }: { list: SavedExplanation[]; h
               <li key={x.id}>
                 <details open={list[0] === x}>
                   <summary>
-                    <strong>{formatDate(x.approvedAt.slice(0, 10))}</strong> · {x.language === 'ar' ? 'Egyptian Arabic' : 'English'} · {x.sources.map((s) => s.text).join(', ')}
+                    <strong>{formatDate(x.approvedAt.slice(0, 10))}</strong> · {x.language === 'ar' ? 'Egyptian Arabic' : 'English'} · {listOf(x.sources.map((s) => s.text))}
                     {shown && <Badge tone="success">In the portal</Badge>}
                     {x.withdrawnAt && <Badge tone="neutral">Withdrawn</Badge>}
                   </summary>

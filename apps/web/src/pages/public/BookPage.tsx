@@ -7,10 +7,9 @@ export function BookPage() {
     <div className="public-container section section--tight">
       <div className="book-layout">
         <div className="book-layout__intro">
-          <div className="eyebrow">Book an appointment</div>
           <h1 className="page-header__title">Book a visit in a few steps</h1>
           <p className="page-header__subtitle">
-            Choose a dentist and a time, then confirm with a code sent to your email. No password needed.
+            Choose a dentist and a time, leave your name and mobile number, then confirm. No password or email needed.
           </p>
           <ul className="book-layout__points">
             <li>Booking does not open any medical record.</li>
@@ -18,7 +17,7 @@ export function BookPage() {
             <li>No payment is collected online.</li>
           </ul>
         </div>
-        <BookingWizard mode="public" initialDoctorId={params.get('doctor') ?? ''} />
+        <BookingWizard mode="public" initialDoctorId={params.get('doctor') ?? ''} initialServiceId={params.get('service') ?? ''} initialDate={params.get('date') ?? ''} />
       </div>
     </div>
   );

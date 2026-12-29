@@ -1,5 +1,5 @@
 import { known } from '../../i18n/text';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { PatientIdentity } from '../../components/domain/Clinical';
 import { Button, cx } from '../../components/ui/Button';
@@ -26,7 +26,8 @@ import { ImageShares, ShareDialog } from './ImageShare';
 import { formatBytes, imageFileUrl, imageThumbUrl, imagingApi, teethLabel, type AnnotationVersion, type PatientImage } from './imagingApi';
 import { createRenderer, type Renderer, type RendererKind } from './renderer';
 import { cssTransform, insideImage, screenToImage, type Pt } from './viewTransform';
-import { locale } from '../../i18n/language';
+import { formatInstant } from '../../data/clinicClock';
+import { comma } from '../../i18n/language';
 
 /**
  * Image viewer (Phase 4): one radiograph or photo at a time, decoded in the browser (DICOM included). Contrast
@@ -53,7 +54,6 @@ interface View {
 type Prompt = { tool: 'arrow' | 'note' | 'calibrate'; points: Pt[] };
 
 /** A moment (UTC from the server) in the reader's locale, like the scan viewer. */
-const stamp = (iso: string) => new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 16;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
@@ -87,14 +87,21 @@ export default function ImageViewerPage() {
           const teeth = teethLabel(image.teeth);
           return (
             <>
-              <div className="scan-head">
-                <PatientIdentity patient={patient} />
-                <h1 className="scan-head__title">
-                  {image.kindLabel}
-                  {teeth && ` · teeth ${teeth}`} · {formatDate(image.takenOn)}
-                </h1>
-              </div>
-              <ImageWorkbench key={image.id} image={image} images={images} patientId={patientId} />
+              <ImageWorkbench
+                key={image.id}
+                image={image}
+                images={images}
+                patientId={patientId}
+                heading={
+                  <>
+                    <PatientIdentity patient={patient} />
+                    <h1 className="scan-head__title">
+                      {image.kindLabel}
+                      {teeth && <> <span className="scan-head__teeth">{`· teeth ${teeth}`}</span></>} · <span className="nowrap">{formatDate(image.takenOn)}</span>
+                    </h1>
+                  </>
+                }
+              />
             </>
           );
         }}
@@ -189,7 +196,7 @@ function useAnnotations(image: PatientImage) {
   };
 }
 
-function ImageWorkbench({ image, images, patientId }: { image: PatientImage; images: PatientImage[]; patientId: string }) {
+function ImageWorkbench({ image, images, patientId, heading }: { image: PatientImage; images: PatientImage[]; patientId: string; heading: ReactNode }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const stage = useStageSize<HTMLDivElement>();
@@ -532,6 +539,32 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
   return (
     <div className="image-workbench">
       <LeaveGuard when={ann.dirty} what="the measurements on this image" onSave={ann.doSave} />
+      {/* What is done with the image sits beside its name; the bar on the image only changes how it is seen. */}
+      <div className="scan-head">
+        {heading}
+        {image.format !== 'pdf' && (
+          <div className="scan-head__actions">
+            {compareWith && (
+              <Link
+                className="btn btn--secondary btn--sm"
+                to={compareUrl(patientId, image, compareWith)}
+                aria-label={`Compare with the ${known(compareWith.kindLabel).toLowerCase()} of ${formatDate(compareWith.takenOn)}`}
+                title={`Compare with ${formatDate(compareWith.takenOn)}`}
+              >
+                <Icon name="compare" size={16} /> Compare
+              </Link>
+            )}
+            <a className="btn btn--secondary btn--sm" href={imageFileUrl(image.id, true)} aria-label={`Download ${image.fileName}`}>
+              <Icon name="download" size={16} /> Download
+            </a>
+            {image.shareable && (
+              <Button size="sm" variant="secondary" icon={<Icon name="share" size={16} />} onClick={() => setSharing(true)} aria-label="Share with the patient" title="Share with the patient">
+                Share
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       <div className="image-main">
         {image.format === 'pdf' ? (
           <div className="image-pdf">
@@ -577,7 +610,7 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
               </Button>
               <span className="image-toolbar__sep" />
               <Button size="sm" variant="ghost" icon={<Icon name="rotate" size={16} />} onClick={() => set((v) => ({ rotation: (((v.rotation + 90) % 360) as View['rotation']) }))} disabled={!view} aria-label="Rotate 90°" title="Rotate (R)" />
-              <Button size="sm" variant="ghost" icon={<Icon name="compare" size={16} />} onClick={() => set((v) => ({ flip: !v.flip }))} disabled={!view} aria-label="Mirror" aria-pressed={view?.flip ?? false} title="Mirror (H)" />
+              <Button size="sm" variant="ghost" icon={<Icon name="flip" size={16} />} onClick={() => set((v) => ({ flip: !v.flip }))} disabled={!view} aria-label="Mirror" aria-pressed={view?.flip ?? false} title="Mirror (H)" />
               <Button size="sm" variant={view?.invert ? 'secondary' : 'ghost'} onClick={() => set((v) => ({ invert: !v.invert }))} disabled={!view} aria-pressed={view?.invert ?? false} title="Negative (I)">
                 Negative
               </Button>
@@ -605,34 +638,16 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
               <Button
                 size="sm"
                 variant="ghost"
+                icon={<Icon name="reset" size={16} />}
                 onClick={() => {
                   if (!decoded) return;
                   setView(initialView(decoded));
                   setAdjust({ sharpen: 0, gamma: 1 });
                 }}
                 disabled={!view}
+                aria-label="Reset"
                 title="Reset (Home)"
-              >
-                Reset
-              </Button>
-              {image.shareable && (
-                <Button size="sm" variant="ghost" className="image-toolbar__end" icon={<Icon name="share" size={16} />} onClick={() => setSharing(true)} aria-label="Share with the patient" title="Share with the patient">
-                  <span className="image-toolbar__label">Share</span>
-                </Button>
-              )}
-              {compareWith && (
-                <Link
-                  className={cx('btn btn--ghost btn--sm', !image.shareable && 'image-toolbar__end')}
-                  to={compareUrl(patientId, image, compareWith)}
-                  aria-label={`Compare with the ${known(compareWith.kindLabel).toLowerCase()} of ${formatDate(compareWith.takenOn)}`}
-                  title={`Compare with ${formatDate(compareWith.takenOn)}`}
-                >
-                  <Icon name="compare" size={16} /> <span className="image-toolbar__label">Compare</span>
-                </Link>
-              )}
-              <a className={cx('btn btn--ghost btn--sm', !compareWith && !image.shareable && 'image-toolbar__end')} href={imageFileUrl(image.id, true)} aria-label={`Download ${image.fileName}`}>
-                <Icon name="download" size={16} /> <span className="image-toolbar__label">Download</span>
-              </a>
+              />
             </div>
             <div
               ref={stage.ref}
@@ -714,7 +729,7 @@ function ImageWorkbench({ image, images, patientId }: { image: PatientImage; ima
           <nav className="image-strip" aria-label="Other images of this patient">
             {images.map((i) => (
               <Link key={i.id} to={`/doctor/patients/${patientId}/images/${i.id}`} className={cx('image-strip__item', i.id === image.id && 'is-current')} aria-current={i.id === image.id ? 'page' : undefined} title={`${i.kindLabel}, ${formatDate(i.takenOn)}`}>
-                {i.hasThumb ? <img src={imageThumbUrl(i.id)} alt={`${i.kindLabel}, ${formatDate(i.takenOn)}`} loading="lazy" /> : <FormatGlyph format={i.format} />}
+                {i.hasThumb ? <img src={imageThumbUrl(i.id)} alt={`${i.kindLabel}${comma()}${formatDate(i.takenOn)}`} loading="lazy" /> : <FormatGlyph format={i.format} />}
               </Link>
             ))}
           </nav>
@@ -951,7 +966,7 @@ function ImageInfo({
         </dd>
         <dt>Added</dt>
         <dd>
-          {image.uploadedBy} · {stamp(image.uploadedAt)}
+          {image.uploadedBy} · {formatInstant(image.uploadedAt)}
         </dd>
       </dl>
       {phase.step === 'ready' && decoded && (
@@ -966,7 +981,7 @@ function ImageInfo({
             {detail.corrections.map((c) => (
               <li key={c.id}>
                 <span className="field__hint">
-                  {stamp(c.changedAt)} · {c.changedBy}
+                  {formatInstant(c.changedAt)} · {c.changedBy}
                 </span>
                 <ul>
                   {c.changes.map((line) => (

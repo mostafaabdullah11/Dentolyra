@@ -153,8 +153,8 @@ public sealed class Notices(IServiceScopeFactory scopes, IConfiguration config, 
     };
 
     /// <summary>
-    /// Verified portal accounts linked to the patient that agreed to reminders, plus the address the person verified when
-    /// booking online. An account that switched reminders off gets no reminder or recall at all.
+    /// Verified portal accounts linked to the patient that agreed to reminders, plus the email given with the booking
+    /// (online: optional and not verified). An account that switched reminders off gets no reminder or recall at all.
     /// </summary>
     private static async Task<List<string>> RecipientsAsync(ClinicDbContext db, string kind, Appointment a, CancellationToken ct)
     {

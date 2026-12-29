@@ -109,7 +109,7 @@ if (Test-Path (Join-Path $root 'models\qwen2.5-1.5b-instruct-q4_k_m.gguf')) {
 Write-Host @"
 
   App:                 http://localhost:5273
-  Development mailbox: http://localhost:5080/dev/mailbox   (one-time codes for patient sign-in and booking)
+  Online booking:      name and mobile number; email is optional.
 
   Staff sign-in (synthetic accounts, password for all: Demo#Clinic2026)
     Doctor (primary, can add staff)  layla.ahmed@dentalclinic.test
@@ -117,8 +117,8 @@ Write-Host @"
     Doctor                           nada.karim@dentalclinic.test
     Reception                        sara.ahmed@dentalclinic.test
 
-  Patient sign-in: choose "Patient", enter maya@example.test, read the code in the mailbox.
-    (maya@example.test is linked to Maya Hassan only - not to her daughter Hana who shares the email.)
+  Patient sign-in sends a one-time code by email, so it needs an SMTP server (Email__Provider=Smtp, see DEPLOYMENT.md).
+    Without one, the sign-in page says so. maya@example.test is linked to Maya Hassan only, not to her daughter Hana.
 
   Stop:  .\stop-demo.ps1        Fresh data for a new demo day:  .\start-demo.ps1 -Fresh
 "@

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { publicApi } from './endpoints';
-import { locale } from '../i18n/language';
+import { isolate, locale } from '../i18n/language';
+
+const DAY = { day: 'numeric', month: 'short', year: 'numeric' } as const;
+const TIME = { hour: 'numeric', minute: '2-digit' } as const;
 
 /**
  * The clinic's own calendar: dates come from the server's clinic time zone, not the browser's,
@@ -9,7 +12,7 @@ import { locale } from '../i18n/language';
 let offsetMs = 0;
 let timeZone: string | undefined;
 let started: Promise<void> | null = null;
-let devMailbox = false;
+let emailEnabled: boolean | undefined;
 let demoMode = false;
 
 /** True when the server says it runs with synthetic demo data (never assumed). */
@@ -17,17 +20,12 @@ export function isDemoMode() {
   return demoMode;
 }
 
-/** True only when the API runs with the development mailbox (local demo). */
-export function hasDevMailbox() {
-  return devMailbox;
-}
-
 export function initClinicClock(): Promise<void> {
   started ??= publicApi
     .clinic()
     .then((c) => {
       offsetMs = Date.parse(c.now) - Date.now();
-      devMailbox = c.devMailbox === true;
+      emailEnabled = c.emailEnabled;
       demoMode = c.demo === true;
       try {
         new Intl.DateTimeFormat('en-CA', { timeZone: c.timeZone }).format(new Date());
@@ -49,7 +47,17 @@ export function clinicNow(): Date {
 
 /** An instant shown in the clinic's time zone, whatever zone the device is set to: "Dec 20, 2026, 10:00 AM". */
 export function formatInstant(iso: string): string {
-  return new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone });
+  return isolate(new Date(iso).toLocaleString(locale(), { ...DAY, ...TIME, timeZone }));
+}
+
+/** Only the time of an instant, in the clinic's time zone: "10:00 AM". */
+export function formatInstantTime(iso: string): string {
+  return isolate(new Date(iso).toLocaleTimeString(locale(), { ...TIME, timeZone }));
+}
+
+/** Only the day of an instant, in the clinic's time zone: "Dec 20, 2026". */
+export function formatInstantDay(iso: string): string {
+  return isolate(new Date(iso).toLocaleDateString(locale(), { ...DAY, timeZone }));
 }
 
 /** Today's date (yyyy-MM-dd) in the clinic's time zone. */
@@ -103,4 +111,17 @@ export function useDemoMode() {
     };
   }, []);
   return demo;
+}
+
+/** React hook: whether the server can send email (one-time codes, appointment emails); undefined until the clinic info has loaded. */
+export function useEmailEnabled() {
+  const [enabled, setEnabled] = useState(emailEnabled);
+  useEffect(() => {
+    let active = true;
+    void initClinicClock().then(() => active && setEnabled(emailEnabled));
+    return () => {
+      active = false;
+    };
+  }, []);
+  return enabled;
 }

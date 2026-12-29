@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
+import { Switch } from '../../components/ui/Choice';
 import { Dialog } from '../../components/ui/Dialog';
 import { Alert, Badge, Card, PageHeader, Summary, type Tone } from '../../components/ui/Display';
 import { CheckboxField, TextareaField, TextField } from '../../components/ui/Field';
@@ -7,11 +8,12 @@ import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
-import { formApi, type ConsentForm, type FormState, type FormStatus } from '../../data/care';
+import { formApi, formTitle, type ConsentForm, type FormState, type FormStatus } from '../../data/care';
 import { loadCatalog } from '../../data/catalog';
 import { formatInstant } from '../../data/clinicClock';
 import { formatDate } from '../../data/dates';
 import type { MedicalHistory } from '../../data/model';
+import { listOf } from '../../i18n/text';
 import { errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { problemOf } from '../business/common';
@@ -69,7 +71,7 @@ export function PatientFormsCard({ patientId, history, onHistory }: { patientId:
                   <li key={f.id} className="list__item">
                     <div>
                       <div className="list__title" dir="auto">
-                        {f.kind === 'Health' ? 'Health questions' : f.title}
+                        {f.kind === 'Health' ? 'Health questions' : formTitle(f)}
                       </div>
                       <div className="list__meta">
                         {f.sentOn ? `Sent ${formatDate(f.sentOn)} by ${f.signerName}` : `Asked ${formatDate(f.askedOn)}${f.askedBy ? ` by ${f.askedBy}` : ''}`}
@@ -77,8 +79,8 @@ export function PatientFormsCard({ patientId, history, onHistory }: { patientId:
                       <Badge tone={STATE[f.state].tone}>{STATE[f.state].label}</Badge>
                     </div>
                     {f.sentOn && (f.kind === 'Consent' || doctor) && (
-                      <Button size="sm" variant={f.state === 'To review' ? 'primary' : 'secondary'} onClick={() => setOpen(f)} aria-label={`Open ${f.title ?? 'health questions'}`}>
-                        {f.state === 'To review' ? 'Review' : 'Open'}
+                      <Button size="sm" variant={f.state === 'To review' ? 'primary' : 'secondary'} onClick={() => setOpen(f)} aria-label={`${f.state === 'To review' ? 'Review' : 'View'} ${formTitle(f) ?? 'health questions'}`}>
+                        {f.state === 'To review' ? 'Review' : 'View'}
                       </Button>
                     )}
                     {!f.sentOn && (
@@ -164,7 +166,7 @@ function AskFormsDialog({ patientId, onClose, onDone }: { patientId: string; onC
                 onChange={(on) => setChosen(on ? [...ids, f.id] : ids.filter((x) => x !== f.id))}
                 label={
                   <span dir="auto">
-                    {f.title}
+                    {formTitle(f)}
                     {f.sample && <span className="muted"> · sample text</span>}
                   </span>
                 }
@@ -205,7 +207,7 @@ function FormDialog({ patientId, id, history, onClose, onDone }: { patientId: st
       open
       wide
       onClose={onClose}
-      title={f?.kind === 'Consent' ? (f.consent?.title ?? 'Consent form') : 'Health answers'}
+      title={f?.kind === 'Consent' ? (f.consent ? formTitle(f.consent) : 'Consent form') : 'Health answers'}
       description={f?.kind === 'Health' ? 'Written by the patient. Check them with the patient before they go into the record.' : undefined}
       footer={
         toReview && !editing ? (
@@ -243,10 +245,10 @@ function FormDialog({ patientId, id, history, onClose, onDone }: { patientId: st
               <>
                 {conflict && (
                   <Alert tone="warning" title="Different from the record">
-                    The patient says “no allergies”, but the record has {history!.allergies.join(', ')}. Ask before changing anything.
+                    The patient says “no allergies”, but the record has {listOf(history!.allergies)}. Ask before changing anything.
                   </Alert>
                 )}
-                {news.length > 0 ? <Alert tone="info" title="Not in the record yet">{news.join(', ')}</Alert> : <Alert tone="success">Nothing new compared with the record.</Alert>}
+                {news.length > 0 ? <Alert tone="info" title="Not in the record yet">{listOf(news)}</Alert> : <Alert tone="success">Nothing new compared with the record.</Alert>}
               </>
             )}
             {editing && catalog.status === 'error' && <Alert tone="error">The clinical lists could not be loaded. Close this window and try again.</Alert>}
@@ -284,7 +286,6 @@ export function ConsentLibraryPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Clinical content"
         title="Consent forms"
         subtitle="The texts patients read and sign online. A changed text becomes a new version; signed forms keep the wording that was signed."
         actions={
@@ -305,9 +306,19 @@ export function ConsentLibraryPage() {
               rowKey={(f) => f.id}
               empty={<EmptyState compact bare icon="file" title="No forms yet" />}
               columns={[
-                { key: 't', header: 'Form', kind: 'primary', render: (f) => <span dir="auto">{f.title}</span> },
-                { key: 'v', header: 'Version', render: (f) => `${f.version} · ${formatDate(f.publishedOn)}` },
-                { key: 'l', header: 'Languages', render: (f) => (f.bodyArabic ? 'English and Arabic' : 'English') },
+                {
+                  key: 't',
+                  header: 'Form',
+                  kind: 'primary',
+                  render: (f) => (
+                    <>
+                      <span dir="auto">{formTitle(f)}</span>
+                      <span className="list__meta block">
+                        Version {f.version}, {formatDate(f.publishedOn)} · {f.bodyArabic ? 'English and Arabic' : 'English'}
+                      </span>
+                    </>
+                  ),
+                },
                 { key: 's', header: 'Signed', render: (f) => f.signed },
                 {
                   key: 'x',
@@ -316,9 +327,13 @@ export function ConsentLibraryPage() {
                     <span className="row">
                       {f.active ? <Badge tone="success">In use</Badge> : <Badge>Not used</Badge>}
                       {f.sample && <Badge tone="warning">Sample</Badge>}
-                      {f.active && f.firstVisit && <Badge tone="info">First visit</Badge>}
                     </span>
                   ),
+                },
+                {
+                  key: 'f',
+                  header: 'For first visits',
+                  render: (f) => (f.active ? <Switch label={`Ask new patients to sign ${formTitle(f)}`} checked={f.firstVisit} onChange={(on) => void change(f, true, on)} /> : '—'),
                 },
                 {
                   key: 'a',
@@ -327,16 +342,11 @@ export function ConsentLibraryPage() {
                   render: (f) => (
                     <span className="actions">
                       {f.active && (
-                        <>
-                          <Button size="sm" variant="ghost" onClick={() => setEdit(f)} aria-label={`New version of ${f.title}`}>
-                            New version
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => void change(f, true, !f.firstVisit)}>
-                            {f.firstVisit ? 'Not for first visits' : 'For first visits'}
-                          </Button>
-                        </>
+                        <Button size="sm" variant="secondary" onClick={() => setEdit(f)} aria-label={`New version of ${formTitle(f)}`}>
+                          New version
+                        </Button>
                       )}
-                      <Button size="sm" variant="ghost" onClick={() => void change(f, !f.active, f.firstVisit)} aria-label={f.active ? `Stop using ${f.title}` : `Use ${f.title} again`}>
+                      <Button size="sm" variant="ghost" onClick={() => void change(f, !f.active, f.firstVisit)} aria-label={f.active ? `Stop using ${formTitle(f)}` : `Use ${formTitle(f)} again`}>
                         {f.active ? 'Stop using' : 'Use again'}
                       </Button>
                     </span>
@@ -380,7 +390,7 @@ function PublishDialog({ form, onClose, onDone }: { form?: ConsentForm; onClose:
       open
       wide
       onClose={onClose}
-      title={form ? `New version of ${form.title}` : 'New consent form'}
+      title={form ? `New version of ${formTitle(form)}` : 'New consent form'}
       description={form ? 'Patients who have not signed yet get the new text. Signed forms stay as they are.' : 'Publish only a text that was approved for your clinic.'}
       footer={
         <>

@@ -79,7 +79,16 @@ function Exams({ exams, chart }: { exams: PerioExam[]; chart: PatientChart }) {
           { key: 'sites', header: 'Sites', render: (e) => e.summary.sitesProbed },
           { key: 'bop', header: 'Bleeding', render: (e) => (e.summary.bleedingPercent == null ? '—' : `${e.summary.bleedingPercent}%`) },
           { key: 'plaque', header: 'Plaque', render: (e) => (e.summary.plaquePercent == null ? '—' : `${e.summary.plaquePercent}%`) },
-          { key: 'pockets', header: '≥4 mm', render: (e) => `${e.summary.pd4Plus}${e.summary.pd6Plus ? ` (${e.summary.pd6Plus} ≥6)` : ''}` },
+          {
+            key: 'pockets',
+            header: 'Sites ≥4 mm',
+            render: (e) => (
+              <>
+                {e.summary.pd4Plus}
+                {e.summary.pd6Plus ? <span className="muted block">{e.summary.pd6Plus} at ≥6 mm</span> : null}
+              </>
+            ),
+          },
           { key: 'max', header: 'Deepest', render: (e) => (e.summary.maxPd == null ? '—' : `${e.summary.maxPd} mm`) },
           { key: 'cal', header: 'Mean CAL', render: (e) => (e.summary.meanCal == null ? '—' : `${e.summary.meanCal.toFixed(1)} mm`) },
         ]}

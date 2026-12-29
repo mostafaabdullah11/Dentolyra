@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { AuthFrame } from '../../components/layout/AuthFrame';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
 import type { Role } from '../../auth/roles';
@@ -6,7 +7,6 @@ import { Button } from '../../components/ui/Button';
 import { Alert, Badge, Card } from '../../components/ui/Display';
 import { CheckboxField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
-import { Logo } from '../../components/ui/Logo';
 import { QrCode } from '../../components/ui/QrCode';
 import { Async } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
@@ -16,8 +16,6 @@ import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { problemOf } from '../business/common';
 import '../../styles/messages.css';
-import { LanguageSwitch } from '../../components/ui/LanguageSwitch';
-import { ThemeSwitch } from '../../components/ui/ThemeSwitch';
 
 /** Second page of the staff sign-in: the code from the authenticator app, or one recovery code. */
 export function SecondStepForm({ ticket, onDone, onBack }: { ticket: string; onDone: (role: Role) => void; onBack: () => void }) {
@@ -281,33 +279,27 @@ export function RequiredTwoStep() {
   const { session, signOut } = useAuth();
   const navigate = useNavigate();
   return (
-    <div className="auth">
-      <div className="auth__tools">
-        <ThemeSwitch />
-        <LanguageSwitch />
-      </div>
-      <main id="main" className="auth__panel stack">
-        <div className="auth__head">
-          <Logo />
-          <h1 style={{ fontSize: 'var(--fs-2xl)' }}>Set up two-step sign-in</h1>
-          <p className="muted">{session?.user.displayName}, your clinic requires a second step for every staff account. It takes about two minutes.</p>
-        </div>
-        <Card>
-          <TwoStepSetup onDone={() => undefined} />
-        </Card>
-        <p style={{ textAlign: 'center' }}>
-          <Button
-            variant="link"
-            size="sm"
-            onClick={() => {
-              void signOut('user');
-              navigate('/sign-in', { replace: true });
-            }}
-          >
-            Sign out
-          </Button>
-        </p>
-      </main>
-    </div>
+    <AuthFrame
+      title="Set up two-step sign-in"
+      lead={
+        <>
+          {session?.user.displayName}, your clinic requires a second step for every staff account. It takes about two minutes.
+        </>
+      }
+      foot={
+        <Button
+          variant="link"
+          size="sm"
+          onClick={() => {
+            void signOut('user');
+            navigate('/sign-in', { replace: true });
+          }}
+        >
+          Sign out
+        </Button>
+      }
+    >
+      <TwoStepSetup onDone={() => undefined} />
+    </AuthFrame>
   );
 }

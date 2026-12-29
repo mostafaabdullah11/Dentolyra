@@ -1,8 +1,9 @@
 /* Six-site periodontal chart (Phase 3c). Colours validated with the dataviz palette script:
    lines (margin blue / pocket red; the earlier exam in de-emphasis grey) and marks (bleeding / pus / plaque). */
 .perio {
-  --perio-label: 64px;
-  --perio-site: 13px;
+  /* Sixteen teeth fit beside the patient card on a 1366 px laptop: 62 + 48 × 11.6 = 619 px. */
+  --perio-label: 62px;
+  --perio-site: 11.6px;
   --perio-row: 21px;
   --perio-margin: #257de0;
   --perio-pocket: #d64550;
@@ -38,6 +39,7 @@
   --perio-shallower-ink: #9cc7f2;
 }
 .perio__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.perio__toolbar > .btn { margin-inline-start: auto; }
 .perio__compare {
   display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; padding: 0 var(--sp-3);
   border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-surface); color: var(--c-text);
@@ -48,7 +50,8 @@
 .perio__compare[aria-pressed='true'] .perio__switch { background: var(--c-primary); }
 .perio__compare[aria-pressed='true'] .perio__switch::after { transform: translateX(12px); }
 
-.perio-legend { display: flex; flex-wrap: wrap; gap: 4px var(--sp-3); margin: 0 0 0 auto; padding: 0; list-style: none; font-size: var(--fs-xs); color: var(--c-muted); }
+/* The key has its own line, right above the chart it explains. */
+.perio-legend { order: 1; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px var(--sp-3); margin: 0; padding: 0; list-style: none; font-size: var(--fs-xs); color: var(--c-muted); }
 .perio-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .perio-key { display: inline-block; width: 16px; height: 0; border-top: 2px solid; border-radius: 2px; }
 .perio-key--margin { border-color: var(--perio-margin); }
@@ -64,7 +67,7 @@
   font: inherit; font-size: var(--fs-sm); font-weight: 650; font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .perio-key-btn:hover { border-color: var(--c-border-strong); }
-.perio-key-btn[aria-pressed='true'] { background: var(--c-navy); border-color: var(--c-ink); color: #fff; }
+.perio-key-btn[aria-pressed='true'] { background: var(--c-night); border-color: var(--c-ink); color: #fff; }
 .perio-key-btn.is-wide { min-width: 44px; }
 .perio__hint { flex-basis: 100%; margin: 0; font-size: var(--fs-xs); color: var(--c-muted); line-height: 1.5; }
 .perio__hint kbd { display: inline-block; min-width: 16px; padding: 0 4px; border: 1px solid var(--c-border); border-bottom-width: 2px; border-radius: 4px; background: var(--c-surface); font: inherit; font-weight: 700; text-align: center; color: var(--c-text); }
@@ -75,7 +78,7 @@
 .perio-grid { display: flex; flex-direction: column; }
 .perio-row { display: grid; grid-template-columns: var(--perio-label) repeat(48, minmax(var(--perio-site), 1fr)); min-height: var(--perio-row); }
 .perio-row__label {
-  grid-column: 1; display: flex; align-items: center; padding-inline-end: var(--sp-2);
+  grid-column: 1; display: flex; align-items: center; padding-inline-end: 6px;
   font-size: 11px; font-weight: 650; color: var(--c-muted); white-space: nowrap;
 }
 .perio-row--pd .perio-row__label, .perio-row--rec .perio-row__label { color: var(--c-text); }
@@ -90,6 +93,9 @@
 .perio-grid .perio-row__label { background: var(--c-surface); }
 .perio-cell--absent { background: repeating-linear-gradient(135deg, var(--c-surface-3) 0 4px, var(--c-surface-2) 4px 8px); }
 .perio-cell--cal { color: var(--c-muted); font-size: 11px; }
+/* A short sign keeps neighbouring readings apart: "-2 -2 -1", not "-2-2-1". */
+.perio-sign { flex: none; width: 4px; margin-inline-end: 0.5px; font-size: 9px; line-height: 1; text-align: center; }
+.perio-row--rec .perio-cell--value { font-size: 11px; }
 .perio-row--pd, .perio-row--rec { min-height: 24px; }
 .perio-cell--value { margin: 1px 0; border-radius: 4px; }
 .perio-cell--value.is-editable { cursor: text; background: var(--c-surface-2); margin: 1px 1px; }
@@ -103,10 +109,10 @@
 .is-deeper .perio-change { color: var(--perio-deeper-ink); }
 .is-shallower .perio-change { color: var(--perio-shallower-ink); }
 .perio-cell--value.is-hover { box-shadow: 0 0 0 1px var(--c-border-strong); }
-.perio-cell--value.is-last { box-shadow: 0 0 0 1px var(--c-teal); }
-.perio-cell--value.is-cursor { background: var(--c-surface); box-shadow: 0 0 0 2px var(--c-teal); z-index: 1; }
+.perio-cell--value.is-last { box-shadow: 0 0 0 1px var(--c-accent); }
+.perio-cell--value.is-cursor { background: var(--c-surface); box-shadow: 0 0 0 2px var(--c-accent); z-index: 1; }
 .perio-cell--value:focus { outline: none; }
-.perio-cell--value.is-cursor:focus-visible, .perio__sheet:focus-within .perio-cell--value.is-cursor { box-shadow: 0 0 0 2px var(--c-teal), 0 0 0 5px color-mix(in srgb, var(--c-teal) 20%, transparent); }
+.perio-cell--value.is-cursor:focus-visible, .perio__sheet:focus-within .perio-cell--value.is-cursor { box-shadow: 0 0 0 2px var(--c-accent), 0 0 0 5px color-mix(in srgb, var(--c-accent) 20%, transparent); }
 
 .perio-dot { display: inline-block; width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1.5px solid var(--c-border-strong); background: transparent; flex: none; }
 button.perio-dot { cursor: pointer; width: 11px; height: 11px; }
@@ -124,7 +130,7 @@ button.perio-dot:hover { border-color: var(--c-border-strong); }
 .perio-row--teeth { min-height: 22px; background: var(--c-surface-3); border-radius: 6px; }
 .perio-tooth { display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 750; color: var(--c-ink); box-shadow: inset 1px 0 0 var(--c-surface); }
 .perio-tooth.is-absent { color: var(--c-muted); text-decoration: line-through; font-weight: 500; }
-.perio-tooth.is-current { color: var(--c-teal); }
+.perio-tooth.is-current { color: var(--c-accent); }
 
 /* Graph */
 .perio-row--graph { height: 64px; }
@@ -146,7 +152,7 @@ button.perio-dot:hover { border-color: var(--c-border-strong); }
 .perio-graph__cross { stroke: var(--c-faint); stroke-width: 1; }
 .perio-tip {
   position: absolute; top: 50%; z-index: 3; transform: translate(10px, -50%); display: flex; flex-direction: column; gap: 2px;
-  min-width: 150px; padding: 6px 10px; border-radius: 8px; background: var(--c-navy); color: #fff; box-shadow: var(--shadow-pop);
+  min-width: 150px; padding: 6px 10px; border-radius: 8px; background: var(--c-night); color: #fff; box-shadow: var(--shadow-pop);
   font-size: 12px; line-height: 1.35; pointer-events: none; white-space: nowrap;
 }
 .perio-tip.is-left { transform: translate(calc(-100% - 10px), -50%); }
@@ -156,11 +162,13 @@ button.perio-dot:hover { border-color: var(--c-border-strong); }
 
 .perio__status { margin: 0; min-height: 1.5em; font-size: var(--fs-sm); color: var(--c-muted); }
 .perio__status strong { color: var(--c-text); }
-.perio__prefix { color: var(--c-teal); font-weight: 700; }
+.perio__prefix { color: var(--c-accent); font-weight: 700; }
 
 /* Summary tiles */
 .perio-summary { display: flex; flex-direction: column; gap: var(--sp-2); }
-.perio-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--sp-2); }
+/* Six figures in one row, or three and three: never one left alone. */
+.perio-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp(14%, (760px - 100%) * 1000, 31%), 1fr)); gap: var(--sp-2); }
+@media (max-width: 480px) { .perio-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .perio-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-surface); min-width: 0; }
 .perio-stat__label { font-size: var(--fs-xs); color: var(--c-muted); font-weight: 600; }
 .perio-stat__value { font-size: var(--fs-xl); font-weight: 650; color: var(--c-ink); line-height: 1.2; }
@@ -184,7 +192,7 @@ button.perio-dot:hover { border-color: var(--c-border-strong); }
 @media print {
   .perio__keypad, .perio__compare { display: none; }
 }
-.perio-summary__caption { margin: 0; font-size: var(--fs-xs); font-weight: 650; color: var(--c-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.perio-summary__caption { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); }
 
 /* Full screen (chairside / tablet): the same chart with room to breathe. */
 .perio.is-full {
@@ -194,4 +202,4 @@ button.perio-dot:hover { border-color: var(--c-border-strong); }
 .perio.is-full .perio-row--graph { height: 96px; }
 .perio.is-full .perio-cell { font-size: 13px; }
 .perio.is-full .perio-row--pd, .perio.is-full .perio-row--rec { min-height: 30px; }
-.perio-side { margin: 0; padding-inline-start: var(--perio-label); font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-muted); }
+.perio-side { margin: 0; padding-inline-start: var(--perio-label); font-size: 12px; font-weight: 600; color: var(--c-muted); }

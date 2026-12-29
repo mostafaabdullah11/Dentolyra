@@ -34,7 +34,7 @@ public static partial class RecordQuestion
     private static readonly TopicRule[] Rules =
     [
         Rule(@"allerg|hypersensitiv|حساسي", Topics.Allergy),
-        Rule(@"\b(?:medicines?|medications?|drugs?|tablets?|pills?|takes?|taking)\b|blood thinner|ادويه|دواء|دوا(?!\p{L})|(?:بياخد|بتاخد|بياخذ|ياخذ|تاخذ)", Topics.Medicine),
+        Rule(@"\b(?:medicines?|medications?|drugs?|tablets?|pills?|takes?|taking)\b|blood thinner|ادويه|دواء|دوا(?!\p{L})|(?:بياخد|بتاخد|بياخذ|ياخذ|تاخذ|يتناول|تتناول)", Topics.Medicine),
         Rule(@"medical (?:history|condition|problem)|\b(?:conditions?|diseases?|illness(?:es)?|chronic|comorbid\w*|health problems?)\b|امراض|مرض|مزمن|تاريخ مرضي|التاريخ (?:الطبي|المرضي)", Topics.Condition, Topics.HistoryNote),
         Rule(@"\b(?:visits?|visited|came|seen|last time|previously|encounters?)\b|زيار|المره اللي فاتت|جه قبل", Topics.Visit),
         Rule(@"\b(?:treated|performed|completed|done|carried out|worked on|received)\b|treatments? (?:so far|has|have|did)|اتعالج|اتعمل|معمول|اتحش|العلاجات اللي|تم (?:علاج|عمل|تنفيذ|حشو|خلع)|عولج|اجري", Topics.Done),
@@ -78,6 +78,7 @@ public static partial class RecordQuestion
         treat treating treatment treatments procedure procedures therapy work clinical visit appointment
         moment present reason reasons result results status serious known problem problems need needs needed needing call called every each most least say says said there's he's she's they're
         في من على عن هل ايه اي ما ماذا متى امتى فين اين كان كانت هو هي المريض المريضه مريض مريضه عنده عندها عند ال و او كل اللي الي ده دي دا كام كم قبل بعد كده له لها
+        الذي التي الذين اللذان اللتان منذ هذا هذه هؤلاء لهذا لهذه ذلك تلك كيف لماذا عنه عنها لدي لديه لديها تم قد لم لن لا مع بين حتي ثم ام بعض اثناء خلال هناك حدث حدثت يوجد توجد سبق سابق سابقه سابقا حاليا حالي حاليه اسم اسماء تفاصيل بيانات
         فات فاتت فاتوا لسه كمان بس جدا حاجه حاجات جه جت عمل عملت عملنا خد خدت شاف شافت بيجي بتيجي معاه معاها طفل طفله كبير صغير
         علاج العلاج علاجات العلاجات اخر اول مره مرات سن سنه اسنان ضرس ضروس رقم الملف ملف مسجل مسجله معلومات تاريخ لو سمحت ليه ازاي حصل حصله الحاله حاله الدكتور دكتور
         """.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Fold)];

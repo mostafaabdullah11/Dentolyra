@@ -38,11 +38,11 @@ test('staff account lifecycle: temporary password, recovery and deactivation', a
   await expect(page.getByRole('navigation', { name: 'Reception desk navigation' })).toBeVisible();
   await signOut(page);
 
-  // Forgotten password: emailed one-time code (development mailbox here; SMTP in staging).
+  // Forgotten password: emailed one-time code (saved to a folder here; SMTP in staging).
   await page.getByRole('button', { name: 'Forgot password?' }).click();
   await page.getByLabel('Work email').fill(email);
   await page.getByRole('button', { name: 'Send reset code' }).click();
-  await page.getByLabel('6-digit code').fill(await latestCode(request, email));
+  await page.getByLabel('6-digit code').fill(await latestCode(email));
   await page.getByLabel('New password').fill('Recovered2026pw');
   await page.getByRole('button', { name: 'Set new password' }).click();
   await expect(page.getByText('Your password was changed')).toBeVisible();

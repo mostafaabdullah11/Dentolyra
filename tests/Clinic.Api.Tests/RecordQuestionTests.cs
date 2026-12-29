@@ -78,6 +78,7 @@ public sealed class RecordQuestionRuleTests
         Assert.True(en.Understood);
         Assert.True(ar.Understood);
         Assert.Equal(en.Facts.Select(x => x.Text), ar.Facts.Select(x => x.Text));
+        Assert.Equal(en.Notes, ar.Notes); // a small word such as "التي" is not something the record fails to mention
     }
 
     [Theory]
@@ -90,6 +91,7 @@ public sealed class RecordQuestionRuleTests
     [InlineData("ايه العلاج اللي لسه باقي؟", "Planned, not done: Scaling", "Performed:")]
     [InlineData("Which medicines is she taking?", "Takes aspirin, 75 mg, daily", "Chlorhexidine")]
     [InlineData("بتاخد أدوية ايه؟", "Takes metformin, 500 mg, twice daily", "Chlorhexidine")]
+    [InlineData("ما الأدوية التي يتناولها المريض حاليًا؟", "Takes metformin, 500 mg, twice daily", "does not mention")]
     [InlineData("What was prescribed?", "Prescribed: Chlorhexidine mouthwash", "Takes")]
     [InlineData("What was prescribed after the root canal?", "Prescribed: Chlorhexidine mouthwash", "penicillin")]
     [InlineData("What medicine is she on at the moment?", "Takes metformin", "does not mention")]

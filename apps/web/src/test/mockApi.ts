@@ -87,6 +87,7 @@ export function mockApi(routes: Record<string, Handler | unknown> = {}) {
 }
 
 function defaults(method: string, path: string): unknown {
+  if (path === '/api/doctor/drugs/check') return { medicines: [], patient: null, alerts: [], taken: [], labelsUpdated: '2026-12-25' };
   if (method !== 'GET') return {};
   const business = businessDefault(path);
   if (business !== undefined) return business;
@@ -96,6 +97,8 @@ function defaults(method: string, path: string): unknown {
   if (path === '/api/public/clinic') return { today: '2026-12-02', now: new Date().toISOString(), timeZone: 'Africa/Cairo', slotMinutes: 30 };
   if (path === '/api/public/slots') return { date: '2026-12-03', times: ['09:00', '09:30', '10:00'] };
   if (path === '/api/doctor/queue') return { date: '2026-12-02', appointments: [], safety: {} };
+  if (path === '/api/doctor/alerts') return { patients: [], unsigned: [], forms: [] };
+  if (path === '/api/doctor/drugs') return { labelsUpdated: '2026-12-25', total: 200, close: false, drugs: [] };
   if (path === '/api/doctor/availability') return { workDays: 127, workStart: '09:00', workEnd: '17:00', breakStart: '13:00', breakEnd: '13:30', room: 'Room 1', needMoving: 0 };
   if (path === '/api/doctor/follow-ups') return { drafts: [], plannedTreatments: [] };
   if (path === '/api/reception/follow-ups') return { unlinkedBookings: [], rebook: [], referrals: [], schedule: { needsMoving: [], nextVisits: [], notClosed: [], waitlist: [] } };

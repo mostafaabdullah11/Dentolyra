@@ -227,7 +227,7 @@ public sealed class ProductionModeTests : IClassFixture<ProductionFactory>
     public ProductionModeTests(ProductionFactory f) => _f = f;
 
     [Fact]
-    public async Task Development_mailbox_does_not_exist_outside_development()
+    public async Task There_is_no_development_mailbox()
     {
         var api = _f.Client();
         var res = await api.Get("/api/dev/mailbox");
@@ -247,6 +247,19 @@ public sealed class ProductionClockFactory : ClinicApiFactory
     }
 }
 
+/// <summary>Production host asked to save emails to a folder: one-time codes on disk must be refused.</summary>
+public sealed class ProductionFolderEmailFactory : ClinicApiFactory
+{
+    protected override bool Reset => false;
+    protected override string Environment => "Production";
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Email:Provider", "Folder");
+        builder.UseSetting("Email:Folder", Path.Combine(Path.GetTempPath(), "dental-clinic-never-written"));
+    }
+}
+
 [Collection("db")]
 public sealed class EnvironmentSafetyTests(ClinicApiFactory f)
 {
@@ -256,6 +269,14 @@ public sealed class EnvironmentSafetyTests(ClinicApiFactory f)
         using var factory = new ProductionClockFactory();
         var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
         Assert.Contains("Dev:ClockStartsAt", ex.ToString());
+    }
+
+    [Fact]
+    public void Folder_email_is_refused_in_production()
+    {
+        using var factory = new ProductionFolderEmailFactory();
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("refused in Production", ex.ToString());
     }
 
     [Fact]

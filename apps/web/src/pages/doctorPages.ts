@@ -1,5 +1,6 @@
 /** The clinical workspace of the doctor. */
 export { ExplainPage } from '../features/explain/ExplainPage';
+export { MedicinesPage } from '../features/drugs/MedicinesPage';
 export { PlanPage } from '../features/plans/PlanPage';
 export { VisitWorkspacePage } from '../features/visit/VisitWorkspace';
 export { DoctorAuditPage, DoctorTeamPage } from './doctor/AdminPages';

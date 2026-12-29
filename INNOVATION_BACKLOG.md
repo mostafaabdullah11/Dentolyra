@@ -123,3 +123,8 @@ Legend: ●●● high · ●● medium · ● low.
 | High-contrast theme and a larger-text setting for patients with low vision | ●●● | ●● | Must keep every clinical colour meaning; re-run the palette validator and axe in each mode | Tokens make it a values-only change | 9 |
 | Calendar subscription (webcal) of a patient's own visits, updated when Reception moves them | ●● | ●● | Needs a revocable per-patient secret link; no treatment names in the feed | .ics writer exists | 6 |
 | Pin favourite pages to the top of the side menu (per user) | ●● | ● | None | Menu sections and rail exist | 9 |
+| Local medicine list (Egyptian trade names, strengths and forms) on top of the reference | ●●● | ●● | Needs an official or licensed source; nothing typed from memory | Brand names of the common medicines are recognised today; the reference is one file | 9 |
+| Dose check for children (mg per kg, daily maximum) for the ten medicines dentists prescribe most | ●●● | ●● | High risk if wrong: each figure needs a pharmacist's signature and a source on screen | Age is in the record; weight would be a new examination field | 9 |
+| Kidney, liver, pregnancy and breast-feeding prompts taken from the label sections | ●●● | ●● | Prompts to read, never an answer; rules reviewed by a pharmacist | The label sections are already stored per medicine | 9 |
+| "What changed in the labels" list when the reference is rebuilt, for the clinical lead to approve | ●● | ● | Makes every change of a safety rule visible before it is used | The build is repeatable and cached | 9 |
+| Medicine leaflet for the patient in plain Arabic, printed with the prescription | ●●● | ●● | Text approved once per medicine by a dentist or pharmacist | Bilingual prescription print and explanations exist (2, 5) | 9 |

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { recordQuestionApi, type RecordAnswer, type RecordFact } from '../../data/endpoints';
 import { errorMessage } from '../../lib/api';
+import { EntrySource } from '../../components/domain/EntrySource';
 import { Button } from '../../components/ui/Button';
 import { Alert, Badge, Card, type Tone } from '../../components/ui/Display';
 import { TextField } from '../../components/ui/Field';
@@ -13,7 +14,7 @@ const EXAMPLES = ['What allergies does this patient have?', 'What happened durin
 
 const KIND: Record<RecordFact['kind'], { label: string; tone: Tone }> = {
   current: { label: 'Current', tone: 'success' },
-  past: { label: 'Past', tone: 'neutral' },
+  past: { label: 'In the past', tone: 'neutral' },
   planned: { label: 'Planned', tone: 'sky' },
   missing: { label: 'Not documented', tone: 'warning' },
   conflict: { label: 'Entries disagree', tone: 'danger' },
@@ -161,13 +162,7 @@ export function AskRecord({ patientId }: { patientId: string }) {
                   <div>
                     <span dir="auto">{known(f.text)}</span>
                     <p className="field__hint">
-                      {[f.date, f.link ? null : known(f.source)].filter(Boolean).join(' · ')}
-                      {f.link && (
-                        <>
-                          {f.date && ' · '}
-                          <Link to={f.link}>{known(f.source)}</Link>
-                        </>
-                      )}
+                      <EntrySource date={f.date} source={f.source} link={f.link} />
                     </p>
                   </div>
                   <Badge tone={KIND[f.kind].tone} dot={false}>
@@ -188,7 +183,7 @@ const covered = (a: RecordAnswer) => new Set(a.answer.flatMap((s) => s.sources))
 
 function Citation({ fact }: { fact: RecordFact | undefined }) {
   if (!fact) return null;
-  const label = `Source ${fact.number}: ${fact.source}`;
+  const label = `Source ${fact.number}: ${known(fact.source)}`;
   return fact.link ? (
     <Link className="ask__cite" to={fact.link} title={label} aria-label={label}>
       {fact.number}

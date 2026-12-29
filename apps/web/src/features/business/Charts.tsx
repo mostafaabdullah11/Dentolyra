@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { formatTime } from '../../data/dates';
 import { formatMoney } from '../../lib/money';
 import { locale } from '../../i18n/language';
+import { FiguresTable } from './FiguresTable';
 
 /**
  * Report charts (inline SVG). Colours validated with the dataviz palette script, each theme on its own surface
@@ -108,122 +110,69 @@ export function MonthBars({ rows }: { rows: MonthRow[] }) {
       </div>
       <details className="chart__table">
         <summary>Show as a table</summary>
-        <table className="table">
-          <caption className="visually-hidden">Money per month</caption>
-          <thead>
-            <tr>
-              <th scope="col">Month</th>
-              {SERIES.map((s) => (
-                <th key={s.key} scope="col">
-                  {s.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.month}>
-                <th scope="row">{monthShort(r.month)}</th>
-                <td>{formatMoney(r.charged)}</td>
-                <td>{formatMoney(r.received)}</td>
-                <td>{formatMoney(r.spent)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <FiguresTable
+          caption="Money per month"
+          head={['Month', ...SERIES.map((x) => x.label)]}
+          rows={rows.map((r) => [monthShort(r.month), ...SERIES.map((x) => formatMoney(r[x.key]))])}
+        />
       </details>
     </figure>
   );
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const fullHour = (h: number) => formatTime(`${String(h).padStart(2, '0')}:00`);
 
 /** Bookings by weekday and hour: one hue, light to dark (sequential). */
 export function BusyHeatmap({ cells }: { cells: { day: number; hour: number; count: number }[] }) {
   const [hover, setHover] = useState<{ day: number; hour: number; count: number } | null>(null);
   if (cells.length === 0) return <p className="muted">No bookings in this period.</p>;
-  const hours = cells.map((c) => c.hour);
-  const from = Math.min(8, ...hours);
-  const to = Math.max(18, ...hours);
+  const from = Math.min(8, ...cells.map((c) => c.hour));
+  const to = Math.max(18, ...cells.map((c) => c.hour));
+  const hours = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const max = Math.max(...cells.map((c) => c.count));
   const get = (d: number, h: number) => cells.find((c) => c.day === d && c.hour === h)?.count ?? 0;
-  const cols = to - from + 1;
-  const cell = 26;
-  const left = 40;
-  const width = left + cols * (cell + 2);
-  const height = 7 * (cell + 2) + 22;
   const days = [6, 0, 1, 2, 3, 4, 5]; // the clinic week starts on Saturday
   return (
     <figure className="chart">
-      <div className="chart__scroll">
-        <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label="Bookings by weekday and hour. Darker means more bookings. The table below has the numbers." onMouseLeave={() => setHover(null)}>
-          {days.map((d, row) => (
-            <g key={d}>
-              <text x={left - 6} y={row * (cell + 2) + cell / 2 + 4} textAnchor="end" className="chart__tick">
-                {DAYS[d]}
-              </text>
-              {Array.from({ length: cols }, (_, i) => {
-                const h = from + i;
-                const n = get(d, h);
-                const shade = n === 0 ? 0 : 0.15 + 0.85 * (n / max);
-                return (
-                  <rect
-                    key={h}
-                    x={left + i * (cell + 2)}
-                    y={row * (cell + 2)}
-                    width={cell}
-                    height={cell}
-                    rx={3}
-                    style={{ fill: n === 0 ? 'var(--heat-empty)' : `rgb(var(--heat) / ${shade.toFixed(2)})` }}
-                    stroke={hover?.day === d && hover.hour === h ? 'var(--c-ink)' : 'none'}
-                    strokeWidth={2}
-                    onMouseEnter={() => setHover({ day: d, hour: h, count: n })}
-                  />
-                );
-              })}
-            </g>
-          ))}
-          {Array.from({ length: cols }, (_, i) =>
-            (from + i) % 2 === 0 ? (
-              <text key={i} x={left + i * (cell + 2) + cell / 2} y={height - 6} textAnchor="middle" className="chart__tick">
-                {from + i}
-              </text>
-            ) : null,
-          )}
-        </svg>
-        {hover && (
-          <div className="chart__tip" role="status">
+      <div className="heat" role="img" aria-label="Bookings by weekday and hour. Darker means more bookings. The table below has the numbers." style={{ '--heat-hours': hours.length } as CSSProperties} onMouseLeave={() => setHover(null)}>
+        {days.map((d) => (
+          <Fragment key={d}>
+            <span className="heat__day">{DAYS[d]}</span>
+            {hours.map((h) => {
+              const n = get(d, h);
+              return <span key={h} className="heat__cell" style={n ? { background: `rgb(var(--heat) / ${(0.15 + 0.85 * (n / max)).toFixed(2)})` } : undefined} onMouseEnter={() => setHover({ day: d, hour: h, count: n })} />;
+            })}
+          </Fragment>
+        ))}
+        <span />
+        {hours.map((h) => (
+          <span key={h} className="heat__hour">
+            {h % 2 === 0 && fullHour(h).replace(':00', '')}
+          </span>
+        ))}
+      </div>
+      <p className="chart__note">
+        {hover ? (
+          <>
             <strong>
-              {DAYS[hover.day]} {String(hover.hour).padStart(2, '0')}:00
-            </strong>
+              {DAYS[hover.day]} {fullHour(hover.hour)}:
+            </strong>{' '}
             <span>
               {hover.count} booking{hover.count === 1 ? '' : 's'}
             </span>
-          </div>
+          </>
+        ) : (
+          `Darker = more bookings (most: ${max} in one hour).`
         )}
-      </div>
-      <p className="chart__note">Darker = more bookings (most: {max} in one hour).</p>
+      </p>
       <details className="chart__table">
         <summary>Show as a table</summary>
-        <table className="table">
-          <caption className="visually-hidden">Bookings by weekday and hour</caption>
-          <thead>
-            <tr>
-              <th scope="col">Day</th>
-              <th scope="col">Hour</th>
-              <th scope="col">Bookings</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cells.map((c) => (
-              <tr key={`${c.day}-${c.hour}`}>
-                <td>{DAYS[c.day]}</td>
-                <td>{String(c.hour).padStart(2, '0')}:00</td>
-                <td>{c.count}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <FiguresTable
+          caption="Bookings by weekday and hour"
+          head={['Day', 'Hour', 'Bookings']}
+          rows={cells.map((c) => [DAYS[c.day]!, fullHour(c.hour), String(c.count)])}
+        />
       </details>
     </figure>
   );

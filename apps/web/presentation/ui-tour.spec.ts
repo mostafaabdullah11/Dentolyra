@@ -115,7 +115,7 @@ test('design tour', async ({ page, request, browser }) => {
   if (part('patient')) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: SCHEME });
     const p = await ctx.newPage();
-    await patientSignIn(p, request, 'maya@example.test');
+    await patientSignIn(p, 'maya@example.test');
     await tour(p, 'patient', ['/patient', '/patient/appointments', '/patient/messages', '/patient/forms', '/patient/care-plan', '/patient/prescriptions', '/patient/images', '/patient/bills', '/patient/profile', '/patient/book']);
     await p.setViewportSize({ width: 390, height: 844 });
     await tour(p, 'phone_patient', ['/patient', '/patient/appointments']);

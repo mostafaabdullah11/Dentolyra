@@ -199,7 +199,7 @@ describe('portal access, chairs and visit types', () => {
     renderApp('/doctor/schedule', fakeSession('Doctor', true));
     await userEvent.click(await screen.findByRole('button', { name: 'Change Filling' }));
     const dialog = await screen.findByRole('dialog', { name: 'Change Filling' });
-    await userEvent.selectOptions(within(dialog).getByLabelText('Length'), '90');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Duration'), '90');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(body(calls, 'PUT /api/services/s2')).toMatchObject({ name: 'Filling', durationMinutes: 90, active: true }));
   });

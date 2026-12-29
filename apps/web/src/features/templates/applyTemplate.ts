@@ -1,5 +1,6 @@
 import type { TemplateContent } from '../../data/endpoints';
 import { EXAM, type VisitDraft } from '../visit/visitDraft';
+import { known } from '../../i18n/text';
 import { ApiError, errorMessage } from '../../lib/api';
 
 export interface TemplateMerge {
@@ -13,7 +14,7 @@ export interface TemplateMerge {
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string) => known(`${n} ${one}${n === 1 ? '' : 's'}`);
 
 /**
  * Merges a template into a draft without ever overwriting what the doctor entered:

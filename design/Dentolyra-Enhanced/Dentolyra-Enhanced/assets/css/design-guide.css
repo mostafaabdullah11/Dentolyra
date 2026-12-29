@@ -1,0 +1,36 @@
+
+.guideHeader {height:var(--nav)}
+.guideHeader>div:first-child,.guideHeader .brand{display:flex;align-items:center}
+.guideHeader .controls{gap:20px}
+.intro{background:var(--soft)}
+.intro h1{font-size:clamp(2.8rem,6vw,5.8rem)}
+.intro p{font-size:1.19rem;margin:24px 0 32px;max-width:54ch}
+.intro .wrap{display:flex;justify-content:space-between;align-items:center;padding-block:64px;gap:25px}
+.intro img{width:24%;margin-inline-end:6%}
+.kit{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.sample{display:grid;grid-template-columns:28% 1fr;gap:6%;padding-block:56px;border-bottom:1px solid var(--line)}
+.sample h2{font-size:2.1rem;margin-bottom:12px}
+.sample h3{font-size:1.25rem;margin:16px 0}
+.sample p{max-width:58ch}
+.colors{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.color{display:flex;flex-direction:column;align-items:start}
+.color i{width:100%;height:90px;border:1px solid #8882;border-radius:16px;margin-bottom:12px}
+code{font-family:monospace;font-size:.86rem;direction:ltr;display:inline-block}
+.color code{color:var(--muted)}
+.color span{font-size:.9rem}
+.spec{padding:28px;border:1px solid var(--line);border-radius:20px}
+.spec+.spec{margin-top:16px}
+.spec strong{display:block;font-size:clamp(2rem,3.6vw,3.25rem);margin-bottom:8px;line-height:1.25;letter-spacing:-.045em}
+.spec[dir=rtl]{font-family:"Noto Sans Arabic",sans-serif}
+.spec[dir=rtl] strong{letter-spacing:0;line-height:1.65}
+.gridLine{display:flex;align-items:end;flex-wrap:wrap;gap:24px;margin-bottom:24px}
+.gridLine span{display:grid;gap:8px;justify-items:center}
+.gridLine i{background:var(--iris)}
+.gridLine .size i{height:12px}
+.gridLine .radius i{width:72px;height:72px;background:var(--soft);border:1px solid var(--accent)}
+.spec label{margin-top:18px}
+.spec .between{gap:12px;flex-wrap:wrap}
+.spec .btn[disabled]{opacity:.52;cursor:default;transform:none}
+#inlineNote{margin-top:10px;font-size:.95rem;color:var(--success)}
+.guideHeader .textBtn{margin-inline-start:22px}
+@media(max-width:800px){.sample{grid-template-columns:1fr;gap:26px;padding-block:32px}.intro img,.guideHeader .textBtn{display:none}.intro .wrap{padding-block:36px}.intro h1,[dir=rtl] .intro h1{font-size:2.9rem}.colors{grid-template-columns:repeat(2,1fr);gap:18px}.spec{padding:20px}.kit{gap:14px}.guideHeader .controls{gap:14px}.sample h2{font-size:1.75rem}}

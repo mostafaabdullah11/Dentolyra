@@ -1,3 +1,4 @@
+import { plain } from '../i18n/language';
 import { known } from '../i18n/text';
 
 /**
@@ -53,6 +54,13 @@ function inReadersLanguage(p: ProblemBody | undefined): ProblemBody | undefined 
   return { ...p, title: known(p.title), detail: known(p.detail), ...(errors && { errors }) };
 }
 
+/** Titles the web server writes by itself when the clinic has nothing to add; a person needs a sentence instead. */
+const BARE_TITLE = /^(?:Bad Request|Forbidden|Not Found)$/;
+const PLAIN_WORDS: Record<number, string | undefined> = {
+  403: 'You do not have access to this.',
+  404: 'This was not found. It may have been removed, or it is not yours to open.',
+};
+
 type UnauthorizedHandler = () => void;
 let onUnauthorized: UnauthorizedHandler | null = null;
 
@@ -76,6 +84,9 @@ export interface RequestOptions {
 export const READ_TIMEOUT_MS = 30_000;
 export const WRITE_TIMEOUT_MS = 60_000;
 
+/** Text copied from an Arabic page can carry the invisible marks that keep a number or date together: they are never stored. */
+const withoutIsolates = (_key: string, value: unknown) => (typeof value === 'string' ? plain(value) : value);
+
 export async function apiRequest<T>(path: string, { method = 'GET', body, file, signal, quiet401, timeoutMs }: RequestOptions = {}): Promise<T> {
   // A request must never hang forever: a stalled connection becomes a clear, retryable error.
   const limit = timeoutMs ?? (method === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
@@ -92,7 +103,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, file, 
       method,
       headers,
       credentials: 'same-origin',
-      body: file ? file : body === undefined ? (method === 'GET' ? undefined : '{}') : JSON.stringify(body),
+      body: file ? file : body === undefined ? (method === 'GET' ? undefined : '{}') : JSON.stringify(body, withoutIsolates),
       signal: combined,
     });
   } catch (err) {
@@ -124,8 +135,9 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, file, 
     const message =
       problem?.detail ??
       (problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined) ??
-      problem?.title ??
-      (res.status === 403 ? 'You do not have access to this.' : `Request failed (${res.status})`);
+      (problem?.title && !BARE_TITLE.test(problem.title) ? problem.title : undefined) ??
+      PLAIN_WORDS[res.status] ??
+      `Request failed (${res.status})`;
     throw new ApiError(res.status, message, problem);
   }
   return data as T;

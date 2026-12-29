@@ -312,7 +312,7 @@ public static class FormEndpoints
 
     private static object Status(PatientForm f, ClinicTime time, Dictionary<Guid, string> names) => new
     {
-        f.Id, f.Kind, title = f.ConsentForm?.Title,
+        f.Id, f.Kind, title = f.ConsentForm?.Title, titleArabic = f.ConsentForm?.TitleArabic,
         state = f.SubmittedAt is null ? "Waiting" : f.Kind == FormKind.Health ? f.ReviewedAt is null ? "To review" : "Reviewed" : f.WithdrawnAt is null ? "Signed" : "Withdrawn",
         askedOn = time.Date(f.RequestedAt), askedBy = f.RequestedBy is { } by ? names.GetValueOrDefault(by) : null, sentOn = f.SubmittedAt is { } s ? time.Date(s) : null, f.SignerName, f.SignerRelationship, f.Version,
     };

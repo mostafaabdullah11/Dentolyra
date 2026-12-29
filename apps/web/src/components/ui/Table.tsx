@@ -49,7 +49,7 @@ export function DataTable<T>({
                   data-label={c.header}
                   className={cx(c.kind === 'primary' && 'cell-primary', c.kind === 'actions' && 'cell-actions', c.kind === 'time' && 'cell-time')}
                 >
-                  {c.render(row)}
+                  <div className="cell-value">{c.render(row)}</div>
                 </td>
               ))}
             </tr>

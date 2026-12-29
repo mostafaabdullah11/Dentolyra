@@ -10,7 +10,7 @@ Browser (React 19 SPA, three.js)
 ASP.NET Core 10 API (single deployable)
    ├─ Auth & sessions (cookie + server-side session rows, CSRF header, rate limits)
    ├─ Modules: Public booking · Reception · Doctor/Clinical · Portal · AI assistant · Admin (staff, audit)
-   ├─ Services: Scheduling, OTP, Email (SMTP | DevMailbox | None), ClinicalAccess, AI model host
+   ├─ Services: Scheduling, OTP, Email (SMTP | None; Folder for automated tests only), ClinicalAccess, AI model host
    ├─ Background jobs (IHostedService): housekeeping (expired booking requests, OTP challenges, sessions)
    └─ Static hosting of the built SPA in production (wwwroot + SPA fallback)
    ▼

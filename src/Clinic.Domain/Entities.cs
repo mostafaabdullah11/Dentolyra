@@ -101,7 +101,6 @@ public sealed class AuthSession
 public static class OtpPurpose
 {
     public const string Login = "Login";
-    public const string Booking = "Booking";
     /// <summary>Staff password recovery by emailed code.</summary>
     public const string StaffReset = "StaffReset";
 }
@@ -117,6 +116,7 @@ public sealed class OtpChallenge
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? UsedAt { get; set; }
     public int Attempts { get; set; }
+    /// <summary>Legacy, no longer written: online bookings were confirmed by an emailed code until December 2026.</summary>
     public Guid? BookingRequestId { get; set; }
 }
 
@@ -170,12 +170,14 @@ public static class AppointmentRules
     /// <summary>Statuses that occupy a doctor's time (backed by exclusion constraints: no overlap per doctor or per patient).</summary>
     public static readonly AppointmentStatus[] Active = [AppointmentStatus.Confirmed, AppointmentStatus.CheckedIn, AppointmentStatus.WithDoctor];
     public const int SlotMinutes = 30;
+    /// <summary>Upcoming online (guest) bookings allowed per mobile number; more need a call to the clinic.</summary>
+    public const int OnlinePerPhone = 3;
     public const int MaxMinutes = 240;
 
     public static bool IsValidLength(int minutes) => minutes is >= SlotMinutes and <= MaxMinutes && minutes % SlotMinutes == 0;
 }
 
-/// <summary>Unverified public booking awaiting email OTP confirmation. Expires; is not an appointment.</summary>
+/// <summary>Online (guest) booking between "Your details" and the review step. Expires; is not an appointment.</summary>
 public sealed class BookingRequest
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -184,11 +186,12 @@ public sealed class BookingRequest
     public DateTimeOffset StartsAt { get; set; }
     public string FullName { get; set; } = "";
     public string Phone { get; set; } = "";
+    /// <summary>Empty when the guest gave no email (it is optional and not verified).</summary>
     public string Email { get; set; } = "";
     public string? Reason { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ExpiresAt { get; set; }
-    /// <summary>Set once the email code is verified; lets the person pick another time after a conflict without a new code.</summary>
+    /// <summary>Legacy, no longer written: set when online bookings were confirmed by an emailed code (until December 2026).</summary>
     public DateTimeOffset? VerifiedAt { get; set; }
     /// <summary>Set on confirmation: makes confirmation idempotent.</summary>
     public Guid? AppointmentId { get; set; }

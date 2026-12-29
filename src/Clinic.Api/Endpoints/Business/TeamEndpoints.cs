@@ -75,7 +75,7 @@ public static class TeamEndpoints
             {
                 if (!Validation.TryTime(body.LeftAt, out var left)) return Say.Field("leftAt", "You forgot to clock out that day. Enter the time you left.");
                 var at = time.ToUtc(day, left);
-                if (at <= e.In) return Say.Field("leftAt", $"This must be after {time.Time(e.In)}, when you clocked in.");
+                if (at <= e.In) return Say.Field("leftAt", $"This must be after {time.ClockWords(e.In)}, when you clocked in.");
                 db.AttendanceChanges.Add(new AttendanceChange { EntryId = e.Id, OldIn = e.In, NewIn = e.In, NewOut = at, Reason = "Forgot to clock out; time entered by the person", By = me, At = time.UtcNow });
                 (e.Out, e.Corrected) = (at, true);
             }

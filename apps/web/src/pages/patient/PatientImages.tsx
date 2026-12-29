@@ -18,7 +18,6 @@ export function PatientImagesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Shared by your dentist"
         title="My images"
         subtitle="X-rays and photos your dentist chose to show you, with a note about each."
         actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />}

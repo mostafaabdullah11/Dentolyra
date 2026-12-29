@@ -8,7 +8,7 @@ import { CheckboxField, TextareaField, TextField } from '../../components/ui/Fie
 import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
-import { formApi, type HealthAnswers, type PatientFormFull } from '../../data/care';
+import { formApi, formTitle, type HealthAnswers, type PatientFormFull } from '../../data/care';
 import { formatInstant } from '../../data/clinicClock';
 import { formatDate } from '../../data/dates';
 import { portalApi } from '../../data/endpoints';
@@ -28,7 +28,6 @@ export function PatientFormsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Before your visit"
         title="Forms"
         subtitle="Fill in what the clinic asked for, at home and in your own time."
         actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />}
@@ -61,7 +60,7 @@ function FormsOf({ patientId, self, patientName }: { patientId: string; self: bo
                   {d.toDo.map((f) => (
                     <li key={f.id} className="list__item">
                       <div>
-                        <div className="list__title">{f.kind === 'Health' ? 'Health questions' : (language() === 'ar' && f.titleArabic) || f.title}</div>
+                        <div className="list__title">{f.kind === 'Health' ? 'Health questions' : formTitle(f)}</div>
                         <div className="list__meta">Asked on {formatDate(f.askedOn)}</div>
                       </div>
                       <Button size="sm" onClick={() => setOpen(f.kind === 'Health' ? { kind: 'health', formId: f.id } : { kind: 'sign', id: f.id })}>
@@ -80,7 +79,7 @@ function FormsOf({ patientId, self, patientName }: { patientId: string; self: bo
                   {d.done.map((f) => (
                     <li key={f.id} className="list__item">
                       <div>
-                        <div className="list__title">{f.kind === 'Health' ? 'Health questions' : (language() === 'ar' && f.titleArabic) || f.title}</div>
+                        <div className="list__title">{f.kind === 'Health' ? 'Health questions' : formTitle(f)}</div>
                         <div className="list__meta">
                           {formatDate(f.sentOn)} · {f.signerName}
                         </div>
@@ -351,7 +350,7 @@ function ViewForm({ id, onClose, onChanged }: { id: string; onClose: () => void;
       open
       wide
       onClose={onClose}
-      title={f?.kind === 'Health' ? 'Health questions' : (f?.consent?.title ?? 'Form')}
+      title={f?.kind === 'Health' ? 'Health questions' : f?.consent ? formTitle(f.consent) : 'Form'}
       footer={
         <>
           {canWithdraw && !asking && (

@@ -14,9 +14,10 @@ import { formatDate } from '../../data/dates';
 import { manageApi, monthLabel, reportsApi, type Expense, type Overview } from '../../data/business';
 import { amountProblem, formatMoney, fromCents, newRequestId, parseMoney } from '../../lib/money';
 import { useAsync } from '../../lib/useAsync';
+import { attentionItems } from './attention';
 import { BusyHeatmap, MonthBars } from './Charts';
+import { FiguresTable } from './FiguresTable';
 import { Money, MoneyField, MonthNav, problemOf, ReasonDialog, useBase, useBusinessOptions, useTab } from './common';
-import { ScrollBox } from '../../components/ui/ScrollBox';
 
 /** Branch filter shown only when the practice has more than one branch. */
 function BranchFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -42,7 +43,7 @@ export function ManagerOverviewPage() {
   const state = useAsync(() => reportsApi.overview(branchId || undefined), [branchId], { keepPrevious: true });
   return (
     <>
-      <PageHeader eyebrow="Practice management" title="Today at the clinic" subtitle="Money, work waiting and anything that needs attention. All amounts in EGP." actions={<BranchFilter value={branchId} onChange={setBranchId} />} />
+      <PageHeader title="Today at the clinic" subtitle="Money, work waiting and anything that needs attention. All amounts in EGP." actions={<BranchFilter value={branchId} onChange={setBranchId} />} />
       <Async state={state} loadingLabel="Loading the overview">
         {(o) => <OverviewBody o={o} />}
       </Async>
@@ -52,31 +53,14 @@ export function ManagerOverviewPage() {
 
 function OverviewBody({ o }: { o: Overview }) {
   const base = useBase();
-  const a = o.attention;
-  type Item = { show: boolean; tone: 'danger' | 'warning' | 'info'; text: ReactNode; to: string; action: string };
-  const all: Item[] = [
-    { show: a.equipmentOut > 0, tone: 'danger', text: `${a.equipmentOut} piece${a.equipmentOut === 1 ? '' : 's'} of equipment out of service`, to: `${base}/supplies?tab=equipment`, action: 'Equipment' },
-    { show: a.stockExpired > 0, tone: 'danger', text: `${a.stockExpired} stock item${a.stockExpired === 1 ? '' : 's'} with expired batches to discard`, to: `${base}/supplies`, action: 'Stock' },
-    { show: a.unbilled > 0, tone: 'warning', text: `${a.unbilled} finished treatment${a.unbilled === 1 ? '' : 's'} not billed yet (${formatMoney(a.unbilledAmount)} at list price)`, to: `${base}/billing`, action: 'To bill' },
-    { show: a.unpriced > 0, tone: 'warning', text: `${a.unpriced} treatment${a.unpriced === 1 ? '' : 's'} ${a.unpriced === 1 ? 'has' : 'have'} no price, so ${a.unpriced === 1 ? 'it' : 'they'} cannot be billed`, to: `${base}/settings`, action: 'Prices' },
-    { show: a.lateInstallments > 0, tone: 'warning', text: `${a.lateInstallments} late installment${a.lateInstallments === 1 ? '' : 's'}, ${formatMoney(a.lateInstallmentsAmount)}`, to: `${base}/billing?tab=plans`, action: 'Installments' },
-    { show: a.claimsToSend > 0, tone: 'info', text: `${a.claimsToSend} insurance claim${a.claimsToSend === 1 ? '' : 's'} to send`, to: `${base}/insurance?tab=toSend`, action: 'Claims' },
-    { show: a.claimsLate > 0, tone: 'warning', text: `${a.claimsLate} insurer payment${a.claimsLate === 1 ? '' : 's'} late`, to: `${base}/insurance?tab=late`, action: 'Claims' },
-    { show: a.labLate > 0, tone: 'warning', text: `${a.labLate} lab order${a.labLate === 1 ? '' : 's'} late`, to: `${base}/supplies?tab=lab`, action: 'Lab work' },
-    { show: a.sporeTests > 0, tone: 'info', text: `${a.sporeTests} spore test result${a.sporeTests === 1 ? '' : 's'} to record`, to: `${base}/supplies?tab=sterilization`, action: 'Sterilisation' },
-    { show: a.stockLow > 0, tone: 'info', text: `${a.stockLow} stock item${a.stockLow === 1 ? '' : 's'} running low`, to: `${base}/supplies`, action: 'Stock' },
-    { show: a.stockExpiring > 0, tone: 'info', text: `${a.stockExpiring} stock item${a.stockExpiring === 1 ? '' : 's'} expire${a.stockExpiring === 1 ? 's' : ''} within 60 days`, to: `${base}/supplies`, action: 'Stock' },
-    { show: a.equipmentService > 0, tone: 'info', text: `${a.equipmentService} service visit${a.equipmentService === 1 ? '' : 's'} due soon or overdue`, to: `${base}/supplies?tab=equipment`, action: 'Equipment' },
-    { show: a.forgottenClockOuts > 0, tone: 'info', text: `${a.forgottenClockOuts} forgotten clock-out${a.forgottenClockOuts === 1 ? '' : 's'}`, to: `${base}/team-pay`, action: 'Hours' },
-  ];
-  const items = all.filter((i) => i.show);
+  const items = attentionItems(o.attention, base);
   return (
     <>
       <div className="stats">
-        <StatCard label="Received today" value={formatMoney(o.received)} icon="wallet" />
-        <StatCard label="Received this month" value={formatMoney(o.receivedMonth)} hint={`Charged this month ${formatMoney(o.chargedMonth)}`} />
-        <StatCard label="Patients owe" value={formatMoney(o.owed)} hint={o.credit > 0 ? `Credit held ${formatMoney(o.credit)}` : undefined} />
-        <StatCard label="Insurers owe" value={formatMoney(o.insurerOwed)} icon="shield" />
+        <StatCard label="Received today" value={formatMoney(o.received)} hint="From patients and insurers" icon="wallet" />
+        <StatCard label="Received this month" value={formatMoney(o.receivedMonth)} hint={`Charged this month ${formatMoney(o.chargedMonth)}`} icon="chart" />
+        <StatCard label="Patients owe" value={formatMoney(o.owed)} hint={o.credit > 0 ? `Credit held ${formatMoney(o.credit)}` : 'On issued invoices'} icon="receipt" />
+        <StatCard label="Insurers owe" value={formatMoney(o.insurerOwed)} hint="On issued invoices" icon="shield" />
       </div>
       <div className="grid-main">
         <Card title="Needs attention" subtitle={items.length === 0 ? undefined : 'Most urgent first.'}>
@@ -86,7 +70,7 @@ function OverviewBody({ o }: { o: Overview }) {
             <ul className="attention-list">
               {items.map((i, n) => (
                 <li key={n}>
-                  <Badge tone={i.tone}>{i.tone === 'danger' ? 'Now' : i.tone === 'warning' ? 'Soon' : 'Check'}</Badge>
+                  <Badge tone={i.tone}>{i.tone === 'danger' ? 'Now' : i.tone === 'warning' ? 'Soon' : 'To check'}</Badge>
                   <span>{i.text}</span>
                   <Link to={i.to}>{i.action}</Link>
                 </li>
@@ -159,7 +143,6 @@ export function ExpensesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Expenses"
         title="Clinic expenses"
         subtitle="Rent, supplies, salaries paid outside payroll and other costs. A wrong entry is cancelled with a reason, never deleted."
         actions={
@@ -187,8 +170,8 @@ export function ExpensesPage() {
                 rowKey={(e) => e.id}
                 empty={<EmptyState title="No expenses this month" compact />}
                 columns={[
-                  { key: 'n', header: 'Number', kind: 'primary', render: (e) => (e.cancelled ? <s>{e.number}</s> : e.number) },
-                  { key: 'd', header: 'Paid on', render: (e) => formatDate(e.paidOn) },
+                  { key: 'n', header: 'Number', kind: 'primary', render: (e) => <span className="nowrap">{e.cancelled ? <s>{e.number}</s> : e.number}</span> },
+                  { key: 'd', header: 'Paid on', render: (e) => <span className="nowrap">{formatDate(e.paidOn)}</span> },
                   { key: 'c', header: 'Category', render: (e) => e.category },
                   { key: 'w', header: 'What', render: (e) => `${e.description}${e.paidTo ? ` · ${e.paidTo}` : ''}` },
                   { key: 'a', header: 'Amount', render: (e) => <Money value={e.amount} /> },
@@ -332,14 +315,14 @@ export function ReportsPage() {
   ];
   return (
     <>
-      <PageHeader eyebrow="Reports" title="Reports" subtitle="Money is counted when it is received or paid (cash basis). Exports are recorded in the activity log." actions={<BranchFilter value={branchId} onChange={setBranchId} />} />
+      <PageHeader title="Reports" subtitle="Money is counted when it is received or paid (cash basis). Exports are recorded in the activity log." actions={<BranchFilter value={branchId} onChange={setBranchId} />} />
       <div className="tabs-row">
         <Segmented
           label="Report"
           value={section}
           onChange={setSection}
           options={[
-            { value: 'finance', label: 'Money' },
+            { value: 'finance', label: 'Finance' },
             { value: 'owed', label: 'Who owes' },
             { value: 'operations', label: 'Clinic activity' },
           ]}
@@ -347,7 +330,7 @@ export function ReportsPage() {
       </div>
       {section !== 'owed' && (
         <Card>
-          <div className="row row--end">
+          <div className="row row--end date-range">
             <TextField label="From" type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} />
             <TextField label="To" type="date" value={range.to} min={range.from} max={today} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} />
             {presets.map((p) => (
@@ -382,56 +365,29 @@ function FinanceReportView({ from, to, branchId }: { from: string; to: string; b
           <div className="stats">
             <StatCard label="Received" value={formatMoney(r.received)} hint={r.fromInsurers ? `${formatMoney(r.fromInsurers)} from insurers` : undefined} icon="wallet" />
             <StatCard label="Spent" value={formatMoney(r.expenses + r.payroll)} hint={`Expenses ${formatMoney(r.expenses)} · pay ${formatMoney(r.payroll)}`} icon="receipt" />
-            <StatCard label="Result" value={formatMoney(r.result)} hint="Received minus spent" />
-            <StatCard label="Charged" value={formatMoney(r.charged)} hint={r.corrections ? `Invoices ${formatMoney(r.invoiced)} · corrections ${formatMoney(r.corrections)}` : undefined} />
+            <StatCard label="Result" value={formatMoney(r.result)} hint="Received minus spent" icon="activity" />
+            <StatCard label="Charged" value={formatMoney(r.charged)} hint={r.corrections ? `Invoices ${formatMoney(r.invoiced)} · corrections ${formatMoney(r.corrections)}` : 'Invoices minus corrections'} icon="calendar" />
           </div>
           <Card title="Per month" subtitle="Charged = invoices minus corrections. Spent = expenses plus pay paid out." actions={<ExportLink kind="ledger" from={from} to={to} branchId={branchId}>Money history (CSV)</ExportLink>}>
             <MonthBars rows={r.months} />
           </Card>
           <div className="grid-2">
             <Card title="Received by method">
-              <SimpleTable caption="Received by method" rows={r.methods.map((m) => [m.method, formatMoney(m.total)])} head={['Method', 'Net received']} />
+              <FiguresTable caption="Received by method" rows={r.methods.map((m) => [m.method, formatMoney(m.total)])} head={['Method', 'Net received']} />
             </Card>
             <Card title="Expenses by category" actions={<ExportLink kind="expenses" from={from} to={to} branchId={branchId}>Expenses (CSV)</ExportLink>}>
-              <SimpleTable caption="Expenses by category" rows={r.categories.map((c) => [c.category, formatMoney(c.total)])} head={['Category', 'Spent']} />
+              <FiguresTable caption="Expenses by category" rows={r.categories.map((c) => [c.category, formatMoney(c.total)])} head={['Category', 'Spent']} />
             </Card>
             <Card title="By doctor" subtitle="Received = money paid on each doctor's invoice lines (the commission base).">
-              <SimpleTable caption="Money by doctor" rows={r.doctors.map((d) => [d.name, formatMoney(d.charged), formatMoney(d.received)])} head={['Doctor', 'Charged', 'Received']} />
+              <FiguresTable caption="Money by doctor" rows={r.doctors.map((d) => [d.name, formatMoney(d.charged), formatMoney(d.received)])} head={['Doctor', 'Charged', 'Received']} />
             </Card>
             <Card title="Most billed work" subtitle={r.discounts ? `Discounts given: ${formatMoney(r.discounts)}` : undefined}>
-              <SimpleTable caption="Most billed work" rows={r.work.map((w) => [w.description, String(w.quantity), formatMoney(w.total)])} head={['Work', 'Times', 'Total']} />
+              <FiguresTable caption="Most billed work" rows={r.work.map((w) => [w.description, String(w.quantity), formatMoney(w.total)])} head={['Work', 'Times', 'Total']} />
             </Card>
           </div>
         </>
       )}
     </Async>
-  );
-}
-
-function SimpleTable({ caption, head, rows }: { caption: string; head: string[]; rows: string[][] }) {
-  if (rows.length === 0) return <p className="muted">Nothing in this period.</p>;
-  return (
-    <ScrollBox label={caption}>
-      <table className="table">
-        <caption className="visually-hidden">{caption}</caption>
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h} scope="col">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((c, j) => (j === 0 ? <th key={j} scope="row">{c}</th> : <td key={j}>{c}</td>))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollBox>
   );
 }
 
@@ -461,7 +417,7 @@ function OwedReportView({ branchId }: { branchId: string }) {
             />
           </Card>
           <Card title="Insurers who owe">
-            <SimpleTable caption="Insurers who owe" rows={r.insurers.map((i) => [i.company, formatMoney(i.days30), formatMoney(i.days60), formatMoney(i.days90), formatMoney(i.older), formatMoney(i.total)])} head={['Insurer', 'Up to 30 days', '31–60', '61–90', 'Older', 'Total']} />
+            <FiguresTable caption="Insurers who owe" rows={r.insurers.map((i) => [i.company, formatMoney(i.days30), formatMoney(i.days60), formatMoney(i.days90), formatMoney(i.older), formatMoney(i.total)])} head={['Insurer', 'Up to 30 days', '31–60', '61–90', 'Older', 'Total']} />
           </Card>
         </>
       )}
@@ -478,7 +434,7 @@ function OperationsReportView({ from, to, branchId }: { from: string; to: string
         <>
           <div className="stats">
             <StatCard label="Appointments" value={r.appointments} hint={`${r.completed} finished · ${r.cancelled} cancelled · ${r.online} booked online`} icon="calendar" />
-            <StatCard label="Did not come" value={r.noShowRate === null ? '—' : `${r.noShowRate}%`} hint={`${r.noShow} of the past appointments`} />
+            <StatCard label="Did not come" value={r.noShowRate === null ? '—' : `${r.noShowRate}%`} hint={`${r.noShow} of the past appointments`} icon="calendarOff" />
             <StatCard label="Waiting time" value={minutes(r.wait.median)} hint={r.wait.measured ? `Middle value of ${r.wait.measured}; 9 in 10 waited at most ${minutes(r.wait.p90)}` : 'Not measured yet'} icon="clock" />
             <StatCard label="New patients" value={r.newPatients} hint={r.visit.median !== null ? `Visits take about ${minutes(r.visit.median)}` : undefined} icon="users" />
           </div>
@@ -487,13 +443,13 @@ function OperationsReportView({ from, to, branchId }: { from: string; to: string
           </Card>
           <div className="grid-2">
             <Card title="Doctors' time" subtitle="Booked hours against the hours in their weekly schedule, minus time off.">
-              <SimpleTable caption="Doctor time use" rows={r.doctors.map((d) => [d.name, String(d.appointments), `${d.bookedHours} h`, `${d.openHours} h`, d.used === null ? '—' : `${d.used}%`])} head={['Doctor', 'Visits', 'Booked', 'Open', 'Used']} />
+              <FiguresTable caption="Doctor time use" rows={r.doctors.map((d) => [d.name, String(d.appointments), `${d.bookedHours} h`, `${d.openHours} h`, d.used === null ? '—' : `${d.used}%`])} head={['Doctor', 'Visits', 'Booked time', 'Open time', 'Share used']} />
             </Card>
             <Card title="Services">
-              <SimpleTable caption="Services booked" rows={r.services.map((s) => [s.service, String(s.count)])} head={['Service', 'Booked']} />
+              <FiguresTable caption="Services booked" rows={r.services.map((s) => [s.service, String(s.count)])} head={['Service', 'Booked']} />
             </Card>
             <Card title="Labs" subtitle="Work back in this period.">
-              <SimpleTable caption="Labs" rows={r.labs.map((l) => [l.lab, String(l.count), `${l.onTime} of ${l.count}`, String(l.returns)])} head={['Lab', 'Back', 'On time', 'Sent back']} />
+              <FiguresTable caption="Labs" rows={r.labs.map((l) => [l.lab, String(l.count), `${l.onTime} of ${l.count}`, String(l.returns)])} head={['Lab', 'Work back', 'On time', 'Sent back']} />
             </Card>
             <Card title="Sterilisation">
               <p>

@@ -71,7 +71,7 @@ test('doctor workspace and patient record', async ({ page }) => {
   await staffSignIn(page, LAYLA);
   const maya = (await (await page.request.get('/api/doctor/patients?q=P-1001')).json())[0].patient.id as string;
   const views = ['timeline', 'chart', 'perio', 'specialty', 'visits', 'plans', 'images', 'scans'].map((v) => `/doctor/patients/${maya}?view=${v}`);
-  await walk(page, ['/doctor', '/doctor/patients', '/doctor/schedule', '/doctor/follow-ups', '/doctor/messages', '/doctor/templates', '/doctor/team', '/doctor/terminology', '/doctor/consent-forms', '/doctor/audit', '/doctor/account', ...views]);
+  await walk(page, ['/doctor', '/doctor/patients', '/doctor/schedule', '/doctor/follow-ups', '/doctor/messages', '/doctor/medicines', '/doctor/medicines?tab=lookup&drug=ibuprofen', '/doctor/templates', '/doctor/team', '/doctor/terminology', '/doctor/consent-forms', '/doctor/audit', '/doctor/account', ...views]);
 });
 
 test('reception desk', async ({ page }) => {
@@ -88,7 +88,7 @@ test('practice management', async ({ page }) => {
 
 test('patient portal', async ({ page, request }) => {
   test.setTimeout(120_000);
-  await patientSignIn(page, request, 'maya@example.test');
+  await patientSignIn(page, 'maya@example.test');
   await walk(page, ['', '/appointments', '/messages', '/forms', '/care-plan', '/images', '/prescriptions', '/bills', '/profile', '/book'].map((p) => `/patient${p}`));
 });
 
@@ -113,7 +113,7 @@ test('dark theme: every role, the same WCAG checks', async ({ page, request }) =
   await darkWalk(page, ['/', '/book', '/sign-in']);
   await staffSignIn(page, LAYLA);
   const maya = (await (await page.request.get('/api/doctor/patients?q=P-1001')).json())[0].patient.id as string;
-  await darkWalk(page, ['/doctor', '/doctor/patients', '/doctor/schedule', ...['timeline', 'chart', 'perio', 'plans', 'images'].map((v) => `/doctor/patients/${maya}?view=${v}`)]);
+  await darkWalk(page, ['/doctor', '/doctor/patients', '/doctor/schedule', '/doctor/medicines', '/doctor/medicines?tab=lookup&drug=ibuprofen', ...['timeline', 'chart', 'perio', 'plans', 'images'].map((v) => `/doctor/patients/${maya}?view=${v}`)]);
   await signOut(page);
   await staffSignIn(page, SARA);
   await darkWalk(page, ['/reception', '/reception/calendar', '/reception/check-in', '/reception/billing']);
@@ -121,7 +121,7 @@ test('dark theme: every role, the same WCAG checks', async ({ page, request }) =
   await staffSignIn(page, MONA);
   await darkWalk(page, ['/manager', '/manager/reports', '/manager/supplies', '/manager/settings']);
   await signOut(page);
-  await patientSignIn(page, request, 'maya@example.test');
+  await patientSignIn(page, 'maya@example.test');
   await darkWalk(page, ['/patient', '/patient/appointments', '/patient/care-plan', '/patient/bills']);
 });
 
