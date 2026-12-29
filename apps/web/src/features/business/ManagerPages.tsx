@@ -1,3 +1,5 @@
+import { overviewFor } from './overview';
+import { useAuth } from '../../auth/AuthContext';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonClass } from '../../components/ui/Button';
@@ -40,23 +42,24 @@ function BranchFilter({ value, onChange }: { value: string; onChange: (v: string
 
 export function ManagerOverviewPage() {
   const [branchId, setBranchId] = useState('');
-  const state = useAsync(() => reportsApi.overview(branchId || undefined), [branchId], { keepPrevious: true });
+  const { session } = useAuth();
+  const state = useAsync(() => overviewFor(session, branchId), [session, branchId]);
   return (
     <>
       <PageHeader title="Today at the clinic" subtitle="Money, work waiting and anything that needs attention. All amounts in EGP." actions={<BranchFilter value={branchId} onChange={setBranchId} />} />
       <Async state={state} loadingLabel="Loading the overview">
-        {(o) => <OverviewBody o={o} />}
+        {(o) => <OverviewBody o={o} branchId={branchId} />}
       </Async>
     </>
   );
 }
 
-function OverviewBody({ o }: { o: Overview }) {
+function OverviewBody({ o, branchId }: { o: Overview; branchId: string }) {
   const base = useBase();
-  const items = attentionItems(o.attention, base);
+  const items = attentionItems(o.attention, base, branchId);
   return (
     <>
-      <div className="stats">
+      <div className="stats stats--finance">
         <StatCard label="Received today" value={formatMoney(o.received)} hint="From patients and insurers" icon="wallet" />
         <StatCard label="Received this month" value={formatMoney(o.receivedMonth)} hint={`Charged this month ${formatMoney(o.chargedMonth)}`} icon="chart" />
         <StatCard label="Patients owe" value={formatMoney(o.owed)} hint={o.credit > 0 ? `Credit held ${formatMoney(o.credit)}` : 'On issued invoices'} icon="receipt" />
@@ -339,6 +342,7 @@ export function ReportsPage() {
               </Button>
             ))}
           </div>
+          <p className="field__hint range-caption">{formatDate(range.from)} – {formatDate(range.to)}</p>
         </Card>
       )}
       {section === 'finance' && <FinanceReportView from={range.from} to={range.to} branchId={branchId} />}

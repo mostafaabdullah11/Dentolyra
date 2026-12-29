@@ -84,7 +84,8 @@ public static class DrugEndpoints
         }).RequireRateLimiting("search");
 
         // What needs the doctor's eye: safety prompts of today's patients who are still to be seen, visits left unsigned, health answers to read.
-        g.MapGet("/alerts", async (HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        // For the clinical lead also what does not work in the clinic itself (email, backups).
+        g.MapGet("/alerts", async (HttpContext http, ClinicDbContext db, ClinicTime time, IEmailSender email, ClinicBackups backups, CancellationToken ct) =>
         {
             var doctorId = http.User.DoctorId();
             var (start, end) = time.DayRange(time.Today);
@@ -110,7 +111,8 @@ public static class DrugEndpoints
             var mine = Clinical.AccessiblePatients(db, doctorId, time.UtcNow).Select(p => p.Id);
             var forms = await db.PatientForms.AsNoTracking().Where(f => f.Kind == FormKind.Health && f.SubmittedAt != null && f.ReviewedAt == null && mine.Contains(f.PatientId))
                 .OrderBy(f => f.SubmittedAt).Take(20).Select(f => new { f.Id, f.PatientId, name = f.Patient.FullName, sentAt = f.SubmittedAt }).ToListAsync();
-            return Results.Ok(new { patients, unsigned, forms });
+            var clinic = http.User.HasClaim(ClinicClaims.CanProvision, "true") ? await OperationsEndpoints.ProblemsAsync(db, time, email, backups, ct) : [];
+            return Results.Ok(new { patients, unsigned, forms, clinic });
         });
 
         return app;

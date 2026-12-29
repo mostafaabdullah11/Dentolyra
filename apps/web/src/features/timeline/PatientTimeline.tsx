@@ -125,7 +125,7 @@ function TimelineItem({ e, focused }: { e: TimelineEvent; focused: boolean }) {
   const meta = TIMELINE_TYPES[e.type];
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (focused) ref.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    if (focused) ref.current?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }, [focused]);
   return (
     <li ref={ref} className={`timeline-u__event timeline-u__event--${e.tone ?? 'neutral'}${focused ? ' is-focused' : ''}`} aria-current={focused || undefined}>

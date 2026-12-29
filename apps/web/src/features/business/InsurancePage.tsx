@@ -69,17 +69,29 @@ export function InsurancePage() {
               columns={[
                 {
                   key: 'n',
-                  header: 'Claim',
+                  header: 'Claim and invoice',
                   kind: 'primary',
                   render: (c) => (
-                    <Button variant="link" onClick={() => setOpen(c.id)}>
-                      {c.number}
-                    </Button>
+                    <>
+                      <Button variant="link" onClick={() => setOpen(c.id)}>
+                        {c.number}
+                      </Button>
+                      <Link className="nowrap block muted" to={`${base}/billing/invoices/${c.invoiceId}`}>
+                        {c.invoiceNumber}
+                      </Link>
+                    </>
                   ),
                 },
-                { key: 'p', header: 'Patient', render: (c) => <Link to={`${base}/billing/patients/${c.patient.id}`}>{c.patient.fullName}</Link> },
-                { key: 'c', header: 'Insurer', render: (c) => c.company },
-                { key: 'i', header: 'Invoice', render: (c) => <Link className="nowrap" to={`${base}/billing/invoices/${c.invoiceId}`}>{c.invoiceNumber}</Link> },
+                {
+                  key: 'p',
+                  header: 'Patient and insurer',
+                  render: (c) => (
+                    <>
+                      <Link to={`${base}/billing/patients/${c.patient.id}`}>{c.patient.fullName}</Link>
+                      <span className="muted block">{c.company}</span>
+                    </>
+                  ),
+                },
                 { key: 'a', header: 'Claimed', render: (c) => <Money value={c.amount} /> },
                 { key: 'o', header: 'Still owed', render: (c) => (c.owed > 0 ? <Money value={c.owed} strong /> : '—') },
                 { key: 'd', header: 'Pay by', render: (c) => (c.dueOn ? c.late ? <Badge tone="danger">{formatDate(c.dueOn)} · late</Badge> : formatDate(c.dueOn) : '—') },

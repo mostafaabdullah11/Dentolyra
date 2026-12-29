@@ -5,7 +5,7 @@ services:
     image: postgres:17-alpine
     container_name: dental-clinic-postgres
     environment:
-      POSTGRES_DB: dental_clinic_dev
+      POSTGRES_DB: dental_clinic_demo
       POSTGRES_USER: dental_clinic
       POSTGRES_PASSWORD: dental_clinic_dev_only
     ports:
@@ -13,7 +13,7 @@ services:
     volumes:
       - dental_clinic_pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dental_clinic -d dental_clinic_dev"]
+      test: ["CMD-SHELL", "pg_isready -U dental_clinic -d dental_clinic_demo"]
       interval: 5s
       retries: 10
 

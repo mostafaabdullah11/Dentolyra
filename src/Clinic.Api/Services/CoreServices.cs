@@ -30,29 +30,19 @@ public static class AuditLog
 }
 
 // ============================================================================
-// Email (the provider is configuration, not code: see Email.cs)
+// Email (the clinic's own mailbox is connected in the app: see ClinicMail.cs; other providers are configuration: see Email.cs)
 // ============================================================================
 
 public sealed record EmailMessage(string To, string Subject, string Body, DateTimeOffset SentAt);
 
 public interface IEmailSender
 {
-    /// <summary>False when no provider is configured: features that need email (one-time codes) report 503 instead of pretending.</summary>
+    /// <summary>False while no email is set up: features that need it (one-time codes) report 503 instead of pretending.</summary>
     bool IsConfigured => true;
+    /// <summary>False for an address that can never receive anything, such as the invented ones of the demo.</summary>
+    bool CanReach(string address) => true;
     /// <summary>Throws <see cref="EmailDeliveryException"/> when the provider could not accept the message.</summary>
     Task SendAsync(string to, string subject, string body);
-}
-
-/// <summary>Used when no provider is configured: sends nothing (OTP sign-in unavailable) and logs without content.</summary>
-public sealed class UnconfiguredEmailSender(ILogger<UnconfiguredEmailSender> log) : IEmailSender
-{
-    public bool IsConfigured => false;
-
-    public Task SendAsync(string to, string subject, string body)
-    {
-        log.LogWarning("No email provider configured; message '{Subject}' was not sent.", subject);
-        throw new EmailDeliveryException("Email delivery is not configured on this server.");
-    }
 }
 
 // ============================================================================
@@ -101,16 +91,8 @@ public sealed class OtpService(ClinicDbContext db, IEmailSender email, ClinicTim
         db.OtpChallenges.Add(challenge);
         await db.SaveChangesAsync();
 
-        var subject = purpose switch
-        {
-            OtpPurpose.StaffReset => "Reset your Dental Clinic staff password",
-            _ => "Your Dental Clinic sign-in code",
-        };
-        try
-        {
-            await email.SendAsync(emailAddress, subject,
-                $"Your one-time code is {code}. It expires in {_o.LifetimeMinutes} minutes and can be used once. If you did not request it, ignore this email.");
-        }
+        var (subject, body) = Letters.Code(purpose, code, _o.LifetimeMinutes);
+        try { await email.SendAsync(emailAddress, subject, body); }
         catch (Exception ex)
         {
             // A code nobody received must not stay usable.

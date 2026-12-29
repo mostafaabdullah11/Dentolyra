@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Data;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Npgsql;
 
@@ -95,6 +96,9 @@ public sealed class BackupService(string connectionString, string? pgBin = null,
         using var plain = EncryptedArchive.Decrypt(file, passphrase);
         return ReadManifest(plain);
     }
+
+    /// <summary>For a copy that is only restored to be compared. The time alone is not enough: two clinics on one server can do this in the same second.</summary>
+    public static string ScratchName() => $"dental_clinic_verify_{DateTime.UtcNow:yyyyMMddHHmmss}_{RandomNumberGenerator.GetHexString(6, lowercase: true)}";
 
     static BackupManifest ReadManifest(Stream plain)
     {

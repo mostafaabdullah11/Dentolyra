@@ -1,5 +1,6 @@
-import { lazy, Suspense } from 'react';
-import { Outlet, ScrollRestoration, type RouteObject } from 'react-router';
+import { lazy, Suspense, useEffect } from 'react';
+import { Outlet, ScrollRestoration, useLocation, type RouteObject } from 'react-router';
+import { known } from './i18n/text';
 import { LoadingState } from './components/ui/States';
 import { RequireRole } from './auth/RequireRole';
 import type { Role } from './auth/roles';
@@ -84,7 +85,23 @@ function workspace(role: Role, path: string, children: RouteObject[]): RouteObje
  * scrolled out of view by the previous page), going back returns to where you were, and changing only the query
  * (e.g. the record's view tabs) keeps the position.
  */
+const publicTitles: Record<string, string> = {
+  book: 'Book a visit', verify: 'Verify a document', forbidden: 'Access denied',
+  'sign-in': 'Sign in', setup: 'Open your clinic', prescription: 'Prescription', visit: 'Visit summary',
+  plan: 'Treatment plan', perio: 'Periodontal chart', explanation: 'Explanation',
+  invoice: 'Invoice', receipt: 'Receipt', lab: 'Lab slip', payslip: 'Payslip',
+};
+
 function RootLayout() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    const [, area, page] = pathname.split('/');
+    if (['doctor', 'patient', 'reception', 'manager'].includes(area)) return;
+    const name = area === 'sign-in' && new URLSearchParams(search).get('as') === 'patient'
+      ? 'Patient sign-in'
+      : publicTitles[area === 'print' ? page : area] ?? 'Page not found';
+    document.title = area ? `${known(name)} · Dentolyra` : 'Dentolyra';
+  }, [pathname, search]);
   return (
     <>
       <ScrollRestoration getKey={(location) => location.pathname} />
@@ -110,6 +127,7 @@ export const routes: RouteObject[] = [
         ],
       },
       { path: 'sign-in', element: <SignInPage /> },
+      { path: 'setup', element: staff.page('SetupPage') },
       {
         path: 'print',
         element: (
@@ -156,6 +174,7 @@ export const routes: RouteObject[] = [
         { path: 'medicines', element: doctor.page('MedicinesPage') },
         { path: 'templates', element: doctor.page('DoctorTemplatesPage'), handle: crumb('Visit templates') },
         { path: 'team', element: doctor.page('DoctorTeamPage'), handle: crumb('Clinic team') },
+        { path: 'system', element: doctor.page('DoctorSystemPage'), handle: crumb('System') },
         { path: 'audit', element: doctor.page('DoctorAuditPage'), handle: crumb('Audit log') },
         { path: 'terminology', element: doctor.page('DoctorTerminologyPage'), handle: crumb('Clinical terminology') },
         { path: 'account', element: staff.page('AccountPage'), handle: crumb('My account') },

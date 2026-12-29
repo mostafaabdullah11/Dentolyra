@@ -230,6 +230,10 @@ const ACTION_LABELS: Record<string, string> = {
 
   // The system itself
   BackupVerified: 'Made a backup and checked it',
+  RecoveryKeysSaved: 'Saved the recovery keys',
+  ClinicEmailConnected: 'Connected the clinic’s email',
+  ClinicEmailDisconnected: 'Disconnected the clinic’s email',
+  WentLive: 'Deleted the demo and started with real data',
   DemoSeeded: 'Loaded the demo data',
   DemoBusinessSeeded: 'Loaded the demo business data',
 };
@@ -257,6 +261,7 @@ const SUBJECT_LABELS: Record<string, string> = {
   LabOrder: 'Lab order',
   Leave: 'Leave',
   LedgerEntry: 'Money entry',
+  MailAccount: 'Clinic email',
   MessageThread: 'Conversation',
   OtpChallenge: 'Code by email',
   Patient: 'Patient',

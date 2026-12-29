@@ -45,6 +45,17 @@ public sealed class BusinessSettings
     public int Id { get; set; } = 1;
     /// <summary>Work finished before this day was billed outside this system and is never suggested for billing.</summary>
     public DateOnly BillingFrom { get; set; }
+    /// <summary>How this database is used: see <see cref="ClinicStage"/>.</summary>
+    public string Stage { get; set; } = ClinicStage.New;
+}
+
+/// <summary>
+/// What a clinic database is: empty, filled with the invented demo clinic (accounts with a published password), or in real use.
+/// Demo data is only ever written into a clinic without a single patient (Seeder, tools/demo-month), and one with real patients never goes back.
+/// </summary>
+public static class ClinicStage
+{
+    public const string New = "New", Demo = "Demo", Live = "Live";
 }
 
 /// <summary>Numbers on paper (INV-2026-00001) come from a locked counter row, so they have no gaps and never repeat.</summary>

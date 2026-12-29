@@ -1,3 +1,4 @@
+import { ScrollRegion } from '../../components/ui/ScrollRegion';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Button, cx } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
@@ -175,7 +176,7 @@ export function PerioChartView({ chart, onChange, previous, absent, label = 'Per
 
       {editable && <Keypad entry={entry} onKey={(k) => run(k)} />}
 
-      <div className="perio__scroll" tabIndex={0} role="region" aria-label="Periodontal chart, scrolls sideways">
+      <ScrollRegion guide={<>Scroll sideways to see all teeth.</>} className="perio__scroll" tabIndex={0} role="region" aria-label="Periodontal chart, scrolls sideways">
         <div className="perio__sheet" ref={sheet} onKeyDown={onKeyDown}>
           <p className="perio-side">{sideLabel(arch, outer)}</p>
           <SideGrid ctx={ctx} side={outer} position="outer" />
@@ -185,7 +186,7 @@ export function PerioChartView({ chart, onChange, previous, absent, label = 'Per
           <SideGrid ctx={ctx} side={inner} position="inner" />
           <p className="perio-side">{sideLabel(arch, inner)}</p>
         </div>
-      </div>
+      </ScrollRegion>
 
       {editable && (
         <p className="perio__status" aria-live="polite">

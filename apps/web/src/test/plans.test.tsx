@@ -249,6 +249,28 @@ describe('Phase 2e — accepted items in the visit and the portal', () => {
     expect(within(card).getByText('1 of 2 items done')).toBeInTheDocument();
     expect(within(card).getByText('Coming up')).toBeInTheDocument();
     expect(within(card).getByText(/^Done/)).toBeInTheDocument();
+    expect(screen.getByText('In progress')).toBeInTheDocument();
+  });
+
+  it('a plan with nothing left to do is completed, not still in progress', async () => {
+    mockApi({
+      'GET /api/portal/care': {
+        steps: [],
+        referrals: [],
+        plans: [
+          {
+            id: 'pl1', title: 'Lower left molar', notes: null, status: 'Accepted', presentedOn: '2026-12-01', decidedOn: '2026-12-01', acceptedOptionId: 'o1',
+            options: [{ id: 'o1', title: 'Save the tooth', recommended: true, benefits: null, considerations: null, items: [
+              { id: 'i1', phase: 'Disease control', procedure: 'Root canal evaluation', tooth: 36, estimatedVisits: 2, done: true, completedOn: '2026-12-02' },
+            ] }],
+          },
+        ],
+      },
+    });
+    renderApp('/patient/care-plan', fakeSession('Patient'));
+    expect(await screen.findByText('1 of 1 items done')).toBeInTheDocument();
+    expect(screen.getByText('Completed')).toBeInTheDocument();
+    expect(screen.queryByText('In progress')).not.toBeInTheDocument();
   });
 });
 

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DemoMonth</RootNamespace>
+    <AssemblyName>demo-month</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Clinic.Api\Clinic.Api.csproj" />
+    <ProjectReference Include="..\..\src\Clinic.Domain\Clinic.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Clinic.Infrastructure\Clinic.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

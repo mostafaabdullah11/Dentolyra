@@ -58,17 +58,38 @@ export function DoctorTodayPage() {
 
           return (
             <>
-              <div className="stats">
-                <StatCard label="Today's patients" value={active.length} hint="Excluding cancellations" icon="calendar" />
-                <StatCard label="Ready for you" value={ready.length} hint="Sent by reception" icon="stethoscope" />
-                <StatCard label="In the waiting room" value={waiting.length} hint="Checked in" icon="clock" />
-                <StatCard label="Upcoming" value={upcoming.length} hint="Not arrived yet" icon="users" />
+              <div className="doctor-brief">
+                <section className="next-card doctor-now" aria-labelledby="next-title">
+                  <LogoMark className="next-card__mark" />
+                  <div className="next-card__label">{next?.visitStatus === 'Draft' ? 'With you now' : 'Next patient'}</div>
+                  {next ? (
+                    <>
+                      <h2 id="next-title">{next.patientName} <bdi className="doctor-now__code">{next.patientCode}</bdi></h2>
+                      <p>
+                        {formatTime(next.time)} · {next.reason ?? next.serviceName}
+                      </p>
+                      <DoctorAppointmentAction appointment={next} size="md" />
+                    </>
+                  ) : (
+                    <>
+                      <h2 id="next-title">{waiting.length ? `${waitingInOrder(waiting)[0]!.patientName} is next` : 'No one is waiting for you'}</h2>
+                      <p>{waiting.length ? 'In the waiting room. Reception sends the patient in.' : 'Patients appear here when Reception sends them to you.'}</p>
+                    </>
+                  )}
+                </section>
+
+                <div className="stats">
+                  <StatCard label="Today's patients" value={active.length} hint="Excluding cancellations" icon="calendar" />
+                  <StatCard label="Ready for you" value={ready.length} hint="Sent by reception" icon="stethoscope" />
+                  <StatCard label="In the waiting room" value={waiting.length} hint="Checked in" icon="clock" />
+                  <StatCard label="Upcoming" value={upcoming.length} hint="Not arrived yet" icon="users" />
+                </div>
               </div>
 
               <div className="grid-main">
                 <Card title="Today's queue" subtitle="Select the right patient before opening a visit." padded={false}>
                   <div className="card__body toolbar">
-                    <SearchField label="Search patients in today's queue" placeholder="Search name, patient ID or reason" value={query} onChange={setQuery} />
+                    <SearchField label="Search patients in today's queue" placeholder="Name, ID or reason" value={query} onChange={setQuery} />
                     <Segmented
                       label="Filter by status"
                       value={filter}
@@ -106,25 +127,6 @@ export function DoctorTodayPage() {
                 </Card>
 
                 <div className="stack">
-                  <section className="next-card" aria-labelledby="next-title">
-                    <LogoMark className="next-card__mark" />
-                    <div className="next-card__label">{next?.visitStatus === 'Draft' ? 'With you now' : 'Next patient'}</div>
-                    {next ? (
-                      <>
-                        <h2 id="next-title">{next.patientName}</h2>
-                        <p>
-                          {formatTime(next.time)} · {next.reason ?? next.serviceName}
-                        </p>
-                        <DoctorAppointmentAction appointment={next} size="md" block />
-                      </>
-                    ) : (
-                      <>
-                        <h2 id="next-title">{waiting.length ? `${waitingInOrder(waiting)[0]!.patientName} is next` : 'No one is waiting for you'}</h2>
-                        <p>{waiting.length ? 'In the waiting room. Reception sends the patient in.' : 'Patients appear here when Reception sends them to you.'}</p>
-                      </>
-                    )}
-                  </section>
-
                   <Card title="Clinical reminders" headingLevel={2}>
                     <div className="stack stack--sm">
                       {allergyAlerts.map((a) => (

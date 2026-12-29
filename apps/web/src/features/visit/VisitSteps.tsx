@@ -179,7 +179,7 @@ export function DiagnosisStep({ draft, dispatch, catalog, stepHref, readOnly }: 
       <StepIntro n={3} title="Diagnosis">
         Guided, structured documentation. Select findings and assessment; add free text only when needed.
       </StepIntro>
-      <Alert tone="info">Findings and assessments are entered by you. Dental Clinic never generates a diagnosis or treatment recommendation.</Alert>
+      <Alert tone="info">Findings and assessments are entered by you. Dentolyra never generates a diagnosis or treatment recommendation.</Alert>
       <section className="subcard">
         <ChipMultiSelect label="1. Chief complaint" hint="Choose all that apply." options={labels(catalog.complaint, draft.complaints)} value={draft.complaints} onChange={(complaints) => set({ complaints })} disabled={readOnly} />
       </section>

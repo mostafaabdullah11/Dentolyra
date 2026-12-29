@@ -22,7 +22,7 @@ public sealed record AppointmentDto(
     DateTimeOffset? ArrivalReportedAt, DateTimeOffset? CheckedInAt, DateTimeOffset? WithDoctorAt, DateTimeOffset? CompletedAt, DateTimeOffset? CheckedOutAt,
     bool Urgent, int? NextVisitDays, string? Branch = null, Guid? ChairId = null, string? Chair = null, Guid? BranchId = null);
 
-public sealed record PatientSummaryDto(Guid Id, string Code, string FullName, string? DateOfBirth, string? Phone, string? Email);
+public sealed record PatientSummaryDto(Guid Id, string Code, string FullName, string? DateOfBirth, string? Phone, string? Email, bool? AppointmentEmails = null);
 
 public static class DtoMapping
 {
@@ -49,7 +49,7 @@ public static class DtoMapping
     /// <summary>Contact details only for Reception (administrative role).</summary>
     public static PatientSummaryDto ToDto(this Patient p, bool includeContact) => new(
         p.Id, p.Code, p.FullName, p.DateOfBirth?.ToString("yyyy-MM-dd"),
-        includeContact ? p.Phone : null, includeContact ? p.Email : null);
+        includeContact ? p.Phone : null, includeContact ? p.Email : null, includeContact ? p.AppointmentEmails : null);
 
     public static DoctorDto ToDto(this DoctorProfile d) => new(d.Id, d.User.FullName, d.Specialty, d.Bio);
 }

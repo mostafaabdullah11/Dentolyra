@@ -185,3 +185,27 @@ const Portal=(()=>{
   }
   return {role,dr,desk,patient,view,selected,people,names,cancel,confirm,saved,saveText,only,text,make,put,get,bind,error,dismiss,confirmBox,editForm,panel,drawVisits};
 })();
+// The compact profile link must keep its purpose when only initials are visible.
+document.querySelectorAll('a.me').forEach(link => {
+  const purpose = document.documentElement.lang === 'ar' ? 'الملف الشخصي والإعدادات' : 'Profile and settings';
+  link.querySelector('.ava')?.removeAttribute('aria-hidden');
+  const hint = document.createElement('span');
+  hint.className = 'sr';
+  hint.textContent = purpose + ' ';
+  link.prepend(hint);
+});
+document.querySelectorAll('.cwrap').forEach(chart => {
+  const ar = document.documentElement.lang === 'ar';
+  const hint = document.createElement('p');
+  hint.textContent = ar ? 'مرّر أفقيًا لعرض كل الأسنان' : 'Scroll sideways to see all teeth.';
+  hint.style.marginBlock = '0 8px';
+  chart.before(hint);
+  chart.setAttribute('role', 'region');
+  chart.setAttribute('aria-label', ar ? 'مخطط الأسنان' : 'Dental chart');
+  const update = () => {
+    hint.hidden = chart.scrollWidth <= chart.clientWidth;
+    chart.tabIndex = hint.hidden ? -1 : 0;
+  };
+  update();
+  if (window.ResizeObserver) new ResizeObserver(update).observe(chart);
+});

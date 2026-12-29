@@ -372,6 +372,14 @@ describe('Phase 7 — the patient’s record, follow-ups and printing', () => {
     expect(screen.getByRole('link', { name: 'Maya Hassan' })).toBeInTheDocument();
   });
 
+  it('shows the same step planned twice for one patient as one line', async () => {
+    const step = (stepId: string, over = {}) => ({ stepId, procedure: 'Scaling and root planing', tooth: null, patientId: 'p1', patientName: 'Maya Hassan', patientCode: 'P-1001', plannedAt: '2026-12-01T09:00:00Z', nextAppointment: null, ...over });
+    mockApi({ 'GET /api/doctor/follow-ups': { drafts: [], plannedTreatments: [step('s1'), step('s2'), step('s3', { patientId: 'p2', patientName: 'Omar Adel' }), step('s4', { procedure: 'Crown', tooth: 16 })], specialties: [] } });
+    renderApp('/doctor/follow-ups', fakeSession('Doctor'));
+    expect(await screen.findByRole('link', { name: 'Omar Adel' })).toBeInTheDocument();
+    expect(screen.getAllByText(/· /, { selector: '.list__title' }).map((e) => e.textContent)).toEqual(['Maya Hassan · Scaling and root planing ×2', 'Omar Adel · Scaling and root planing', 'Maya Hassan · Crown (tooth 16)']);
+  });
+
   it('prints a signed gum chart with the figures of both jaws and a verification code', async () => {
     const tooth = { tooth: 46, pd: [5, 3, 6, 4, 3, 5], recession: [1, 0, 2, null, null, null], bleeding: [true, false, false, false, false, false], suppuration: Array(6).fill(false), plaque: Array(6).fill(false), mobility: 1, furcation: [2, null] };
     const api = mockApi({

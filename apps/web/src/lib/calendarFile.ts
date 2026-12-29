@@ -38,17 +38,17 @@ function fold(line: string): string {
 
 /**
  * A calendar file (.ics) for one appointment, made on the device: nothing is sent anywhere. The title says only
- * "Dental Clinic appointment", because calendars are often shared; the treatment is left out on purpose.
+ * "Dentolyra appointment", because calendars are often shared; the treatment is left out on purpose.
  */
 export function calendarFile(v: CalendarVisit, start: Date = clinicInstant(v.date, v.time), now: Date = new Date()): string {
   const end = new Date(start.getTime() + v.durationMinutes * 60_000);
-  const title = t('Dental Clinic appointment');
+  const title = t('Dentolyra appointment');
   const about = t('With {0}. Reference {1}. To change or cancel it, use the patient portal before the visit starts.', v.doctorName, v.reference);
   /* i18n: as is */
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Dental Clinic//Patient portal//EN',
+    'PRODID:-//Dentolyra//Patient portal//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
@@ -74,7 +74,7 @@ export function saveCalendarFile(v: CalendarVisit) {
   const url = URL.createObjectURL(new Blob([calendarFile(v)], { type: 'text/calendar;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `dental-clinic-${v.reference}.ics`;
+  link.download = `dentolyra-${v.reference}.ics`;
   document.body.append(link);
   link.click();
   link.remove();

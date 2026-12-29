@@ -36,8 +36,8 @@ export interface SceneCallbacks {
 
 const srgb = (hex: string) => new THREE.Color(hex);
 const COL = {
-  cervical: srgb('#e2cfac'),
-  body: srgb('#f0e7d6'),
+  cervical: srgb('#e3ceae'),
+  body: srgb('#f4ebda'),
   edge: srgb('#f8f5ee'),
   pathology: srgb('#b8443a'),
   restoration: srgb('#3f73c0'),
@@ -113,20 +113,22 @@ function labelSprite(tooth: number) {
   canvas.width = canvas.height = 64;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fillStyle = 'rgba(250,252,255,0.96)';
     ctx.beginPath();
     ctx.arc(32, 32, 26, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#1d1a3a';
-    ctx.font = 'bold 26px Segoe UI, sans-serif';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(36,43,77,0.48)';
+    ctx.stroke();
+    ctx.fillStyle = '#152040';
+    ctx.font = 'bold 30px Segoe UI, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(tooth), 32, 34);
+    ctx.fillText(String(tooth), 32, 33);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }));
-  sprite.scale.set(2.7, 2.7, 1);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false }));
   sprite.renderOrder = 10;
   return sprite;
 }
@@ -154,7 +156,7 @@ export class DentalScene {
   private lower = new THREE.Group();
   private connectors: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>[] = [];
   private gums: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
-  private gumMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
+  private gumMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xe7e0e5, roughness: 0.68, metalness: 0 });
   private lesionGeometry = new THREE.SphereGeometry(1.5, 16, 12);
   private lesionMaterial = new THREE.MeshStandardMaterial({ color: COL.pathology, emissive: COL.pathology, emissiveIntensity: 0.35, transparent: true, opacity: 0.75 });
   private implantGeometry = new THREE.LatheGeometry(implantProfile().map(([r, y]) => new THREE.Vector2(r, y)), 28);
@@ -203,13 +205,16 @@ export class DentalScene {
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.55;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc9d9e0, 0.9));
-    const key = new THREE.DirectionalLight(0xffffff, 1.1);
-    key.position.set(30, 50, 90);
-    this.scene.add(key);
+    this.scene.environmentIntensity = 0.45;
+    this.scene.add(new THREE.HemisphereLight(0xfffaf5, 0xc2d5f2, 0.78));
+    const key = new THREE.DirectionalLight(0xfffaf4, 1.35);
+    key.position.set(46, 64, 78);
+    // A cool grazing light keeps the edges legible as the jaw turns.
+    const rim = new THREE.DirectionalLight(0xd3eaff, 0.76);
+    rim.position.set(-66, 34, -60);
+    this.scene.add(key, rim);
     // A soft headlight that follows the camera keeps every view (also occlusal views from below) evenly lit.
-    const head = new THREE.DirectionalLight(0xffffff, 0.9);
+    const head = new THREE.DirectionalLight(0xffffff, 0.76);
     head.position.set(0, 0.3, 1);
     this.camera.add(head);
     head.target.position.set(0, 0, -1);
@@ -289,7 +294,7 @@ export class DentalScene {
     crownGeometry.setAttribute('normal', geo.base.getAttribute('normal'));
     crownGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.base.getAttribute('position').count * 3), 3));
     crownGeometry.computeBoundingSphere();
-    const crown = new THREE.Mesh(crownGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0 }));
+    const crown = new THREE.Mesh(crownGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0 }));
     const shell = new THREE.Mesh(geo.shell, new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.05 }));
     // See-through in the roots view, so root fillings and lesions inside stay visible.
     const roots = new THREE.Mesh(geo.roots, new THREE.MeshStandardMaterial({ color: COL.root, roughness: 0.7, transparent: true, opacity: 0.5, depthWrite: false }));
@@ -308,8 +313,8 @@ export class DentalScene {
     tilt.add(crown, shell, roots, canals, implant, lesions);
 
     const label = labelSprite(p.tooth);
-    const h = p.spec.crownHeight;
-    label.position.set(0, (p.arch === 'upper' ? -1 : 1) * h * 0.55, p.spec.depth / 2 + 2.8);
+    // Anchor the FDI disc beyond the crown so it cannot obscure a finding on small screens.
+    label.position.set(0, (p.arch === 'upper' ? 1 : -1) * 3.8, p.spec.depth / 2 + 2.8);
     label.userData.tooth = p.tooth;
     root.add(label);
 
@@ -538,10 +543,14 @@ export class DentalScene {
 
   /* ---------- camera ---------- */
 
+  private fitScale(aspect: number) {
+    return Math.max(1, 1.47 / aspect);
+  }
+
   private viewPose(name: ViewName) {
     const b = this.arrangement?.arches.upper.b ?? 36;
     const zMid = -b * 0.42;
-    const d = (60 + b * 0.55) * Math.max(1, 1.4 / this.camera.aspect); // portrait canvases step back to fit the arch width
+    const d = (60 + b * 0.55) * this.fitScale(this.camera.aspect); // portrait canvases step back to fit the arch width
     const target = new THREE.Vector3(0, 0, zMid);
     // Occlusal views frame the whole arch, incisor edges to the last molar, between the view bar and the hint.
     const zOcc = -b * 0.54;
@@ -689,8 +698,11 @@ export class DentalScene {
       const dist = v.distanceTo(this.camera.position);
       v.project(this.camera);
       if (v.z > 1) continue; // behind the camera
-      // The drawn disc is 26/32 of the sprite's half-size.
-      const r = ((t.label.scale.x * k) / dist / 2) * (26 / 32);
+      // Scale by screen height so a distant molar never gets an unreadable number.
+      // Keep the hit area and collision radius in sync with the visible disc.
+      const diameter = w < 400 ? 23 : 26;
+      t.label.scale.set(diameter / k, diameter / k, 1);
+      const r = (diameter / 2) * (26 / 32) + 1;
       candidates.push({ t, x: ((v.x + 1) * w) / 2, y: ((1 - v.y) * h) / 2, r, dist, sel: t.p.tooth === selected });
     }
     candidates.sort((a, b) => (a.sel === b.sel ? a.dist - b.dist : a.sel ? -1 : 1));
@@ -733,9 +745,19 @@ export class DentalScene {
     const { clientWidth: w, clientHeight: h } = this.host;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
+    const ratio = this.fitScale(w / h) / this.fitScale(this.camera.aspect);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    if (this.arrangement) this.render(); // nothing to draw before the first arrangement (keeps firstFrameMs honest)
+    if (!this.arrangement) return;
+    if (Math.abs(ratio - 1) > 0.001) {
+      // Keep the dentist's target, rotation and relative zoom through a resize.
+      this.animating++;
+      const offset = this.camera.position.clone().sub(this.controls.target);
+      offset.setLength(THREE.MathUtils.clamp(offset.length() * ratio, this.controls.minDistance, this.controls.maxDistance));
+      this.camera.position.copy(this.controls.target).add(offset);
+      this.controls.update();
+    }
+    this.render();
   }
 
   /* ---------- picking ---------- */

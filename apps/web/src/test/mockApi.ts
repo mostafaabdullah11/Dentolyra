@@ -97,7 +97,7 @@ function defaults(method: string, path: string): unknown {
   if (path === '/api/public/clinic') return { today: '2026-12-02', now: new Date().toISOString(), timeZone: 'Africa/Cairo', slotMinutes: 30 };
   if (path === '/api/public/slots') return { date: '2026-12-03', times: ['09:00', '09:30', '10:00'] };
   if (path === '/api/doctor/queue') return { date: '2026-12-02', appointments: [], safety: {} };
-  if (path === '/api/doctor/alerts') return { patients: [], unsigned: [], forms: [] };
+  if (path === '/api/doctor/alerts') return { patients: [], unsigned: [], forms: [], clinic: [] };
   if (path === '/api/doctor/drugs') return { labelsUpdated: '2026-12-25', total: 200, close: false, drugs: [] };
   if (path === '/api/doctor/availability') return { workDays: 127, workStart: '09:00', workEnd: '17:00', breakStart: '13:00', breakEnd: '13:30', room: 'Room 1', needMoving: 0 };
   if (path === '/api/doctor/follow-ups') return { drafts: [], plannedTreatments: [] };
@@ -115,7 +115,7 @@ function defaults(method: string, path: string): unknown {
   if (path === '/api/chairs') return { chairs: [], doctors: [] };
   if (path === '/api/services') return services.map((s, i) => ({ ...s, active: true, sortOrder: i }));
   if (path === '/api/auth/staff/two-step') return { available: true, enabled: false, enabledAt: null, required: false, recoveryCodesLeft: 0 };
-  if (path === '/api/ops/status') return { version: null, environment: 'Development', databaseMegabytes: 10, lastBackup: null, emailsWaiting: 0, emailsFailed: 0, checks: [] };
+  if (path === '/api/ops/status') return { version: null, environment: 'Development', databaseMegabytes: 10, lastBackup: null, backupFolder: null, recoveryKeysSaved: null, emailsWaiting: 0, emailsFailed: 0, firstSteps: null, checks: [] };
   if (path.startsWith('/api/staff')) return [];
   if (path.startsWith('/api/visits/') && path.endsWith('/assistant')) return { available: false, model: 'Local model', notes: [] };
   return [];

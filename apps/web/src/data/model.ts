@@ -70,6 +70,8 @@ export interface PatientSummary {
   /** Reception only. */
   phone: string | null;
   email: string | null;
+  /** The patient agreed at the clinic to appointment emails at this address. */
+  appointmentEmails?: boolean | null;
 }
 
 export interface AppointmentEvent {

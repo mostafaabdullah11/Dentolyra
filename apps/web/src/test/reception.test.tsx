@@ -42,8 +42,10 @@ describe('waiting queue rules', () => {
     expect(waitLine(w, [w], now)).toBe('Next · waiting 45 min · came 15 min late');
     const fresh = a('y', '10:00', { status: 'CheckedIn', checkedInAt: at('10:00') });
     expect(waitLine(fresh, [fresh], now)).toBe('Next · waiting under 1 min'); // not "waiting 0 min"
-    expect(waitLine(a('z', '10:00', { status: 'WithDoctor', checkedInAt: at('09:55'), withDoctorAt: at('10:00') }), [], now)).toBe('Just started');
-    expect(waitLine(a('z', '09:30', { status: 'WithDoctor', checkedInAt: at('09:25'), withDoctorAt: at('09:35') }), [], now)).toBe('For 25 min');
+    expect(waitLine(a('z', '10:00', { status: 'WithDoctor', checkedInAt: at('09:55'), withDoctorAt: at('10:00') }), [], now)).toBe('Just sent to doctor');
+    const sent = a('z', '09:30', { status: 'WithDoctor', checkedInAt: at('09:25'), withDoctorAt: at('09:35') });
+    expect(waitLine(sent, [], now)).toBe('Sent to doctor 25 min ago');
+    expect(waitLine({ ...sent, visitStatus: 'Draft' }, [], now)).toBe('For 25 min');
     expect(waitLine(appt({ date: '2026-12-01', startsAt: '2026-12-01T07:00:00Z' }), [], now)).toBe('');
   });
 
@@ -272,5 +274,23 @@ describe('patient portal', () => {
     expect(await screen.findByText(/Reception knows you are here\. Please take a seat/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'I’m here' })).not.toBeInTheDocument();
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('greets a parent by their own name and says which child each thing is about', async () => {
+    const child = (patientId: string, fullName: string) => ({ patientId, fullName, code: 'P-1001', relationship: 'Parent', personName: 'Heba Samir Nassar' });
+    const next = { id: 'a1', reference: 'A-TEST01', date: addDays(todayIso(), 3), time: '16:00', status: 'Confirmed', doctorId: 'd1', doctorName: 'Dr. Mariam Nabil', serviceId: 's1', serviceName: 'Paediatric dentistry', patientId: 'p2', patientName: 'Yassin Tarek Nassar', linked: true, durationMinutes: 30, arrivalReported: false, canReportArrival: false };
+    mockApi({
+      'GET /api/portal/me': { email: 'heba@example.test', links: [child('p1', 'Jana Tarek Nassar'), child('p2', 'Yassin Tarek Nassar')], preferences: { appointmentReminders: true, clinicUpdates: true, consentUpdatedAt: null } },
+      'GET /api/portal/appointments': [next],
+    });
+    const { unmount } = renderApp('/patient', fakeSession('Patient'));
+    expect(await screen.findByRole('heading', { level: 1, name: /^Good \w+, Heba$/ })).toBeInTheDocument();
+    expect(await screen.findByText(/Paediatric dentistry\s*· for Yassin Tarek Nassar/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Care progress · Jana Tarek Nassar' })).toBeInTheDocument();
+    unmount();
+    // The choice of the record names the children only: "Jana (parent)" would call the child the parent.
+    renderApp('/patient/bills', fakeSession('Patient'));
+    const choice = await screen.findByLabelText('Viewing records for');
+    expect(within(choice).getAllByRole('option').map((o) => o.textContent)).toEqual(['Jana Tarek Nassar', 'Yassin Tarek Nassar']);
   });
 });

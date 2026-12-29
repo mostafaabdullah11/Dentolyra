@@ -221,6 +221,40 @@ describe('reception', () => {
     expect(calls.filter((c) => c.url === '/api/patients' && c.method === 'POST').map((c) => (c.body as { confirmDistinct: boolean }).confirmDistinct)).toEqual([false, true]);
   });
 
+  it('sends appointment emails only after the patient said yes', async () => {
+    const maya = { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: '01000000101', email: 'maya@example.test', appointmentEmails: true };
+    const { calls } = mockApi({
+      'POST /api/patients': jsonResponse({ ...maya, id: 'p9', code: 'P-1009', fullName: 'New Person' }, 201),
+      'GET /api/patients': [{ patient: maya, lastBooking: null }],
+      'GET /api/patients/p1': { patient: maya, appointments: [], portalLinks: [], age: 29 },
+      'PUT /api/patients/p1': maya,
+    });
+    renderApp('/reception/patients', fakeSession('Reception'));
+    await userEvent.click(await screen.findByRole('button', { name: /register patient/i }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Register a patient' }));
+    await userEvent.type(dialog.getByLabelText(/full name/i), 'New Person');
+    await userEvent.type(dialog.getByLabelText(/mobile number/i), '01000000109');
+    expect(dialog.queryByRole('checkbox')).not.toBeInTheDocument(); // nothing to agree to without an address
+    await userEvent.type(dialog.getByLabelText(/email/i), 'new@example.test');
+    const agreed = dialog.getByRole('checkbox', { name: /the patient agreed/i });
+    expect(agreed).not.toBeChecked();
+    await userEvent.click(agreed);
+    await userEvent.click(dialog.getByRole('button', { name: 'Register patient' }));
+    expect(await screen.findByText('New Person registered as P-1009')).toBeInTheDocument();
+    const sent = (method: string) => calls.find((c) => c.method === method)!.body as Record<string, unknown>;
+    expect(sent('POST')).toMatchObject({ email: 'new@example.test', appointmentEmails: true });
+
+    // It is shown in the profile, where the patient can change their mind.
+    await userEvent.click(await screen.findByRole('button', { name: 'View Maya Hassan' }));
+    const profile = within(await screen.findByRole('dialog', { name: 'Patient profile' }));
+    const now = await profile.findByRole('checkbox', { name: /the patient agreed/i });
+    expect(now).toBeChecked();
+    await userEvent.click(now);
+    await userEvent.click(profile.getByRole('button', { name: 'Save contact details' }));
+    expect(await screen.findByText('Contact details updated')).toBeInTheDocument();
+    expect(sent('PUT')).toMatchObject({ email: 'maya@example.test', appointmentEmails: false });
+  });
+
   it('online bookings must confirm identity before check-in', async () => {
     mockApi({ 'GET /api/appointments': [appt({ date: todayIso(), startsAt: new Date().toISOString(), patientId: null, patientName: null, patientCode: null, source: 'Online', contactName: 'Laila Hassan', contactPhone: '01000000199' })] });
     renderApp('/reception/check-in', fakeSession('Reception'));

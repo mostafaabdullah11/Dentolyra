@@ -225,20 +225,68 @@ export interface OpsStatus {
   environment: string;
   databaseMegabytes: number;
   lastBackup: string | null;
+  /** Where this server keeps its daily backups; null when it makes none by itself. */
+  backupFolder: string | null;
+  /** Whether somebody took a copy of the keys that open the backups; null on a server whose keys are not looked after here. */
+  recoveryKeysSaved: boolean | null;
   emailsWaiting: number;
   emailsFailed: number;
+  /** What a new clinic has decided already; null once its first patient is registered. */
+  firstSteps: { contact: boolean; prices: boolean; forms: boolean; team: boolean } | null;
   checks: { name: string; ok: boolean; detail: string }[];
 }
 
+/** The clinic's own Gmail address. The app password is stored encrypted and never sent back. */
+export interface ClinicEmail {
+  /** Part of the server's configuration, so it cannot be changed in the app. */
+  managed: boolean;
+  /** False on a server without an encryption key: an app password cannot be kept safely there. */
+  available: boolean;
+  working: boolean;
+  problem: string | null;
+  address: string | null;
+  connectedAt: string | null;
+  connectedBy: string | null;
+  /** The address the clinical lead signs in with here. */
+  signInEmail: string;
+}
+
+/** What is in the invented demo clinic. `added` counts what people entered after it was loaded. */
+export interface DemoData {
+  patients: number;
+  appointments: number;
+  staff: number;
+  addedPatients: number;
+  addedAppointments: number;
+  addedStaff: number;
+  /** Whether this server can make the backup that comes first and show the page of the first account. */
+  ready: boolean;
+}
+
+/** A backup is restored and compared before it counts, so it takes longer than other requests. */
+const BACKUP_TIMEOUT_MS = 15 * 60_000;
+
 export const opsApi = {
   status: () => api.get<OpsStatus>('/api/ops/status'),
+  email: () => api.get<ClinicEmail>('/api/ops/email'),
+  connectEmail: (body: { address: string; appPassword: string; password: string }) => api.put<ClinicEmail>('/api/ops/email', body),
+  testEmail: () => api.post<void>('/api/ops/email/test'),
+  disconnectEmail: () => api.del<void>('/api/ops/email'),
+  backup: () => api.post<{ file: string }>('/api/ops/backup', undefined, { timeoutMs: BACKUP_TIMEOUT_MS }),
+  recoveryKeys: (password: string) => api.post<{ name: string; text: string }>('/api/ops/recovery-keys', { password }),
+  demoData: () => api.get<({ present: true } & DemoData) | { present: false }>('/api/ops/demo-data'),
+  goLive: (password: string, understood: boolean) => api.post<{ backup: string }>('/api/ops/go-live', { password, understood }, { timeoutMs: BACKUP_TIMEOUT_MS }),
+  /** The first account of an empty clinic, on the clinic's own computer. */
+  setUp: (body: { fullName: string; email: string; specialty: string; password: string }) => api.post<Session>('/api/setup', body, { quiet401: true }),
   doctorExport: (patientId: string) => api.get<object>(`/api/doctor/patients/${patientId}/fhir`),
   portalExport: (patientId: string) => api.get<object>(`/api/portal/fhir?patientId=${patientId}`),
 };
 
 /** Saves a record export as a file on this computer. */
-export function saveJson(data: object, name: string) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/fhir+json' }));
+export const saveJson = (data: object, name: string) => saveFile(JSON.stringify(data, null, 2), name, 'application/fhir+json');
+
+export function saveFile(content: string, name: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

@@ -341,7 +341,8 @@ export function ConsentLibraryPage() {
                   kind: 'actions',
                   render: (f) => (
                     <span className="actions">
-                      {f.active && (
+                      {/* An example text that is switched off is where a clinic's own text starts. */}
+                      {(f.active || f.sample) && (
                         <Button size="sm" variant="secondary" onClick={() => setEdit(f)} aria-label={`New version of ${formTitle(f)}`}>
                           New version
                         </Button>

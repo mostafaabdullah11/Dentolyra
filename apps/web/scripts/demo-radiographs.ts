@@ -4,6 +4,8 @@
  * would pass through the jaw. No real person's anatomy or image is used; every file says so in its header.
  *
  *   npm run demo-radiographs   → writes ../../src/Clinic.Infrastructure/SeedData/images/*.dcm and *.png (previews)
+ *   … demo-radiographs.js films.json <folder> [part/parts]   → the films of tools/demo-month, each drawn from that
+ *                                                              patient's own chart (*.dcm or *.jpg, with *-small.jpg)
  *
  * Physics (simplified, illustrative): each pixel's attenuation is the background (soft tissue everywhere, alveolar
  * bone below the crest with a trabecular texture, sinus / mandibular canal) plus, for every tooth, the integral over
@@ -18,10 +20,12 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { toothSpec } from '../src/features/odontogram/anatomy';
-import { computeSection, type Layer, type LayerKind, type SectionState } from '../src/features/section/sectionGeometry';
+import { clipConvex, computeSection, rect, type Layer, type LayerKind, type SectionState } from '../src/features/section/sectionGeometry';
+import { stateFromChart } from '../src/features/section/sectionModel';
 
 const SPACING = 0.04; // mm per pixel (a typical intra-oral sensor bins to 20–40 µm)
 const W = 1025; // 41 mm
@@ -210,6 +214,8 @@ interface Placed {
   /** Image y (mm) of the cemento-enamel junction. */
   cejY: number;
   upper: boolean;
+  /** A tooth still growing in the bone: its crown is there, its root is not. */
+  germ?: boolean;
 }
 
 const natural = (extra: Partial<SectionState> = {}): SectionState => ({ tooth: 'natural', perio: null, caries: '', fillings: [], wear: '', ...extra });
@@ -223,14 +229,16 @@ function crownExtent(tooth: number, state: SectionState): [number, number] {
     if (l.kind !== 'enamel' && l.kind !== 'crown' && l.kind !== 'dentin') continue;
     for (const p of l.polys) for (const [h, y] of p) if (y > 0) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
   }
-  return [lo, hi];
+  // A gap, an implant without its crown: as wide as the tooth that was there.
+  return lo > hi ? crownExtent(tooth, natural()) : [lo, hi];
 }
 
 /** Places teeth left to right in contact, the row centred so that `anchor` sits at `anchorX` (mm). */
-function row(teeth: { tooth: number; state: SectionState }[], mirror: 1 | -1, cejY: number, anchor: number, anchorX: number): Placed[] {
+function row(teeth: { tooth: number; state: SectionState }[], side: 1 | -1 | ((tooth: number) => 1 | -1), cejY: number, anchor: number, anchorX: number): Placed[] {
   let cursor = 0;
   const placed: Placed[] = [];
   for (const t of teeth) {
+    const mirror = typeof side === 'number' ? side : side(t.tooth);
     const [lo, hi] = crownExtent(t.tooth, t.state);
     const left = mirror === 1 ? lo : -hi;
     const right = mirror === 1 ? hi : -lo;
@@ -253,7 +261,7 @@ interface Extras {
   canal?: (x: number) => number;
 }
 
-function render(teeth: Placed[], extras: Extras, seed: number): Float32Array {
+function render(teeth: Placed[], extras: Extras, seed: number, SLICES = 41): Float32Array {
   const R = rng(seed);
   const D = new Float32Array(W * H);
   /** Where the crest cortex is (added later, only between the teeth). */
@@ -324,10 +332,13 @@ function render(teeth: Placed[], extras: Extras, seed: number): Float32Array {
   }
 
   // Teeth: slices across the tooth, each painted in layer order (later layers cover earlier ones).
-  const SLICES = 41;
   for (const t of teeth) {
     const offsets = Array.from({ length: SLICES }, (_, i) => -0.92 + (1.84 * i) / (SLICES - 1));
     const sections = offsets.map((o) => computeSection(t.tooth, { axis: 'md', offset: o }, t.state));
+    if (t.germ) {
+      const grown = rect(-50, 50, -(toothSpec(t.tooth).crownHeight + 4.2), 60);
+      for (const s of sections) for (const l of s.layers) if (l.kind !== 'follicle') l.polys = l.polys.map((p) => clipConvex(p, grown));
+    }
     // The section plane slides over the central part of the tooth only; each slice stands for an equal share of the
     // tooth's real bucco-lingual depth, so the tooth attenuates as much as its full thickness would.
     const dz = (toothSpec(t.tooth).depth * 0.92) / SLICES;
@@ -538,7 +549,9 @@ const uid = (name: string) => `2.25.${BigInt('0x' + crypto.createHash('sha256').
 const SYNTAX = { explicit: '1.2.840.10008.1.2.1', implicit: '1.2.840.10008.1.2', rle: '1.2.840.10008.1.2.5' } as const;
 const SOP_CLASS = '1.2.840.10008.5.1.4.1.1.1.3'; // Digital Intra-Oral X-Ray Image Storage – For Presentation
 
-function dicom(name: string, description: string, syntax: keyof typeof SYNTAX, pix: { px: Uint16Array; center: number; width: number }): Buffer {
+const MAYA = { patient: 'Hassan^Maya', code: 'P-1001', born: '19970614', day: '', spacing: SPACING };
+
+function dicom(name: string, description: string, syntax: keyof typeof SYNTAX, pix: { px: Uint16Array; center: number; width: number }, who = MAYA): Buffer {
   const sop = uid(`${name}:sop`);
   const meta: El[] = [
     { tag: 0x00020001, vr: 'OB', value: Buffer.from([0, 1]) },
@@ -558,14 +571,14 @@ function dicom(name: string, description: string, syntax: keyof typeof SYNTAX, p
     str(0x00080016, 'UI', SOP_CLASS),
     str(0x00080018, 'UI', sop),
     // Dates are left empty: the record's "date taken" is the source of truth for these demo files.
-    str(0x00080020, 'DA', ''),
+    str(0x00080020, 'DA', who.day),
     str(0x00080060, 'CS', 'IO'),
     str(0x00080070, 'LO', 'Dental Clinic synthetic generator'),
     str(0x00081030, 'LO', 'Synthetic demonstration radiograph'),
     str(0x0008103e, 'LO', description),
-    str(0x00100010, 'PN', 'Hassan^Maya'),
-    str(0x00100020, 'LO', 'P-1001'),
-    str(0x00100030, 'DA', '19970614'),
+    str(0x00100010, 'PN', who.patient),
+    str(0x00100020, 'LO', who.code),
+    str(0x00100030, 'DA', who.born),
     str(0x00180015, 'CS', 'JAW'),
     str(0x0020000d, 'UI', uid(`${name}:study`)),
     str(0x0020000e, 'UI', uid(`${name}:series`)),
@@ -574,7 +587,7 @@ function dicom(name: string, description: string, syntax: keyof typeof SYNTAX, p
     str(0x00280004, 'CS', 'MONOCHROME2'),
     us(0x00280010, H),
     us(0x00280011, W),
-    str(0x00181164, 'DS', `${SPACING}\\${SPACING}`),
+    str(0x00181164, 'DS', `${who.spacing}\\${who.spacing}`),
     us(0x00280100, 16),
     us(0x00280101, 12),
     us(0x00280102, 11),
@@ -707,6 +720,188 @@ function reposition(sig: Float32Array, { degrees, dxMm, dyMm, scale }: { degrees
       out[py * W + px] = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
     }
   return out;
+}
+
+/* ---------------- Films for a list of patients (tools/demo-month) ---------------- */
+
+interface FilmJob {
+  name: string;
+  patient: string;
+  born: string;
+  day: string;
+  kind: 'bitewing' | 'periapical';
+  tooth: number;
+  dicom: boolean;
+  age: number;
+  text: string;
+  seed: number;
+  teeth: { tooth: number; entries: { condition: string; surfaces: string; status: string; material: string | null }[] }[];
+  /** Attachment loss in mm at the mesial and distal side of a tooth, from the gum chart. */
+  gums?: { tooth: number; mesial: number; distal: number }[];
+}
+
+/** About the age at which each permanent tooth is through (upper, lower; central incisor to wisdom tooth). */
+const THROUGH = { upper: [7, 8, 11, 10, 11, 6, 12, 18], lower: [6, 7, 10, 10, 11, 6, 12, 18] };
+const rightSide = (tooth: number) => [1, 4, 5, 8].includes(Math.floor(tooth / 10));
+const direction = (tooth: number): 1 | -1 => (rightSide(tooth) ? 1 : -1);
+
+interface Mouth { tooth: number; state: SectionState; germ?: boolean }
+
+/** The teeth of a jaw at that age, from the viewer's left to right, with the gaps and what was done to each of them. */
+function jaw(job: FilmJob, upper: boolean): Mouth[] {
+  const chart = new Map(job.teeth.map((t) => [t.tooth, t.entries]));
+  const quadrant = (q: number) =>
+    Array.from({ length: 8 }, (_, i) => {
+      const permanent = q * 10 + i + 1;
+      const primary = (q + 4) * 10 + i + 1;
+      const through = job.age >= (upper ? THROUGH.upper : THROUGH.lower)[i]!;
+      if (i < 5 && !through && !chart.has(permanent)) return primary;
+      // The second permanent molar is already visible in the bone before it comes through.
+      return through || chart.has(permanent) || (i === 6 && job.age >= 6) ? permanent : 0;
+    }).filter(Boolean);
+  const teeth = upper ? [...quadrant(1).reverse(), ...quadrant(2)] : [...quadrant(4).reverse(), ...quadrant(3)];
+  return teeth.map((tooth) => {
+    if (tooth < 50 && tooth % 10 === 7 && job.age < (upper ? THROUGH.upper : THROUGH.lower)[6]! && !chart.has(tooth)) return { tooth, state: natural({ tooth: 'unerupted' }), germ: true };
+    // Planned work has not been done: it is never on a film. Decay is gone once the root canals are filled.
+    const all = (chart.get(tooth) ?? []).filter((e) => e.status !== 'planned');
+    const done = all.some((e) => e.condition === 'rct') ? all.filter((e) => e.condition !== 'caries') : all;
+    const state = stateFromChart(done as Parameters<typeof stateFromChart>[0], null);
+    if (state.tooth === 'implant' && !state.crown) state.implant = { stage: 'fixture' };
+    return { tooth, state };
+  });
+}
+
+/** Bone level along the picture: healthy, or lower where the gum chart shows lost attachment, with smooth steps between the teeth. */
+function crestOf(teeth: Placed[], job: FilmJob, amp: number, phase: number) {
+  const gums = new Map((job.gums ?? []).map((g) => [g.tooth, g]));
+  // One level per space between two teeth (the worse of both sides), and their mean behind the tooth.
+  const sides = teeth.map((t) => {
+    const [lo, hi] = crownExtent(t.tooth, t.state);
+    const g = gums.get(t.tooth);
+    const [distal, mesial] = [g?.distal ?? 0, g?.mesial ?? 0].map((x) => Math.min(5, x)) as [number, number];
+    // h grows towards the mesial side of the tooth.
+    return t.mirror === 1 ? { from: t.x0 + lo, to: t.x0 + hi, left: distal, right: mesial } : { from: t.x0 - hi, to: t.x0 - lo, left: mesial, right: distal };
+  });
+  const between = sides.slice(1).map((s, i) => Math.max(s.left, sides[i]!.right));
+  const points: [number, number][] = sides.flatMap((s, i): [number, number][] => {
+    const left = between[i - 1] ?? s.left;
+    const right = between[i] ?? s.right;
+    return [[s.from, left], [(s.from + s.to) / 2, (left + right) / 2]];
+  });
+  if (sides.length) points.push([sides.at(-1)!.to, sides.at(-1)!.right]);
+  const { cejY, upper } = teeth[0]!;
+  return (x: number) => {
+    let loss = points.length ? points[0]![1] : 0;
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [x0, a] = points[i]!;
+      const [x1, b] = points[i + 1]!;
+      if (x >= x1) loss = b;
+      else if (x > x0) loss = a + (b - a) * (0.5 - 0.5 * Math.cos((Math.PI * (x - x0)) / (x1 - x0)));
+    }
+    const level = 1.7 + loss + amp * Math.sin((x / 9.5) * 2 * Math.PI + phase);
+    return upper ? cejY - level : cejY + level;
+  };
+}
+
+/** The premolars growing between the roots of the baby molars. */
+const successors = (teeth: Placed[], job: FilmJob): Placed[] =>
+  job.age < 4
+    ? []
+    : teeth.filter((t) => t.tooth > 50 && t.tooth % 10 >= 4 && t.state.tooth === 'natural').map((t) => {
+        const tooth = t.tooth - 40;
+        const [lo, hi] = crownExtent(t.tooth, t.state);
+        const [a, b] = crownExtent(tooth, natural());
+        return { ...t, tooth, state: natural({ tooth: 'unerupted' as const }), germ: true, x0: t.x0 + (t.mirror * (lo + hi - a - b)) / 2, cejY: t.cejY + (t.upper ? 2 : -2) };
+      });
+
+function filmOf(job: FilmJob) {
+  const R = rng(job.seed * 7 + 3);
+  const vary = (spread: number) => (R.next() * 2 - 1) * spread;
+  /** The teeth around one tooth, those outside the sensor left out. */
+  const around = (upper: boolean, anchor: number, cejY: number, x: number) => {
+    const all = jaw(job, upper);
+    const at = all.findIndex((t) => t.tooth === anchor);
+    if (at < 0) throw new Error(`${job.name}: ${anchor} is not in the mouth of a ${job.age}-year-old`);
+    return row(all.slice(Math.max(0, at - 5), at + 6), direction, cejY, anchor, x).filter((t) => t.x0 > -6 && t.x0 < W * SPACING + 6);
+  };
+  const seen = (teeth: Placed[]) => teeth.filter((t) => t.state.tooth !== 'absent');
+  const place = Math.floor(job.tooth / 10);
+  const upper = [1, 2, 5, 6].includes(place);
+  let teeth: Placed[];
+  let extras: Extras;
+  if (job.kind === 'bitewing') {
+    // Both jaws of one side, crowns meeting in the middle.
+    const opposite = place > 4 ? [8, 7, 6, 5][place - 5]! : [4, 3, 2, 1][place - 1]!;
+    const n = Math.min(job.tooth % 10, 7);
+    const partner = [n, n - 1, n - 2].map((k) => opposite * 10 + k).concat([n, n - 1, n - 2].map((k) => (opposite > 4 ? opposite - 4 : opposite + 4) * 10 + k)).find((t) => jaw(job, !upper).some((x) => x.tooth === t))!;
+    const [top, low] = upper ? [job.tooth, partner] : [partner, job.tooth];
+    // The sensor lies behind the canine: premolars towards its front edge, molars in the middle.
+    const front = place > 4 ? [0, 0, 0, 0, 9, 17][job.tooth % 10] ?? 20.5 : [0, 0, 0, 0, 5.5, 12.5][job.tooth % 10] ?? 20.5;
+    const x = (rightSide(job.tooth) ? W * SPACING - front : front) + vary(0.8);
+    const above = around(true, top, 8.3, x);
+    const below = around(false, low, 22.7, x + (rightSide(job.tooth) ? 2 : -2));
+    teeth = [...above, ...below];
+    extras = { upperCrest: crestOf(above, job, 0.15, vary(3)), lowerCrest: crestOf(below, job, 0.15, vary(3)) };
+    teeth.push(...successors(above, job), ...successors(below, job));
+  } else {
+    const back = job.tooth % 10 >= (place > 4 ? 4 : 5);
+    const cejY = upper ? 19.6 : back ? 9.8 : 11;
+    teeth = around(upper, job.tooth, cejY, 20.5 + vary(1.5));
+    const crest = crestOf(teeth, job, 0.18, vary(3));
+    teeth.push(...successors(teeth, job));
+    const [a, b, c] = [vary(1.2), vary(3), vary(3)];
+    extras = upper
+      ? { upperCrest: crest, lowerCrest: null, ...(back && job.age >= 14 ? { sinusFloor: (x: number) => 4.4 + a + 0.0035 * (x - 21) ** 2 + 0.45 * Math.sin(x / 4.1 + b) + 0.25 * Math.sin(x / 1.9 + c) } : {}) }
+      : { upperCrest: null, lowerCrest: crest, ...(back && job.age >= 14 ? { canal: (x: number) => 27.4 + a * 0.5 + (x - 20) * 0.05 } : {}) };
+  }
+  // Never held twice in the same way: a little turned and shifted, and enlarged just enough to keep the edges covered.
+  const move = { degrees: vary(1.6), dxMm: vary(0.35), dyMm: vary(0.35), scale: 1.075 };
+  return { pix: toPixels(reposition(render(seen(teeth), extras, job.seed, job.tooth % 10 <= 3 ? 41 : 21), move)), spacing: Number((SPACING / move.scale).toFixed(4)) };
+}
+
+/** Greyscale JPEG of the windowed picture, at most `side` pixels wide. */
+function jpeg(pix: { px: Uint16Array; center: number; width: number }, side: number, quality: number): Buffer {
+  const codec = createRequire(path.join(process.cwd(), 'package.json'))('playwright-core/lib/utilsBundle').jpegjs as { encode(image: { data: Buffer; width: number; height: number }, quality: number): { data: Buffer } };
+  const scale = Math.min(1, side / W);
+  const width = Math.round(W * scale);
+  const height = Math.round(H * scale);
+  const data = Buffer.alloc(width * height * 4, 255);
+  const low = pix.center - pix.width / 2;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      let sum = 0;
+      let n = 0;
+      for (let sy = Math.floor(y / scale); sy < Math.min(H, Math.ceil((y + 1) / scale)); sy++)
+        for (let sx = Math.floor(x / scale); sx < Math.min(W, Math.ceil((x + 1) / scale)); sx++) { sum += pix.px[sy * W + sx]!; n++; }
+      data.fill(Math.round(Math.max(0, Math.min(1, (sum / n - low) / pix.width)) * 255), (y * width + x) * 4, (y * width + x) * 4 + 3);
+    }
+  return codec.encode({ data, width, height }, quality).data;
+}
+
+function drawList(list: string, folder: string, part = '0/1') {
+  const [mine, parts] = part.split('/').map(Number) as [number, number];
+  fs.mkdirSync(folder, { recursive: true });
+  const all = JSON.parse(fs.readFileSync(list, 'utf8')) as FilmJob[];
+  let drawn = 0;
+  const started = Date.now();
+  all.forEach((job, i) => {
+    if (i % parts !== mine) return;
+    const small = path.join(folder, `${job.name}-small.jpg`);
+    if (fs.existsSync(small)) return; // drawn in an earlier run
+    const { pix, spacing } = filmOf(job);
+    const words = job.patient.split(' ');
+    const label = `${job.kind === 'bitewing' ? 'Bitewing' : 'Periapical'} ${job.tooth} (synthetic)`;
+    if (job.dicom) fs.writeFileSync(path.join(folder, `${job.name}.dcm`), dicom(`month:${job.name}`, label, i % 3 === 0 ? 'rle' : 'explicit', pix, { patient: `${words.at(-1)}^${words.slice(0, -1).join(' ')}`, code: '', born: job.born, day: job.day, spacing }));
+    else fs.writeFileSync(path.join(folder, `${job.name}.jpg`), jpeg(pix, W, 84));
+    fs.writeFileSync(small, jpeg(pix, 480, 80)); // last: a half-written film is drawn again
+    drawn++;
+  });
+  console.log(`part ${mine + 1} of ${parts}: ${drawn} films in ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
+if (process.argv[2]?.endsWith('.json')) {
+  drawList(process.argv[2], process.argv[3]!, process.argv[4]);
+  process.exit(0);
 }
 
 const outDir = path.resolve(process.argv[2] ?? path.join(process.cwd(), '../../src/Clinic.Infrastructure/SeedData/images'));

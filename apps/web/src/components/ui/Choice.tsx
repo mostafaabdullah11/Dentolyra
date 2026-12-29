@@ -109,6 +109,7 @@ export function RadioChips<T extends string>({
         role="radiogroup"
         aria-labelledby={labelId}
         aria-describedby={error ? errorId : undefined}
+        aria-invalid={error ? true : undefined}
       >
         {options.map((opt, i) => {
           const isDisabled = disabled || disabledOptions.includes(opt);

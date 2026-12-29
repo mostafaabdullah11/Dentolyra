@@ -39,7 +39,7 @@ export function SecondStepForm({ ticket, onDone, onBack }: { ticket: string; onD
   }
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <p className="muted">{recovery ? 'Each recovery code works once.' : 'Open your authenticator app and enter the code for Dental Clinic.'}</p>
+      <p className="muted">{recovery ? 'Each recovery code works once.' : 'Open your authenticator app and enter the code for Dentolyra.'}</p>
       {recovery ? (
         <TextField key="recovery" label="Recovery code" autoComplete="off" autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
       ) : (

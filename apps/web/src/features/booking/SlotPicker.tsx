@@ -74,7 +74,7 @@ export function SlotPicker({
             ))}
           </div>
         )}
-        {error && <span className="field__error">{error}</span>}
+        {error && <span className="field__error booking-problem" tabIndex={-1}>{error}</span>}
       </div>
     );
   }

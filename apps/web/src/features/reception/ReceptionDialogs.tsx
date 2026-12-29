@@ -627,9 +627,18 @@ function IdentityDialog({ appointment: a, open, close, changed }: { appointment:
   );
 }
 
+/** An address alone is only a contact detail: appointment emails need the patient's own yes. */
+function EmailAgreement({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <div className="span-2">
+      <CheckboxField checked={checked} onChange={onChange} label="The patient agreed: send appointment confirmations and reminders to this email." />
+    </div>
+  );
+}
+
 function RegisterDialog({ prefill, then, close, changed }: { prefill?: { name?: string; phone?: string; email?: string }; then?: (p: PatientSummary) => void } & Ctl) {
   const toast = useToast();
-  const [form, setForm] = useState({ name: prefill?.name ?? '', phone: prefill?.phone ?? '', email: prefill?.email ?? '', dob: '' });
+  const [form, setForm] = useState({ name: prefill?.name ?? '', phone: prefill?.phone ?? '', email: prefill?.email ?? '', emails: false, dob: '' });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [candidates, setCandidates] = useState<{ list: PatientSummary[]; exact: boolean; detail: string }>();
   const [distinct, setDistinct] = useState(false);
@@ -654,6 +663,7 @@ function RegisterDialog({ prefill, then, close, changed }: { prefill?: { name?: 
         fullName: normalizeName(form.name),
         phone: normalizePhone(form.phone),
         email: form.email.trim() || undefined,
+        appointmentEmails: form.emails,
         dateOfBirth: form.dob || undefined,
         confirmDistinct: distinct,
       });
@@ -694,6 +704,7 @@ function RegisterDialog({ prefill, then, close, changed }: { prefill?: { name?: 
         <TextField label="Mobile number" required type="tel" inputMode="numeric" hint="11 digits" value={form.phone} error={errors.phone} onChange={(e) => update({ phone: e.target.value })} />
         <TextField label="Email (optional)" type="email" value={form.email} error={errors.email} onChange={(e) => update({ email: e.target.value })} />
         <TextField label="Date of birth (optional)" type="date" max={todayIso()} value={form.dob} error={errors.dob} onChange={(e) => update({ dob: e.target.value })} />
+        {form.email.trim() && <EmailAgreement checked={form.emails} onChange={(emails) => update({ emails })} />}
       </div>
       <Alert tone="info" icon="shield">
         A phone number is contact information, <strong>not a patient identity</strong>. Family members may share one.
@@ -803,19 +814,19 @@ function PatientDialog({ patientId, open, close, changed }: { patientId: string 
   const navigate = useNavigate();
   const toast = useToast();
   const data = useAsync(() => receptionApi.patient(patientId), [patientId]);
-  const [contact, setContact] = useState<{ phone: string; email: string }>();
+  const [contact, setContact] = useState<{ phone: string; email: string; emails: boolean }>();
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    if (data.data && !contact) setContact({ phone: data.data.patient.phone ?? '', email: data.data.patient.email ?? '' });
+    if (data.data && !contact) setContact({ phone: data.data.patient.phone ?? '', email: data.data.patient.email ?? '', emails: !!data.data.patient.appointmentEmails });
   }, [data.data, contact]);
 
   async function saveContact() {
     if (!data.data || !contact) return;
     setBusy('contact');
     try {
-      await receptionApi.updateContact(patientId, { fullName: data.data.patient.fullName, phone: normalizePhone(contact.phone), email: contact.email.trim() || undefined });
+      await receptionApi.updateContact(patientId, { fullName: data.data.patient.fullName, phone: normalizePhone(contact.phone), email: contact.email.trim() || undefined, appointmentEmails: contact.emails });
       toast('Contact details updated');
       data.reload();
       changed();
@@ -876,8 +887,9 @@ function PatientDialog({ patientId, open, close, changed }: { patientId: string 
           <section className="subcard stack stack--sm">
             <h3>Contact details</h3>
             <div className="form-grid">
-              <TextField label="Mobile number" value={contact.phone} error={errors.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+              <TextField label="Mobile number" type="tel" inputMode="numeric" value={contact.phone} error={errors.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               <TextField label="Email" type="email" value={contact.email} error={errors.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+              {contact.email.trim() && <EmailAgreement checked={contact.emails} onChange={(emails) => setContact({ ...contact, emails })} />}
             </div>
             <div>
               <Button variant="secondary" size="sm" loading={busy === 'contact'} onClick={() => void saveContact()}>

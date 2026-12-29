@@ -446,6 +446,11 @@ public sealed class ReceptionFlowTests(ClinicApiFactory f)
         Assert.Equal(await Day(30), (await Asked()).Str("dueDate"));
         await Ok(await Book(reception, patient, doctor, await Day(30), "10:00"), HttpStatusCode.Created);
         Assert.Equal(JsonValueKind.Undefined, (await Asked()).ValueKind);
+
+        // The patient's record tells the same day, and every step has its own words.
+        var told = (await api.Json($"/api/doctor/patients/{patient}/timeline")).GetProperty("events").Items().Where(e => e.Str("type") == "appointment").Select(e => e.Str("title")).ToList();
+        foreach (var step in new[] { "Checked in", "Moved to the front of the line", "Called in by the doctor", "Appointment completed", "Visit closed at reception" }) Assert.Contains(step, told);
+        Assert.DoesNotContain(told, t => t.TrimEnd().EndsWith(':') || t == "Appointment changed");
     }
 
     // ---- Waiting list ----
@@ -608,7 +613,7 @@ public sealed class ReceptionFlowTests(ClinicApiFactory f)
         return total;
     });
 
-    private List<EmailMessage> About(string email) => f.Email.Sent.Where(m => m.To == email && m.Subject.Contains("Dental Clinic") && !m.Subject.Contains("code")).ToList();
+    private List<EmailMessage> About(string email) => f.Email.Sent.Where(m => m.To == email && m.Subject.Contains("Dentolyra") && !m.Subject.Contains("code")).ToList();
 
     [Fact]
     public async Task Booking_moving_and_cancelling_send_one_email_each_without_private_details()
@@ -648,8 +653,102 @@ public sealed class ReceptionFlowTests(ClinicApiFactory f)
         var later = await Db((_, t) => Task.FromResult(t.ToUtc(t.Today.AddDays(25), new TimeOnly(22, 0)) - t.UtcNow));
         await SendDue(later);
         await SendDue(later);
-        Assert.Single(About(yesEmail), m => m.Subject.StartsWith("Reminder"));
+        Assert.Single(About(yesEmail), m => m.Subject.Contains("Reminder"));
         Assert.Empty(About(noEmail));
+    }
+
+    [Fact]
+    public async Task What_reception_books_reaches_a_patient_who_agreed_at_the_clinic()
+    {
+        var (doctor, name, api) = await NewDoctor();
+        var reception = await f.Reception();
+        const string phone = "01055554444";
+        async Task<(Guid Id, string Email)> Patient(bool agreed, string? address = null)
+        {
+            var email = address ?? $"desk-{Guid.NewGuid():N}@example.test";
+            var p = await Ok(await reception.Post("/api/patients", new { fullName = $"Desk Patient {Guid.NewGuid().ToString()[..6]}", phone, email, confirmDistinct = true, appointmentEmails = agreed }), HttpStatusCode.Created);
+            Assert.Equal(agreed, p.GetProperty("appointmentEmails").GetBoolean());
+            return (p.Id(), email);
+        }
+        Task<int> Clinic(string? address, string? number) => Db((db, _) => db.Branches.Where(b => b.Id == Branch.MainId).ExecuteUpdateAsync(s => s.SetProperty(b => b.Address, address).SetProperty(b => b.Phone, number)));
+        var (yes, yesEmail) = await Patient(true);
+        var (no, noEmail) = await Patient(false); // an address alone is not an agreement
+        var (_, refusedEmail, _) = await PortalPatient(reminders: false);
+        var (refused, _) = await Patient(true, refusedEmail);
+        await Clinic("12 Synthetic Street, Cairo", "+20225550100");
+        try
+        {
+            var a = await Ok(await Book(reception, yes, doctor, await Day(35), "10:00", "Filling"), HttpStatusCode.Created);
+            await Ok(await Book(reception, no, doctor, await Day(35), "11:00"), HttpStatusCode.Created);
+            await Ok(await Book(reception, refused, doctor, await Day(35), "12:00"), HttpStatusCode.Created);
+            await SendDue();
+
+            // In both languages: when, with whom, where, and whom to call. This clinic's portal does not open at home, so it is not mentioned.
+            var mail = Assert.Single(About(yesEmail));
+            Assert.StartsWith("تم تأكيد موعدك · Your Dentolyra appointment is confirmed", mail.Subject);
+            foreach (var part in new[] { "الوقت: 10:00 ص", "Time: 10:00 AM", $"الطبيب: {name}", $"Dentist: {name}", $"رقم الحجز: {a.Str("reference")}", $"Reference: {a.Str("reference")}", "الهاتف: \u200E+20225550100", "Phone: \u200E+20225550100" })
+                Assert.Contains(part, mail.Body);
+            Assert.Equal(2, mail.Body.Split("12 Synthetic Street, Cairo").Length - 1);
+            Assert.False(mail.Body.Contains("portal") || mail.Body.Contains("http") || mail.Body.Contains("Filling") || mail.Body.Contains("Desk Patient"));
+
+            // The evening before. Whoever switched reminders off in the portal keeps that, whatever was ticked at the desk.
+            await SendDue(await Db((_, t) => Task.FromResult(t.ToUtc(t.Today.AddDays(34), new TimeOnly(22, 0)) - t.UtcNow)));
+            Assert.Single(About(yesEmail), m => m.Subject.Contains("Reminder"));
+            Assert.Contains("confirmed", Assert.Single(About(refusedEmail)).Subject);
+
+            // The next visit that nobody booked is mentioned as well.
+            var visit = await _flow.Visit(api, a, Flow.Draft(), sign: false);
+            await Ok(await api.Post($"/api/visits/{visit}/sign", new { version = V(await api.Json($"/api/visits/{visit}")), confirmed = true, nextVisitDays = 90 }));
+            await SendDue(TimeSpan.FromDays(84));
+            Assert.Contains("+20225550100", Assert.Single(About(yesEmail), m => m.Subject.Contains("Time to book")).Body);
+
+            // The patient changes their mind at the desk; without an address there is no agreement either.
+            var saved = await Ok(await reception.Put($"/api/patients/{yes}", new { phone, email = yesEmail, confirmDistinct = true, appointmentEmails = false }));
+            Assert.False(saved.GetProperty("appointmentEmails").GetBoolean());
+            var before = About(yesEmail).Count;
+            await Ok(await Book(reception, yes, doctor, await Day(36), "10:00"), HttpStatusCode.Created);
+            await SendDue();
+            Assert.Equal(before, About(yesEmail).Count);
+            Assert.False((await Ok(await reception.Put($"/api/patients/{yes}", new { phone, email = "", confirmDistinct = true, appointmentEmails = true }))).GetProperty("appointmentEmails").GetBoolean());
+            Assert.Empty(About(noEmail));
+        }
+        finally { await Clinic(null, null); }
+    }
+
+    [Fact]
+    public void Every_email_says_the_same_in_arabic_and_english_and_reads_in_the_right_direction()
+    {
+        var time = new ClinicTime(ClinicTime.FindZone("Africa/Cairo"), TimeProvider.System);
+        var a = new Appointment { Reference = "DC-TEST", StartsAt = new DateTimeOffset(2027, 1, 6, 12, 30, 0, TimeSpan.Zero), Doctor = new DoctorProfile { User = new StaffUser { FullName = "Dr. <b>Test</b>" } } };
+        const string portal = "https://clinic.example/sign-in?as=patient";
+        var full = new Letters.Place("12 Synthetic Street", "02-25550100", portal);
+        var all = new[] { NoticeKind.Confirmed, NoticeKind.Moved, NoticeKind.Cancelled, NoticeKind.Reminder, NoticeKind.Recall }.SelectMany(k => new[] { Letters.Visit(k, a, time, full), Letters.Visit(k, a, time, new(null, null, null)) })
+            .Concat([Letters.Code(OtpPurpose.Login, "123456", 10), Letters.Code(OtpPurpose.StaffReset, "123456", 15), Letters.Portal(portal), Letters.Portal(null), Letters.Test()]).ToList();
+        Assert.All(all, m =>
+        {
+            var halves = m.Body.Split("\n\n———\n\n");
+            Assert.Equal(2, halves.Length);
+            Assert.Matches(@"^[\u0600-\u06FF]", m.Subject);
+            Assert.Matches(@"^[\u0600-\u06FF]", halves[0]);
+            Assert.DoesNotMatch(@"[\u0600-\u06FF]", halves[1]);
+            Assert.Equal(halves[0].Split("\n\n").Length, halves[1].Split("\n\n").Length);
+            Assert.DoesNotContain("\n\n\n", m.Body);
+            var html = Letters.Html(m.Body);
+            Assert.Equal(halves[0].Split("\n\n").Length, html.Split("dir=\"rtl\"").Length - 1);
+            Assert.Equal(halves[1].Split("\n\n").Length, html.Split("dir=\"ltr\"").Length - 1);
+        });
+
+        var confirmed = Letters.Visit(NoticeKind.Confirmed, a, time, full);
+        Assert.Contains("التاريخ: الأربعاء، 6 يناير 2027\nالوقت: 2:30 م", confirmed.Body);
+        Assert.Contains("Date: Wednesday, 6 January 2027\nTime: 2:30 PM", confirmed.Body);
+        Assert.Contains("Dr. &lt;b&gt;Test&lt;/b&gt;", Letters.Html(confirmed.Body)); // names are text, never markup
+        Assert.Equal(2, Letters.Html(confirmed.Body).Split($"<a href=\"{portal}\">{portal}</a>").Length - 1);
+        Assert.Contains("خلال 10 دقائق", Letters.Code(OtpPurpose.Login, "123456", 10).Body);
+        Assert.Contains("خلال 15 دقيقة", Letters.Code(OtpPurpose.Login, "123456", 15).Body);
+        // A cancelled visit needs no way there, only a way to book again.
+        Assert.DoesNotContain("Synthetic Street", Letters.Visit(NoticeKind.Cancelled, a, time, full).Body);
+        var (main, other) = (new Branch { Name = "Main clinic", Address = "12 Synthetic Street" }, new Branch { Name = "North" });
+        Assert.Equal(["12 Synthetic Street", "Main clinic, 12 Synthetic Street", null, "North"], new[] { Letters.Place.Of(main, false, null), Letters.Place.Of(main, true, null), Letters.Place.Of(other, false, null), Letters.Place.Of(other, true, null) }.Select(p => p.Address));
     }
 
     [Fact]
@@ -681,7 +780,7 @@ public sealed class ReceptionFlowTests(ClinicApiFactory f)
         var a = await Ok(await Book(reception, patient, doctor, await Day(19), "10:00"), HttpStatusCode.Created);
         var visit = await _flow.Visit(api, a, Flow.Draft(), sign: false);
         await Ok(await api.Post($"/api/visits/{visit}/sign", new { version = V(await api.Json($"/api/visits/{visit}")), confirmed = true, nextVisitDays = 90 }));
-        static bool Recall(EmailMessage m) => m.Subject.StartsWith("Time to book");
+        static bool Recall(EmailMessage m) => m.Subject.Contains("Time to book");
         await SendDue(TimeSpan.FromDays(80));
         Assert.DoesNotContain(About(email), Recall);
         await SendDue(TimeSpan.FromDays(84));

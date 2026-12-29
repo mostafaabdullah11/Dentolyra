@@ -183,7 +183,7 @@ textarea{font:inherit;color:inherit;padding:12px 15px;border:1px solid var(--lin
 .dt summary{padding:12px 0;font-size:.9rem;color:var(--accent)}.dt{border:0;margin-top:10px}
 /* teeth */
 .sym{position:absolute}
-.cwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-md);background:var(--subtle);scrollbar-width:thin}
+.cwrap{direction:ltr;overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-md);background:var(--subtle);scrollbar-width:thin}
 .cin{min-width:760px;padding:16px 18px}
 .jaw{display:grid;grid-template-columns:1fr auto 1fr;font-size:.8rem;color:var(--muted);align-items:center}
 .jaw b{color:var(--text);font-size:.88rem}.jaw span:last-child{text-align:right}

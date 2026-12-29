@@ -145,6 +145,8 @@ public sealed class Patient
     /// <summary>Normalized digits. Not unique: families may share a phone.</summary>
     public string Phone { get; set; } = "";
     public string? Email { get; set; }
+    /// <summary>The patient agreed at the clinic to appointment emails at <see cref="Email"/>. Without it that address is only a contact detail.</summary>
+    public bool AppointmentEmails { get; set; }
     public DateOnly? DateOfBirth { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedBy { get; set; }

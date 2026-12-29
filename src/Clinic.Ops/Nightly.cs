@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Clinic.Domain;
 using Npgsql;
 
 namespace Clinic.Ops;
@@ -10,6 +11,8 @@ namespace Clinic.Ops;
 /// </summary>
 public static class Nightly
 {
+    /// <summary>What a verified backup leaves in the audit log.</summary>
+    public const string AuditAction = "BackupVerified";
     private const string Prefix = "clinic-", Suffix = ".dcbak", Stamp = "yyyyMMdd-HHmmss";
 
     public static async Task<string> RunAsync(string connection, string passphrase, string directory, int keepDaily, int keepMonthly, Action<string> log, int iterations = EncryptedArchive.DefaultIterations, CancellationToken ct = default)
@@ -21,7 +24,7 @@ public static class Nightly
         var service = new BackupService(connection, log: log);
         await service.BackupAsync(file, passphrase, iterations, ct);
 
-        var scratch = $"dental_clinic_verify_{now:yyyyMMddHHmmss}";
+        var scratch = BackupService.ScratchName();
         var report = await service.RestoreAsync(file, scratch, passphrase, ct);
         await service.DropDatabaseAsync(scratch, ct);
         if (!report.Verified) throw new InvalidOperationException($"The backup does not match the database ({report.Mismatches.Count} tables). Nothing was deleted. First difference: {report.Mismatches[0]}");
@@ -29,7 +32,8 @@ public static class Nightly
         await using (var db = new NpgsqlConnection(connection))
         {
             await db.OpenAsync(ct);
-            await using var cmd = new NpgsqlCommand("""INSERT INTO clinic."Audit" ("At", "ActorType", "Action", "Entity", "Detail") VALUES (now(), 'System', 'BackupVerified', 'Database', @d)""", db);
+            await using var cmd = new NpgsqlCommand("""INSERT INTO clinic."Audit" ("At", "ActorType", "Action", "Entity", "Detail") VALUES (now(), 'System', @a, 'Database', @d)""", db);
+            cmd.Parameters.AddWithValue("a", AuditAction);
             cmd.Parameters.AddWithValue("d", $"{report.Manifest.RowCounts.Count} tables, {report.Manifest.RowCounts.Values.Sum()} rows");
             await cmd.ExecuteNonQueryAsync(ct);
         }
@@ -78,11 +82,12 @@ public static class FirstAccount
         await using (var check = new NpgsqlCommand("""LOCK TABLE clinic."StaffUsers" IN EXCLUSIVE MODE; SELECT count(*) FROM clinic."StaffUsers";""", db, tx))
             if ((long)(await check.ExecuteScalarAsync(ct))! > 0) throw new InvalidOperationException("This clinic already has staff accounts. Add people in the app (Team), or use \"Forgot password\".");
         await using (var add = new NpgsqlCommand("""
-            INSERT INTO clinic."StaffUsers" ("Id", "Email", "FullName", "Role", "PasswordHash", "Active", "CanProvisionStaff", "FailedLogins", "CreatedAt", "MustChangePassword")
-            VALUES (@id, @email, @name, 'Doctor', @hash, true, true, 0, now(), true);
+            INSERT INTO clinic."StaffUsers" ("Id", "Email", "FullName", "Role", "PasswordHash", "Active", "CanProvisionStaff", "Permissions", "FailedLogins", "CreatedAt", "MustChangePassword")
+            VALUES (@id, @email, @name, 'Doctor', @hash, true, true, @permissions, 0, now(), true);
             INSERT INTO clinic."Doctors" ("Id", "UserId", "Specialty", "Bio", "Active", "WorkDays", "WorkStart", "WorkEnd", "BreakStart", "BreakEnd")
             VALUES (@doctor, @id, @specialty, '', true, 95, '09:00', '17:00', '13:00', '13:30');
             INSERT INTO clinic."Audit" ("At", "ActorType", "Action", "Entity", "EntityId", "Detail") VALUES (now(), 'System', 'StaffProvisioned', 'StaffUser', @id::text, 'First account');
+            UPDATE clinic."BusinessSettings" SET "Stage" = 'Live';
             """, db, tx))
         {
             add.Parameters.AddWithValue("id", Guid.NewGuid());
@@ -91,6 +96,7 @@ public static class FirstAccount
             add.Parameters.AddWithValue("name", name);
             add.Parameters.AddWithValue("specialty", specialty);
             add.Parameters.AddWithValue("hash", Hash(password));
+            add.Parameters.AddWithValue("permissions", Permissions.Keys); // the owner of a small clinic is also its manager
             await add.ExecuteNonQueryAsync(ct);
         }
         await tx.CommitAsync(ct);

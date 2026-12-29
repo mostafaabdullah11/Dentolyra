@@ -10,6 +10,7 @@ import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
 import { messageApi, portalMessageApi, type Thread, type ThreadRow } from '../../data/care';
+import { ClinicContacts } from '../../components/domain/ClinicContacts';
 import { formatInstant } from '../../data/clinicClock';
 import { clinicalApi, portalApi, receptionApi } from '../../data/endpoints';
 import { useReference } from '../../data/useReference';
@@ -448,6 +449,7 @@ export function PatientMessagesPage() {
       />
       <Alert tone="warning" title="Not for emergencies">
         If you have heavy bleeding, trouble breathing or swallowing, or fast-growing swelling, call the emergency services now. For strong pain, call the clinic.
+        <ClinicContacts phoneOnly />
       </Alert>
       <Async state={me}>{() => (link ? <PatientInbox key={link.patientId} patientId={link.patientId} /> : <NotLinked />)}</Async>
     </>

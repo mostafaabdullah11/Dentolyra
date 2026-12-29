@@ -478,7 +478,11 @@ public sealed partial class ClinicDbContext(DbContextOptions<ClinicDbContext> op
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
         });
 
-        b.Entity<AuditEntry>(e => e.HasIndex(x => x.At));
+        b.Entity<AuditEntry>(e =>
+        {
+            e.HasIndex(x => x.At);
+            e.HasIndex(x => new { x.Action, x.At }); // "when was the last verified backup" is asked often
+        });
 
         b.Entity<AssistantNote>(e =>
         {

@@ -15,7 +15,7 @@ import { amountProblem, formatMoney, fromCents, parseMoney } from '../../lib/mon
 import { useAsync } from '../../lib/useAsync';
 import { ChairsSection } from './ChairsSection';
 import { Money, MoneyField, problemOf, useCan, useTab } from './common';
-import { formatInstant } from '../../data/clinicClock';
+import { formatInstant, refreshClinicInfo } from '../../data/clinicClock';
 
 const TABS = ['prices', 'insurers', 'branches', 'chairs', 'people', 'activity'] as const;
 type Tab = (typeof TABS)[number];
@@ -325,7 +325,7 @@ function BranchesSection() {
           )}
         </Async>
       </Card>
-      {edit && <BranchDialog branch={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onDone={() => (state.reload(), businessApi.resetOptions())} />}
+      {edit && <BranchDialog branch={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onDone={() => (state.reload(), businessApi.resetOptions(), void refreshClinicInfo().catch(() => undefined))} />}
     </>
   );
 }
@@ -356,7 +356,7 @@ function BranchDialog({ branch, onClose, onDone }: { branch?: Branch; onClose: (
         {error && <Alert tone="error">{error}</Alert>}
         <TextField label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} required />
         <TextField label="Address (optional)" value={address} maxLength={200} onChange={(e) => setAddress(e.target.value)} />
-        <TextField label="Phone (optional)" value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} />
+        <TextField label="Phone (optional)" type="tel" hint="Patients see the address and the phone on the website, in emails and on prints." value={phone} maxLength={20} onChange={(e) => setPhone(e.target.value)} />
         {branch && <CheckboxField label="This branch is open" checked={active} onChange={setActive} />}
       </form>
     </Dialog>

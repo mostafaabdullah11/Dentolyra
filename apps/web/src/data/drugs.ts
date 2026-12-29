@@ -60,6 +60,8 @@ export interface DoctorAlerts {
   patients: { patientId: string; name: string; code: string; startsAt: string; visitId: string | null; alerts: { code: string; level: SafetyAlert['level']; title: string }[] }[];
   unsigned: { visitId: string; name: string; openedAt: string }[];
   forms: { id: string; patientId: string; name: string; sentAt: string }[];
+  /** For the clinical lead of a clinic in real use: what does not work in the clinic itself (email, backups). Absent from an older server. */
+  clinic?: { title: string; detail: string }[];
 }
 
 /** `close`: nothing has the name that was typed, and these are only near it. */

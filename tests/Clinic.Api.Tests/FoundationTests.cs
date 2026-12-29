@@ -493,7 +493,7 @@ public sealed class FoundationTests(ClinicApiFactory f)
     }
 }
 
-/// <summary>Host where no email provider is configured (the production default).</summary>
+/// <summary>Host where the clinic has not connected its email address yet (the first day).</summary>
 public sealed class NoEmailFactory : ClinicApiFactory
 {
     protected override bool Reset => false;
@@ -503,7 +503,7 @@ public sealed class NoEmailFactory : ClinicApiFactory
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IEmailSender>();
-            s.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
+            s.AddSingleton<IEmailSender, ClinicMail>();
         });
     }
 }

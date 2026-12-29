@@ -116,7 +116,7 @@ Legend: ●●● high · ●● medium · ● low.
 | Lab costs and stock received turned into expenses with one click (supplier, amount, number) | ●● | ● | The manager confirms each one; nothing is booked by itself | Lab orders have a cost, batches a supplier (8) | 8+ |
 | Leave approved in Team & pay blocks the person's booking calendar | ●● | ●● | Needs the owner's decision (today leave is informational) | Time off blocking exists for doctors (6) | 8+ |
 | Live updates (server-sent events) for Today, Check-in, the doctor's queue and messages instead of the 20-second refresh | ●●● | ●● | — | One open connection per screen; works behind Caddy; needs a shared bus once there is more than one API instance |
-| Arabic emails and SMS in the patient's chosen language | ●●● | ● | Wording needs the same native-speaker review as the interface | The chosen language is kept only in the browser today, so the server needs to store it first; emails are English |
+| SMS or WhatsApp messages in the patient's chosen language | ●●● | ● | Wording needs the same native-speaker review as the interface | Emails carry both languages (10). Messages to a phone need a paid provider and the owner's decision; the chosen language is kept only in the browser today |
 | Screen-reader walk-through with real users (NVDA in Arabic and English) on the booking, portal and Reception flows | ●●● | ● | — | Automatic axe checks pass; only people can confirm the flows make sense when heard |
 | Validate the FHIR export against the official validator and an IPS-style profile | ●● | ●● | — | The bundle is R4 JSON today, checked by our own tests only |
 | Theme, text size and "reduce motion" kept per account (same look on every device) | ●● | ● | No clinical effect | Preference store exists for language and contact settings | 9 |
@@ -128,3 +128,9 @@ Legend: ●●● high · ●● medium · ● low.
 | Kidney, liver, pregnancy and breast-feeding prompts taken from the label sections | ●●● | ●● | Prompts to read, never an answer; rules reviewed by a pharmacist | The label sections are already stored per medicine | 9 |
 | "What changed in the labels" list when the reference is rebuilt, for the clinical lead to approve | ●● | ● | Makes every change of a safety rule visible before it is used | The build is repeatable and cached | 9 |
 | Medicine leaflet for the patient in plain Arabic, printed with the prescription | ●●● | ●● | Text approved once per medicine by a dentist or pharmacist | Bilingual prescription print and explanations exist (2, 5) | 9 |
+| The clinic on more than one device: a second computer at Reception, a tablet in the treatment room, patients at home | ●●● | ●●● | Needs HTTPS, a certificate and two-step sign-in for staff; the owner decides on hosting and cost | One program behind a TLS proxy; the staging stack is prepared | 10 |
+| Start with Windows, as a service under its own account | ●●● | ●● | The keys are sealed for the Windows account today and must move safely | start-clinic, clinic-process.ps1 | 10 |
+| Own database password and a restricted database role on the clinic's computer | ●● | ●● | Removes the published development password; the update needs a way back | start-clinic keeps other keys already | 10 |
+| The clinic's own name and logo on the website, emails and prints | ●●● | ● | None | Branch settings and one print header exist | 9 |
+| Licence number and stamp of the dentist on prescriptions | ●●● | ● | Check what the Egyptian rules ask for first | Prescription print exists (2) | 9 |
+| A yearly fire drill: the app asks for the recovery keys and the newest backup and proves that both still work together | ●●● | ●● | Nothing is restored over the running clinic | Verified restore and the keys file exist | 10 |

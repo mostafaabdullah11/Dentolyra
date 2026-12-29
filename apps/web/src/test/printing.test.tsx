@@ -149,7 +149,7 @@ describe('Phase 2f — printable documents', () => {
 
 describe('Phase 2f — public document check', () => {
   const check = {
-    kind: 'prescription', status: 'valid', issuedOn: '2026-12-02', issuedBy: 'Dr. Layla Ahmed', clinic: 'Dental Clinic',
+    kind: 'prescription', status: 'valid', issuedOn: '2026-12-02', issuedBy: 'Dr. Layla Ahmed', clinic: 'Dentolyra',
     title: 'Prescription', documentDate: '2026-12-02', doctor: 'Dr. Layla Ahmed', facts: ['2 medicine(s)'], canConfirm: ['patient', 'birthDate', 'medicine'],
   };
 

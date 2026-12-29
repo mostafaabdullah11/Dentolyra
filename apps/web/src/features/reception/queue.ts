@@ -48,6 +48,7 @@ export function waitLine(a: Appointment, all: Appointment[], now: Date): string 
     case 'WithDoctor': {
       if (!a.withDoctorAt) return '';
       const spent = Math.max(0, minutesBetween(a.withDoctorAt, now.getTime()));
+      if (!a.visitStatus) return spent < 1 ? t('Just sent to doctor') : t('Sent to doctor {0} ago', duration(spent));
       return spent < 1 ? 'Just started' : `For ${duration(spent)}`;
     }
     default:

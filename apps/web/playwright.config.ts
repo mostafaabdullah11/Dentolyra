@@ -56,7 +56,7 @@ export default defineConfig({
     },
     {
       // Production build: realistic, and no dev-server dependency re-optimisation reloads mid-test.
-      // Own output folder + lock bypass so a running demo (port 5273, dist/) is never touched.
+      // Own output folder + lock bypass, so a build in dist/ is never touched.
       command: `npx vite build --logLevel error --outDir ${DIST} --bypass-lock && npx vite preview --outDir ${DIST} --bypass-lock`,
       url: WEB,
       reuseExistingServer: false,

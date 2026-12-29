@@ -454,6 +454,8 @@ namespace Clinic.Infrastructure.Migrations
 
                     b.HasIndex("At");
 
+                    b.HasIndex("Action", "At");
+
                     b.ToTable("Audit", "clinic");
                 });
 
@@ -580,11 +582,20 @@ namespace Clinic.Infrastructure.Migrations
                     b.Property<DateOnly>("BillingFrom")
                         .HasColumnType("date");
 
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("New");
+
                     b.HasKey("Id");
 
                     b.ToTable("BusinessSettings", "clinic", t =>
                         {
                             t.HasCheckConstraint("ck_business_settings_one_row", "\"Id\" = 1");
+
+                            t.HasCheckConstraint("ck_business_settings_stage", "\"Stage\" IN ('New','Demo','Live')");
                         });
                 });
 
@@ -1837,6 +1848,35 @@ namespace Clinic.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Clinic.Domain.MailAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("ConnectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ConnectedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SealedPassword")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MailAccounts", "clinic", t =>
+                        {
+                            t.HasCheckConstraint("ck_mail_accounts_one_row", "\"Id\" = 'b0000000-0000-4000-8000-0000000000e1'");
+                        });
+                });
+
             modelBuilder.Entity("Clinic.Domain.MedicalHistoryEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -2032,6 +2072,9 @@ namespace Clinic.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AppointmentEmails")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Code")
                         .IsRequired()

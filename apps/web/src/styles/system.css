@@ -1,0 +1,33 @@
+/* System page of the clinical lead: the clinic's email, backups and the first steps of a new clinic. */
+
+/* Numbered steps joined by a line, so that it reads as one path. */
+.guide { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; }
+.guide > li { counter-increment: step; position: relative; padding-inline-start: 46px; padding-block-end: var(--sp-5); min-width: 0; }
+.guide > li:last-child { padding-block-end: 0; }
+.guide > li::before {
+  content: counter(step); position: absolute; inset-inline-start: 0; top: -2px; width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--c-soft); color: var(--c-soft-ink); font-weight: var(--fw-semibold); font-size: var(--fs-sm);
+}
+.guide > li:not(:last-child)::after { content: ''; position: absolute; inset-inline-start: 14px; top: 34px; bottom: 6px; width: 2px; background: var(--c-divider); }
+.guide h3 { font-size: 1rem; }
+.guide h3 + p { color: var(--c-muted); font-size: var(--fs-sm); margin: 2px 0 var(--sp-1); }
+.guide h3 + .stack { margin-top: var(--sp-3); max-width: 460px; }
+
+.figure { font-weight: var(--fw-semibold); color: var(--c-ink); }
+.path { display: block; font-size: var(--fs-xs); overflow-wrap: anywhere; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); background: var(--c-canvas); border: 1px solid var(--c-border); text-align: start; }
+.check-line { flex: 1 1 240px; min-width: 0; }
+
+.first-step { flex-wrap: nowrap; text-decoration: none; color: inherit; }
+.first-step:hover { background: var(--c-canvas); }
+.first-step__icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--c-soft); color: var(--c-soft-ink); }
+.first-step .check-line { flex-basis: 0; }
+.first-step .check-line > * { display: block; }
+li:last-child > .first-step { border-bottom: 0; }
+li:not(:last-child) > .first-step { border-bottom: 1px solid var(--c-divider); }
+
+/* What happens to the data: word on one side, sentence on the other. */
+.fate { margin: 0; display: grid; gap: var(--sp-3); }
+.fate > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--sp-3); }
+.fate dt { font-weight: var(--fw-semibold); color: var(--c-ink); }
+.fate dd { margin: 0; color: var(--c-muted); }
+@media (max-width: 480px) { .fate > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }

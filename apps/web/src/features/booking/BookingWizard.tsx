@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { addDays, formatLongDate, formatTime, todayIso } from '../../data/dates';
 import { portalApi, publicApi } from '../../data/endpoints';
@@ -13,6 +13,7 @@ import { Alert, Card, Summary } from '../../components/ui/Display';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async } from '../../components/ui/States';
+import { ClinicContacts } from '../../components/domain/ClinicContacts';
 import { useEmailEnabled } from '../../data/clinicClock';
 import { SlotPicker } from './SlotPicker';
 
@@ -58,6 +59,23 @@ export function BookingWizard({
   const [conflict, setConflict] = useState<ConflictBody>();
   const [confirmed, setConfirmed] = useState<BookingConfirmation>();
   const [slotRefresh, setSlotRefresh] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    const region = heading.current?.closest('.booking');
+    const moved = previousStep.current !== step;
+    previousStep.current = step;
+    if (!region) return;
+    if (conflict) {
+      region.querySelector<HTMLElement>('.booking-conflict')?.focus();
+    } else if (Object.values(errors).some(Boolean)) {
+      const target = region.querySelector<HTMLElement>(
+        'input[aria-invalid="true"], [role="radiogroup"][aria-describedby] button[tabindex="0"], .booking-problem',
+      );
+      (target ?? heading.current)?.focus();
+    } else if (moved) heading.current?.focus();
+  }, [errors, step, conflict]);
+
   const onTime = useCallback((t: string) => setTime(t), []);
 
   useEffect(() => {
@@ -182,6 +200,7 @@ export function BookingWizard({
               {contact.email.trim() && emailEnabled ? `We will email the details to ${contact.email.trim().toLowerCase()}.` : 'Keep this reference. To change or cancel the visit, call the clinic.'}
             </p>
           )}
+          <ClinicContacts />
           <Alert tone="info" icon="shield">
             {mode === 'public'
               ? 'Please bring an ID to your visit. Your booking does not open any medical record; the clinic confirms your identity at check-in.'
@@ -204,33 +223,35 @@ export function BookingWizard({
         return (
           <Card className="booking">
             <WizardSteps steps={steps} current={step} />
-            <h2 className="booking__title">{steps[step]}</h2>
+            <h2 ref={heading} tabIndex={-1} className="booking__title">{steps[step]}</h2>
 
             {conflict && (
-              <Alert tone="warning" title={conflict.title}>
-                <p style={{ margin: '0 0 8px' }}>{conflict.detail}</p>
-                {conflict.alternatives.length > 0 && (
-                  <div className="row" role="group" aria-label="Alternative times">
-                    {conflict.alternatives.map((a) => (
-                      <Button
-                        key={a.date + a.time}
-                        variant="secondary"
-                        size="sm"
-                        loading={busy}
-                        onClick={() => {
-                          setDate(a.date);
-                          setTime(a.time);
-                          if (mode === 'public' && step === 3) void confirmPublic(a);
-                          else if (mode === 'portal' && isLast) void confirmPortal(a);
-                          else setConflict(undefined);
-                        }}
-                      >
-                        {formatLongDate(a.date).split(',').slice(0, 2).join(',')} · {formatTime(a.time)}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </Alert>
+              <div className="booking-conflict" tabIndex={-1} role="group" aria-label={conflict.title}>
+                <Alert tone="warning" title={conflict.title}>
+                  <p style={{ margin: '0 0 8px' }}>{conflict.detail}</p>
+                  {conflict.alternatives.length > 0 && (
+                    <div className="row" role="group" aria-label="Alternative times">
+                      {conflict.alternatives.map((a) => (
+                        <Button
+                          key={a.date + a.time}
+                          variant="secondary"
+                          size="sm"
+                          loading={busy}
+                          onClick={() => {
+                            setDate(a.date);
+                            setTime(a.time);
+                            if (mode === 'public' && step === 3) void confirmPublic(a);
+                            else if (mode === 'portal' && isLast) void confirmPortal(a);
+                            else setConflict(undefined);
+                          }}
+                        >
+                          {formatLongDate(a.date).split(',').slice(0, 2).join(',')} · {formatTime(a.time)}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </Alert>
+              </div>
             )}
 
             {step === 0 && (
@@ -366,7 +387,7 @@ export function BookingWizard({
               />
             )}
 
-            {errors.form && <Alert tone="error">{errors.form}</Alert>}
+            {errors.form && <div className="booking-problem" tabIndex={-1}><Alert tone="error">{errors.form}</Alert></div>}
 
             <div className="booking__actions">
               {step > 0 ? (

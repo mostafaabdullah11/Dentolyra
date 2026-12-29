@@ -8,7 +8,8 @@ import { Segmented } from '../components/ui/Choice';
 import { Alert } from '../components/ui/Display';
 import { TextField } from '../components/ui/Field';
 import { Icon } from '../components/ui/Icon';
-import { useEmailEnabled } from '../data/clinicClock';
+import { ClinicContacts } from '../components/domain/ClinicContacts';
+import { useEmailEnabled, useNeedsSetup } from '../data/clinicClock';
 import { ApiError, errorMessage } from '../lib/api';
 import { isEmail } from '../lib/validation';
 import { SecondStepForm } from '../features/account/TwoStep';
@@ -22,12 +23,14 @@ export function SignInPage() {
   const [params] = useSearchParams();
   const [mode, setMode] = useState<Mode>(params.get('as') === 'patient' ? 'patient' : 'staff');
   const [resetting, setResetting] = useState(false);
+  const needsSetup = useNeedsSetup();
 
   const from = params.get('from');
   const destination = (role: Role) => (from && from.startsWith('/') && pathAllowedFor(role, from) ? from : homeFor(role));
   const done = (role: Role) => navigate(destination(role), { replace: true });
 
   if (session) return <Navigate to={destination(session.user.role)} replace />;
+  if (needsSetup) return <Navigate to="/setup" replace />;
 
   return (
     <AuthFrame
@@ -178,6 +181,7 @@ function PatientForm({ onDone }: { onDone: () => void }) {
       <Alert tone="info" icon="info" title="Patient sign-in is not available yet">
         It sends a one-time code by email, and email is not set up on this server. You can still book a visit online without
         signing in. For anything else, please contact the clinic.
+        <ClinicContacts phoneOnly />
       </Alert>
     );
   }

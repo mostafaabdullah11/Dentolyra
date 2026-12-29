@@ -11,7 +11,7 @@ public static class SeedPatientServices
 {
     public static async Task SeedAsync(ClinicDbContext db, ClinicTime time, CancellationToken ct = default)
     {
-        if (!await db.Audit.AnyAsync(a => a.Action == "DemoSeeded", ct) || await db.ConsentForms.AnyAsync(ct)) return;
+        if (await GoLive.StageAsync(db, ct) != ClinicStage.Demo || await db.ConsentForms.AnyAsync(ct)) return;
         ConsentForm Form(string title, string body, string titleAr, string bodyAr, bool first) => new()
         {
             FormKey = Guid.NewGuid(), Title = title, Body = body, TitleArabic = titleAr, BodyArabic = bodyAr, FirstVisit = first, Sample = true, PublishedAt = time.UtcNow,

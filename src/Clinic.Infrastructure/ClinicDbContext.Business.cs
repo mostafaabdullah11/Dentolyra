@@ -70,7 +70,12 @@ public sealed partial class ClinicDbContext
         b.Entity<BusinessSettings>(e =>
         {
             e.Property(x => x.Id).ValueGeneratedNever();
-            e.ToTable("BusinessSettings", t => t.HasCheckConstraint("ck_business_settings_one_row", "\"Id\" = 1"));
+            e.Property(x => x.Stage).HasMaxLength(10).HasDefaultValue(ClinicStage.New);
+            e.ToTable("BusinessSettings", t =>
+            {
+                t.HasCheckConstraint("ck_business_settings_one_row", "\"Id\" = 1");
+                t.HasCheckConstraint("ck_business_settings_stage", "\"Stage\" IN ('New','Demo','Live')");
+            });
         });
         b.Entity<NumberSeries>(e =>
         {

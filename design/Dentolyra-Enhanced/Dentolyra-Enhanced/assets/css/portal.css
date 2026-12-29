@@ -78,7 +78,7 @@ body.ws{background:radial-gradient(ellipse at 100% 0%,var(--tint),transparent 48
 [dir=rtl] .ws :is(.side nav a,.side .foot a,.panel .ph h2,.btn,.stat strong,.tag){letter-spacing:0}
 @media(min-width:1001px){.ws .tb th{padding-block:12px;background:var(--subtle);white-space:normal;font-size:.84rem}.ws .tb :is(td,th):first-child{padding-inline-start:12px;border-start-start-radius:10px;border-end-start-radius:10px}.ws .tb th:last-child{border-start-end-radius:10px;border-end-end-radius:10px}.ws .tb tr:first-child td{border-top:none}}
 @media(max-height:780px) and (min-width:1051px){.ws .side{padding-block:15px}.side .role{margin-block:9px}.side nav a,.side .foot a{min-height:39px}.side .foot{margin-top:8px}}
-@media(max-width:1240px){.tbar{gap:12px}.tools{gap:14px}.tbar .me>span:last-child{display:none}.tbar .me{padding-inline-start:0;border:none}}
+@media(max-width:1240px){.tbar{gap:12px}.tools{gap:14px}.tbar .me>span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.tbar .me{padding-inline-start:0;border:none}}
 @media(max-width:1050px){.tbar .sf{width:195px}.ws .tbar{gap:9px}.ws .panel{border-radius:17px}}
 @media(max-width:1000px){.ws .tb td{padding-block:8px}.ws .tb .tag{white-space:normal}.ws .tb td>.cv{min-width:0;overflow-wrap:anywhere}.ws .tb td[data-l=""]{justify-content:flex-end}.ws .sf .searchPanel{width:285px}.ws .tb .who2{max-width:100%}}
 @media(max-width:760px){

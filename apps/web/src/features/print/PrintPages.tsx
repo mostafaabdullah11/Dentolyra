@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { formatInstant, formatInstantDay, useDemoMode } from '../../data/clinicClock';
+import { formatInstant, formatInstantDay, useClinicContacts, useDemoMode } from '../../data/clinicClock';
 import { ageFrom, formatDate, formatLongDate } from '../../data/dates';
 import { clinicalApi, documentApi, explanationApi, formatCode, planApi, PLAN_PHASES, type DocumentKind, type IssuedDocument, type VisitDetail } from '../../data/endpoints';
 import type { MedicalHistory } from '../../data/model';
@@ -62,11 +62,21 @@ export function PrintAsync<T>({ state, back, label, children }: { state: AsyncSt
 }
 
 export function DocHeader({ title, titleAr }: { title: string; titleAr?: string }) {
+  const contacts = useClinicContacts();
   return (
     <header className="print-doc__head">
       <div>
-        <div className="print-doc__brand">Dental Clinic</div>
-        <div className="print-doc__sub">University dental clinic</div>
+        <div className="print-doc__brand">Dentolyra</div>
+        {contacts.map((c) => (
+          <div key={`${c.name}${c.phone}`} className="print-doc__sub">
+            {[c.name, c.address, c.phone].filter(Boolean).map((part, i) => (
+              <Fragment key={part}>
+                {i > 0 && ' · '}
+                <bdi>{part}</bdi>
+              </Fragment>
+            ))}
+          </div>
+        ))}
       </div>
       <h1>
         {title}

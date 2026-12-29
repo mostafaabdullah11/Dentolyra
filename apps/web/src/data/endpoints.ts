@@ -4,6 +4,7 @@
  */
 import { api } from '../lib/api';
 import type { LabelQuote } from './drugs';
+import type { ClinicContact } from './clinicClock';
 import type { ActiveCondition, ChartEvent, DraftChartEntry } from '../features/chart/chartModel';
 import type { SpecialtyDef, SpecialtyDraft, SpecialtyEntry, SpecialtyRecord } from '../features/specialty/specialtyModel';
 import type {
@@ -29,7 +30,7 @@ const q = (params: Record<string, string | undefined>) => {
 };
 
 export const publicApi = {
-  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; demo?: boolean; environment?: string; emailEnabled?: boolean }>('/api/public/clinic'),
+  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; demo?: boolean; setup?: boolean; environment?: string; emailEnabled?: boolean; contacts?: ClinicContact[] }>('/api/public/clinic'),
   doctors: () => api.get<Doctor[]>('/api/public/doctors'),
   services: () => api.get<Service[]>('/api/public/services'),
   /** `next` is filled only when the day has no free time left. */
@@ -63,8 +64,8 @@ export const receptionApi = {
   removeFromWaitlist: (id: string) => api.del<void>(`/api/reception/waitlist/${id}`),
   patients: (search = '') => api.get<{ patient: PatientSummary; lastBooking: string | null }[]>(`/api/patients${q({ q: search })}`),
   patient: (id: string) => api.get<{ patient: PatientSummary; appointments: Appointment[]; portalLinks: PortalLink[]; age: number | null }>(`/api/patients/${id}`),
-  register: (body: { fullName: string; phone: string; email?: string; dateOfBirth?: string; confirmDistinct: boolean }) => api.post<PatientSummary>('/api/patients', body),
-  updateContact: (id: string, body: { fullName: string; phone: string; email?: string }) => api.put<PatientSummary>(`/api/patients/${id}`, body),
+  register: (body: { fullName: string; phone: string; email?: string; appointmentEmails: boolean; dateOfBirth?: string; confirmDistinct: boolean }) => api.post<PatientSummary>('/api/patients', body),
+  updateContact: (id: string, body: { fullName: string; phone: string; email?: string; appointmentEmails: boolean }) => api.put<PatientSummary>(`/api/patients/${id}`, body),
   correctIdentity: (id: string, body: { fullName: string; dateOfBirth?: string; reason: string }) => api.put<PatientSummary>(`/api/patients/${id}/identity`, body),
   identityHistory: (id: string) => api.get<IdentityCorrection[]>(`/api/patients/${id}/identity-history`),
   unlinkPortal: (id: string, linkId: string) => api.del<void>(`/api/patients/${id}/portal-links/${linkId}`),
@@ -186,7 +187,7 @@ export const portalApi = {
   me: () =>
     api.get<{
       email: string;
-      links: { patientId: string; fullName: string; code: string; relationship: string }[];
+      links: { patientId: string; fullName: string; code: string; relationship: string; personName?: string | null }[];
       preferences: { appointmentReminders: boolean; clinicUpdates: boolean; consentUpdatedAt: string | null };
     }>('/api/portal/me'),
   appointments: () =>

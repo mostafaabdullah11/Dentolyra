@@ -31,8 +31,8 @@ describe('roles', () => {
 describe('public site', () => {
   it('shows the exact product name, booking CTA, services and dentists', async () => {
     renderApp('/');
-    expect(screen.getAllByText('Dental Clinic').length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { level: 1, name: /better dental care/i })).toBeInTheDocument();
+    expect(screen.getAllByText('Dentolyra').length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { level: 1, name: /your smile/i })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /book appointment/i })[0]).toHaveAttribute('href', '/book');
     expect(await screen.findByRole('heading', { name: 'Filling' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Dr. Layla Ahmed' })).toBeInTheDocument();
@@ -168,10 +168,14 @@ describe('workspace navigation', () => {
   });
 
   it('opens and closes the phone menu drawer with Escape', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
     renderApp('/patient', fakeSession('Patient'));
     const menu = screen.getByRole('button', { name: 'Open menu' });
     await userEvent.click(menu);
     expect(menu).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
     await userEvent.keyboard('{Escape}');
     expect(menu).toHaveAttribute('aria-expanded', 'false');
     expect(menu).toHaveFocus();

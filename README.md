@@ -1,7 +1,7 @@
 # Dental Clinic
 
-Dental Clinic is a university dental clinic system, now being upgraded into a full dental practice platform (branch `platform-upgrade`; progress in [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md)). Today it has three roles: **Doctor**, **Reception** and **Patient**; a Manager role is planned for Phase 8.
-It uses **synthetic data only**. It runs as a separate project with its own database and shares nothing with the old DAWOOD system.
+Dental Clinic runs a dental clinic: booking, reception, the patient record, treatment, billing and supplies in one place. It has four roles: **Doctor**, **Reception**, **Manager** and **Patient**. In a small clinic the owner's Doctor account can do the Manager's work as well. Progress and evidence: [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).
+It is a separate project with its own database and shares nothing with the old DAWOOD system. Development, tests and screenshots use **synthetic data only**.
 
 Every workflow runs end to end through the browser, an ASP.NET Core API and PostgreSQL:
 
@@ -22,27 +22,57 @@ Every workflow runs end to end through the browser, an ASP.NET Core API and Post
 
 **Medicines and alerts:** the doctor's **Medicines** page checks a combination of medicines (alone or with a patient's record) and shows what the official label says; the Prescription step runs the same check before a medicine is added. The reference covers 200 medicines and is stored in the app: official US labels from openFDA (public domain), names and classes from NLM RxNorm, and the French interaction guide of 2023 (ANSM) where no US label speaks. Brand names and Arabic names are recognised, also several medicines in one line; for a misspelled name the app asks "Did you mean…" and never guesses. Rebuild it with `node tools/drug-data/build.mjs`. It is rule-based, not AI, and its rules still need review by a dentist and a pharmacist. A bell in every workspace lists what needs attention. Details and limits: [`PHASE_9.md`](PHASE_9.md).
 
-## Start the demo (Windows, one click)
+## Start the clinic (Windows, one computer)
 
 1. *(Optional, one time, about 1.1 GB.)* Run `.\setup-ai-model.ps1` to download and verify the local AI model.
    *(Optional, one time, 574 MB.)* Run `.\setup-speech-model.ps1` as well for voice input.
-2. Double-click **`start-demo.cmd`** or run `.\start-demo.ps1 -Fresh`. `-Fresh` reloads the demo data dated today; leave it out to keep your data.
-3. The browser opens http://localhost:5273. To stop, run `.\stop-demo.ps1`, which stops only the processes the demo started.
+2. Double-click **`start-clinic.cmd`** (or run `.\start-clinic.ps1`). The first time it builds the program, which takes a few minutes. After that it starts in less than half a minute and opens http://localhost:5273.
+3. To stop it, run `.\stop-clinic.ps1`. After Windows restarts, start it again the same way.
 
-Requirements: .NET SDK 10, Node 24, and a local PostgreSQL 16+ on port 5432. The script creates its own role and databases using your saved `psql` credentials. The build needs any .NET 10 SDK (`global.json` rolls forward from 10.0.100), but VS Code's C# Dev Kit 11.12+ needs SDK **10.0.400 or newer** for its workspace tooling. If C# Doctor reports "Install exited with code 1", its SDK installer was not allowed to elevate: run the installer again and accept the Windows administrator prompt. It installs side by side and keeps your existing SDKs.
-
-| What | Where |
+| Command | What it does |
 |---|---|
-| App | http://localhost:5273 |
-| API | http://localhost:5080 (`/api/health/db`) |
+| `.\start-clinic.ps1 -Update` | Builds the program again from this folder and switches to it. If the new version does not start, the previous one comes back |
+| `.\start-clinic.ps1 -BackupFolder "E:\Clinic backups"` | Chooses where the daily encrypted backups go. Use another disk |
+| `.\start-clinic.ps1 -UseRecoveryKeys <file> -Restore <backup>` | Brings the clinic back on a new computer |
 
-### Demo sign-in (synthetic accounts)
+The scripts never empty, reset or delete a clinic's data. How it works, its limits and what to do when the computer is lost: [`DEPLOYMENT.md`](DEPLOYMENT.md#one-computer-start-clinic).
+
+Requirements: .NET SDK 10, Node 24, and a local PostgreSQL 18 on port 5432. The script creates its own role and database using your saved `psql` credentials. The build needs any .NET 10 SDK (`global.json` rolls forward from 10.0.100), but VS Code's C# Dev Kit 11.12+ needs SDK **10.0.400 or newer** for its workspace tooling. If C# Doctor reports "Install exited with code 1", its SDK installer was not allowed to elevate: run the installer again and accept the Windows administrator prompt. It installs side by side and keeps your existing SDKs.
+
+### The first days
+Everything is done in the app by the clinical lead, under **System**:
+
+1. **Clinic email.** Turn on 2-Step Verification for the clinic's Google account, create an app password at https://myaccount.google.com/apppasswords, and enter both in the app. A test message is sent before anything is saved. From then on patients get their sign-in codes, and appointment emails go out in Arabic and English.
+2. **Start with real data.** Only while the invented demo clinic is in the database. It makes a verified backup, deletes the demo and opens the page where the owner creates the first account.
+3. **Before your first patient.** Working hours, address and phone (patients see them on the website, in emails and on prints), prices, consent forms and the team.
+4. **Recovery keys.** Save them once and keep them away from this computer. Without them no backup can be opened.
+
+### Development and demonstrations
+The clinic in real use is never a place to try things. The API refuses to start with development settings on a database that is in real use, and nothing invented can be loaded into a clinic that has a patient.
+
+- **Show the clinic at work.** A clinic that is still empty can be filled with two invented months: about 490 patients in every situation, all specialties, X-rays, money, stock, pay and messages. A program plays them day by day through the clinic's own API, so every rule of the real clinic applies:
+  ```powershell
+  $env:DEMO_PASSWORD = '...'    # the password of all invented staff accounts
+  .\demo-today.ps1 -Fill        # once, about ten minutes; the owner's account and bookings stay
+  ```
+  Before every later demonstration, double-click **`demo-today.cmd`**: it plays the days since the last time. The website, every page and every print say that the data is invented, and *System → Start with real data* removes all of it.
+- The browser tests start their own server, database and web build (see *Tests*).
+- To work on the program, or to show it with invented patients:
+  ```powershell
+  dotnet run --project src/Clinic.Api      # http://localhost:5080, its own database dental_clinic_demo with synthetic data
+  cd apps/web; npm run dev                 # http://localhost:5274
+  ```
+- The clinic's own database is `dental_clinic_dev` and its address is http://localhost:5273. Only `start-clinic.ps1` uses them.
+
+Demo accounts (synthetic, published password, never in a clinic in real use):
+
 | Role | Email | Password |
 |---|---|---|
-| Doctor (primary, can add staff) | layla.ahmed@dentalclinic.test | Demo#Clinic2026 |
+| Doctor (clinical lead) | layla.ahmed@dentalclinic.test | Demo#Clinic2026 |
 | Doctor | omar.ali@dentalclinic.test / nada.karim@dentalclinic.test | Demo#Clinic2026 |
 | Reception | sara.ahmed@dentalclinic.test | Demo#Clinic2026 |
-| Patient | maya@example.test, or the email used when booking | one-time code by email (needs an SMTP server, see below) |
+| Manager | mona.farid@dentalclinic.test | Demo#Clinic2026 |
+| Patient | maya@example.test, or the email used when booking | one-time code by email |
 
 ## Demonstration sequence (about 10 minutes)
 Screenshots of every step are in [`docs/presentation/`](docs/presentation). To regenerate them, run `cd apps/web; npx playwright test -c playwright.presentation.config.ts`.
@@ -65,7 +95,7 @@ Screenshots of every step are in [`docs/presentation/`](docs/presentation). To r
 8b. **Treatment plan** (optional): on the patient record choose **Treatment plans → Create plan**, add two options, **Present to patient**, then **Record patient decision** and let the patient sign on screen. Accepted items then appear in the visit's Treatment step to tick when done.
 9. **Prescription** (optional): the allergy banner stays visible. Then go to **Review & sign** → confirm → **Sign & finalize**. Optionally add an amendment.
 9b. **Print** (optional): on the signed visit choose **Print prescription** or **Print summary**, then **Print** (or save as PDF). Open `/verify` in a private window and type the code under the QR code: it reads "Matches the clinic's record". After an amendment, the old summary's code reads "The record has changed since printing".
-10. **Patient portal** (needs an SMTP server for the sign-in code): sign in with the booking email and code. The Care plan and Prescriptions show only the shared items.
+10. **Patient portal** (needs the clinic email for the sign-in code): sign in with the booking email and code. The Care plan and Prescriptions show only the shared items.
 
 ## AI clinical assistant
 - **Model:** Qwen2.5-1.5B-Instruct, a free open-weights model (Apache-2.0, GGUF Q4_K_M quantisation). It runs **inside the API on this computer** using llama.cpp (LLamaSharp): on the graphics card through Vulkan when there is one, otherwise on the CPU (`Assistant__Gpu=Off` forces the CPU). There's no API key, no paid service and no internet access at run time.
@@ -108,19 +138,22 @@ Assistant__Server__ApiKey=<only if the server needs one; set it in the environme
 A server on another computer receives clinical text. Names, contact details and chart codes are removed first, but this removal cannot catch every case. Such a server is therefore refused unless it uses HTTPS **and** both `Assistant__Server__AllowExternalPatientData=true` and `Assistant__Server__PrivacyApproval="<who approved it, when, on what basis>"` are set. The clinical lead sees the active provider and its state under **Audit log → AI**. Voice always stays on this computer.
 
 ## Development (demo) features vs production
-| Feature | In this demo | In production |
+| Feature | In development | In real use |
 |---|---|---|
-| Email | **Not set up:** online booking needs no email; patient sign-in codes, staff password-reset codes and appointment emails need an SMTP relay, and those pages say so | Any SMTP relay (`Email__Provider=Smtp`). Without one, email features answer "email is not configured" instead of pretending. |
-| Data | Synthetic people with reserved `.test` addresses | Real data needs a separate security and privacy assessment |
+| Email | Not set up: online booking needs no email; patient sign-in codes, staff password-reset codes and appointment emails do, and those pages say so | The clinic's Gmail address, connected in the app, or any SMTP relay (`Email__Provider=Smtp`). Without one, email features answer "email is not configured" instead of pretending. |
+| Data | Synthetic people with reserved `.test` addresses, never written to by the clinic's mailbox | The clinic's own patients. Which privacy duties apply is the clinic's decision; the system claims no certification |
+| Keys | Published in `appsettings.Development.json` | Made on the clinic's computer, sealed for its Windows account, never in the repository |
+| Backups | None | Every day, encrypted, restored and compared |
 | AI assistant | Real local model (optional download) | Same local model, or a configured server after a privacy approval; its output always needs doctor approval |
 | E2E clock (`Dev:ClockStartsAt`) | Used only by the automated test stack | Refused outside Development |
-| Cookies | HTTP on localhost | HTTPS only (`Secure`) |
+| Cookies | HTTP on localhost | `Secure`: HTTPS, or `localhost` on the clinic's own computer |
 
 ## Tests
 ```bash
 dotnet test DentalClinic.slnx                                  # API integration tests on PostgreSQL (incl. AI workflow)
 cd apps/web && npm run typecheck && npm test && npm run build  # web unit/component tests
 cd apps/web && npm run e2e                                      # browser E2E (Edge) on an isolated stack :5180/:5373
+cd apps/web && npx playwright test -c playwright.live.config.ts # the first real day, in Production mode, about a minute
 ```
 Deployment, staging and backups: [`DEPLOYMENT.md`](DEPLOYMENT.md).
 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) maps the results to U01–U15.

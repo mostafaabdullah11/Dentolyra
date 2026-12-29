@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
 import type { Role } from '../../auth/roles';
@@ -13,6 +13,8 @@ import { useDemoMode } from '../../data/clinicClock';
 import { AlertsBell } from '../../features/alerts/AlertsBell';
 import { QuickFind } from '../../features/find/QuickFind';
 import { useWaiting } from '../../features/messages/waiting';
+import { useFocusTrap } from '../ui/useFocusTrap';
+import { known } from '../../i18n/text';
 import { useMedia } from '../../lib/useMedia';
 
 export interface RouteHandle {
@@ -45,6 +47,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
             { to: '/doctor/terminology', label: 'Terminology', icon: 'clipboard' as const, group: 'admin' as const },
             { to: '/doctor/consent-forms', label: 'Consent forms', icon: 'form' as const, group: 'admin' as const },
             { to: '/doctor/audit', label: 'Audit log', icon: 'shield' as const, group: 'admin' as const },
+            { to: '/doctor/system', label: 'System', icon: 'monitor' as const, group: 'admin' as const },
           ],
         }
       : base;
@@ -58,6 +61,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
       saveRail(!r);
       return !r;
     });
+  const compact = useMedia('(max-width: 1100px)');
   const phone = useMedia('(max-width: 560px)');
   const signOutButton = (
     <Button
@@ -81,31 +85,71 @@ export function WorkspaceLayout({ role }: { role: Role }) {
   // A page that has its own menu item is already named by it.
   const detailCrumb = current.to === location.pathname ? undefined : [...matches].reverse().map((m) => (m.handle as RouteHandle | undefined)?.crumb).find(Boolean);
 
-  // Close the drawer after navigating.
-  useEffect(() => setDrawerOpen(false), [location.pathname]);
+  const main = useRef<HTMLElement>(null);
+  const openedAt = useRef(location.pathname);
+  const wasOpen = useRef(false);
+  const modal = drawerOpen && compact;
+  useFocusTrap(sidebarRef, modal);
 
-  // Drawer: focus first link on open, Escape closes and returns focus to the menu button.
+  const home = nav.items[0]!.to;
+  const compactHome = compact && location.pathname === home;
+  const accountPath = role === 'Patient' ? '/patient/profile' : `/${role.toLowerCase()}/account`;
+  const title = detailCrumb ?? current.label;
   useEffect(() => {
-    if (!drawerOpen) return;
-    sidebarRef.current?.querySelector<HTMLElement>('.ws__nav-link')?.focus();
+    document.title = [known(title), known(nav.label), 'Dentolyra'].join(' · ');
+  }, [title, nav.label]);
+
+  // Wait for React to remove inert before restoring focus. A route change
+  // should put the reader at the new content instead of the old menu trigger.
+  useLayoutEffect(() => {
+    if (drawerOpen && (!compact || openedAt.current !== location.pathname)) {
+      setDrawerOpen(false);
+      return;
+    }
+    if (modal) {
+      sidebarRef.current?.querySelector<HTMLElement>('.ws__nav-link')?.focus();
+    } else if (wasOpen.current) {
+      const target = compact && openedAt.current === location.pathname ? menuButtonRef : main;
+      target.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = modal;
+  }, [modal, compact, drawerOpen, location.pathname]);
+
+  useEffect(() => {
+    if (!modal) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDrawerOpen(false);
-        menuButtonRef.current?.focus();
-      }
+      if (e.key === 'Escape') setDrawerOpen(false);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [drawerOpen]);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [modal]);
 
   return (
-    <div className="ws" data-drawer={drawerOpen ? 'open' : 'closed'} data-rail={rail ? 'true' : undefined}>
-      <a href="#main" className="skip-link">
+    <div className="ws" data-drawer={modal ? 'open' : 'closed'} data-rail={rail ? 'true' : undefined}>
+      <a inert={modal} href="#main" className="skip-link">
         Skip to content
       </a>
-      <aside ref={sidebarRef} id="workspace-nav" className="ws__sidebar" aria-label={nav.label}>
+      <aside
+        role={modal ? 'dialog' : undefined}
+        aria-modal={modal || undefined}
+        onClick={(event) => {
+          const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
+          // Other routes close after navigation, so focus can move to the new main region.
+          if (modal && link?.pathname === location.pathname && !event.ctrlKey && !event.metaKey) setDrawerOpen(false);
+        }}
+        ref={sidebarRef} id="workspace-nav" className="ws__sidebar" aria-label={nav.label}>
         <div className="ws__brand">
-          <Logo to={nav.items[0]!.to} subtitle={nav.label} />
+          {modal && (
+            <button type="button" className="icon-btn ws__close" aria-label="Close menu" onClick={() => setDrawerOpen(false)}>
+              <Icon name="close" size={20} />
+            </button>
+          )}
+          <Logo to={home} subtitle={nav.label} />
           <button
             type="button"
             className="ws__rail-btn"
@@ -138,7 +182,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
             <span className="ws__nav-text">Public website</span>
           </Link>
           {role !== 'Patient' && (
-            <NavLink to={`/${role.toLowerCase()}/account`} className="ws__nav-link" title={rail ? 'My account' : undefined}>
+            <NavLink to={accountPath} className="ws__nav-link" title={rail ? 'My account' : undefined}>
               <Icon name="lock" className="ws__nav-icon" />
               <span className="ws__nav-text">My account</span>
             </NavLink>
@@ -146,13 +190,14 @@ export function WorkspaceLayout({ role }: { role: Role }) {
         </nav>
         <div className="ws__sidebar-foot">
           {demo && <p className="ws__note">Demonstration environment: synthetic data only.</p>}
-          <div className="ws__profile">
+          <Link to={accountPath} className="ws__profile">
             <Avatar name={name} />
             <div className="ws__profile-text">
               <strong>{name}</strong>
               <small>{role}</small>
             </div>
-          </div>
+            <Icon name="chevronRight" size={18} />
+          </Link>
           {phone && (
             <div className="ws__phone-tools">
               <ThemeSwitch />
@@ -164,7 +209,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
       </aside>
       <div className="ws__backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
 
-      <div className="ws__body">
+      <div className="ws__body" inert={modal}>
         <header className="ws__topbar">
           <div className="ws__topbar-left">
             <button
@@ -174,11 +219,15 @@ export function WorkspaceLayout({ role }: { role: Role }) {
               aria-label="Open menu"
               aria-controls="workspace-nav"
               aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen((o) => !o)}
+              onClick={() => {
+                openedAt.current = location.pathname;
+                setDrawerOpen(true);
+              }}
             >
               <Icon name="menu" size={20} />
             </button>
-            <nav aria-label="Breadcrumb">
+            {compact && <Logo to={home} markOnly={!compactHome} subtitle={compactHome ? role : undefined} />}
+            <nav aria-label="Breadcrumb" className={compactHome ? 'visually-hidden' : undefined}>
               <ol className="breadcrumb">
                 <li className="ws__hide-sm">{nav.label}</li>
                 {detailCrumb ? (
@@ -203,17 +252,17 @@ export function WorkspaceLayout({ role }: { role: Role }) {
               </>
             )}
             <AlertsBell role={role} waiting={waiting} />
-            <span className="ws__me">
+            <Link className="ws__me" to={accountPath}>
               <Avatar name={name} />
               <span className="ws__me-text">
                 <strong>{name}</strong>
                 <small title="Your role">{role}</small>
               </span>
-            </span>
+            </Link>
             {!phone && signOutButton}
           </div>
         </header>
-        <main id="main" className="ws__main" tabIndex={-1}>
+        <main ref={main} id="main" className="ws__main" tabIndex={-1}>
           <Outlet />
         </main>
       </div>

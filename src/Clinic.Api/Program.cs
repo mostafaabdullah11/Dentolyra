@@ -68,9 +68,15 @@ builder.Services.AddDataProtection()
 builder.Services.AddExceptionHandler<ClinicExceptionHandler>();
 builder.Services.AddHostedService<Housekeeping>();
 builder.Services.AddHostedService<Notices>();
+if (config["Clinic:PublicUrl"] is { Length: > 0 } publicUrl && !(Uri.TryCreate(publicUrl, UriKind.Absolute, out var parsed) && parsed.Scheme is "https" or "http"))
+    throw new InvalidOperationException("Clinic:PublicUrl must be the full address patients open at home, for example https://clinic.example.");
 builder.Services.AddHostedService<Clinic.Api.Services.QueryWarmup>();
 
-// Email: any SMTP relay, a folder (automated tests only), or none (features that need email then answer 503).
+// Backups by the API itself (Backup:Folder, Backup:Passphrase); a server with its own nightly job leaves them empty.
+builder.Services.AddSingleton<ClinicBackups>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicBackups>());
+
+// Email: the Gmail address connected in the app, unless the configuration names an SMTP server or a folder (automated tests only).
 builder.Services.Configure<EmailOptions>(config.GetSection(EmailOptions.Section));
 var emailOptions = config.GetSection(EmailOptions.Section).Get<EmailOptions>() ?? new EmailOptions();
 if (emailOptions.Provider == "Smtp")
@@ -85,7 +91,7 @@ else if (emailOptions.Provider == "Folder")
     if (string.IsNullOrWhiteSpace(emailOptions.Folder)) throw new InvalidOperationException("Email:Folder is required when Email:Provider is Folder.");
     builder.Services.AddSingleton<IEmailSender, FolderEmailSender>();
 }
-else if (emailOptions.Provider is "None" or "") builder.Services.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
+else if (emailOptions.Provider is "None" or "") builder.Services.AddSingleton<IEmailSender, ClinicMail>();
 else throw new InvalidOperationException($"Email:Provider '{emailOptions.Provider}' is not supported (use None or Smtp).");
 
 // Rate limits: sign-in and OTP per client IP; searches per user.
@@ -127,6 +133,13 @@ if (config.GetValue<bool>("Database:MigrateOnStartup"))
             throw new InvalidOperationException($"Refusing to reset database '{dbName}'. Only *_e2e or *_test databases can be reset.");
         await db.Database.EnsureDeletedAsync();
     }
+    // Development settings have published keys and may bring unfinished migrations, so they never touch a clinic in real use.
+    if (app.Environment.IsDevelopment() && await GoLive.StageBeforeMigrationAsync(db) == ClinicStage.Live)
+        throw new InvalidOperationException($"Database '{dbName}' belongs to a clinic in real use. Start it with start-clinic.ps1. For development, use another database: without ConnectionStrings__Clinic it is dental_clinic_demo.");
+    // An update that changes the database of a running clinic starts with a backup of how it was.
+    var backups = app.Services.GetRequiredService<ClinicBackups>();
+    if (backups.Configured && await db.Database.CanConnectAsync() && (await db.Database.GetAppliedMigrationsAsync()).Any() && (await db.Database.GetPendingMigrationsAsync()).Any())
+        await backups.RunAsync();
     await db.Database.MigrateAsync();
     if (config.GetValue<bool>("Database:SeedDemoData"))
     {
@@ -135,6 +148,14 @@ if (config.GetValue<bool>("Database:MigrateOnStartup"))
         await SeedBusiness.SeedAsync(db, clinicTime);
         await SeedPatientServices.SeedAsync(db, clinicTime);
     }
+}
+
+// The address connected in the app. Read again regularly by Notices, so a database that is not up yet is no problem.
+if (app.Services.GetRequiredService<IEmailSender>() is ClinicMail clinicMail)
+{
+    using var scope = app.Services.CreateScope();
+    try { await clinicMail.LoadAsync(scope.ServiceProvider.GetRequiredService<ClinicDbContext>()); }
+    catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException) { app.Logger.LogWarning("The clinic's email address could not be read yet: {Error}", ex.GetType().Name); }
 }
 
 // Behind a TLS reverse proxy (staging/production compose): trust X-Forwarded-* so HTTPS and client IPs are seen correctly.
@@ -167,6 +188,7 @@ app.UseRateLimiter();
 
 app.MapHealthEndpoints();
 app.MapOperationsEndpoints();
+app.MapSystemEndpoints();
 app.MapAuthEndpoints();
 app.MapTwoStepEndpoints();
 app.MapPublicEndpoints();

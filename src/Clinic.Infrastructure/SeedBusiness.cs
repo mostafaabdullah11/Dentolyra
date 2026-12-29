@@ -14,7 +14,7 @@ public static class SeedBusiness
 
     public static async Task SeedAsync(ClinicDbContext db, ClinicTime time, CancellationToken ct = default)
     {
-        if (!await db.Audit.AnyAsync(a => a.Action == "DemoSeeded", ct) || await db.Prices.AnyAsync(ct) || await db.StaffUsers.AnyAsync(u => u.Role == Roles.Manager, ct)) return;
+        if (await GoLive.StageAsync(db, ct) != ClinicStage.Demo || await db.Prices.AnyAsync(ct) || await db.StaffUsers.AnyAsync(u => u.Role == Roles.Manager, ct)) return;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var (now, today) = (time.UtcNow, time.Today);
         DateTimeOffset At(int days, int hour, int minute = 0) => time.ToUtc(today.AddDays(days), new TimeOnly(hour, minute));

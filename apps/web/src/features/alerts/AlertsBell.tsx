@@ -4,7 +4,8 @@ import type { Role } from '../../auth/roles';
 import { Badge } from '../../components/ui/Display';
 import { Icon } from '../../components/ui/Icon';
 import { formatInstantDay, formatInstantTime } from '../../data/clinicClock';
-import { reportsApi } from '../../data/business';
+import { useAuth } from '../../auth/AuthContext';
+import { overviewFor } from '../business/overview';
 import { drugApi, type DoctorAlerts } from '../../data/drugs';
 import { known } from '../../i18n/text';
 import { useInterval } from '../../lib/useInterval';
@@ -14,10 +15,11 @@ const EMPTY: DoctorAlerts = { patients: [], unsigned: [], forms: [] };
 
 /**
  * What needs attention now, from every page. For a doctor: safety prompts of today's patients who are still to be seen,
- * visits left unsigned and health answers to read. For the manager: the list of the overview. For the others: the
+ * visits left unsigned and health answers to read; for the clinical lead also what stopped working in the clinic itself. For the manager: the list of the overview. For the others: the
  * messages and forms that wait for them. A line disappears when its cause is dealt with; nothing is only "marked as read".
  */
 export function AlertsBell({ role, waiting }: { role: Role; waiting: Record<string, number> }) {
+  const { session } = useAuth();
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<DoctorAlerts>(EMPTY);
   const [business, setBusiness] = useState<AttentionItem[]>([]);
@@ -27,25 +29,26 @@ export function AlertsBell({ role, waiting }: { role: Role; waiting: Record<stri
   const panel = useRef<HTMLDivElement>(null);
   useInterval(() => setTick((n) => n + 1), 60_000);
 
+  const [openCount, setOpenCount] = useState(0);
   // The manager's figures are heavier and change slowly: on opening the workspace, and again whenever the bell is opened.
   useEffect(() => {
     if (role !== 'Manager') return;
     let current = true;
-    reportsApi.overview().then(
+    overviewFor(session).then(
       (o) => current && setBusiness(attentionItems(o.attention, '/manager')),
       () => undefined,
     );
     return () => {
       current = false;
     };
-  }, [role, open]);
+  }, [role, session, openCount]);
 
   useEffect(() => {
     if (role !== 'Doctor') return;
     let current = true;
     // The pages themselves report problems with the server; the bell keeps what it knew.
     drugApi.alerts().then(
-      (d) => current && setData(d),
+      (d) => current && setData({ ...d, clinic: d.clinic ?? [] }),
       () => undefined,
     );
     return () => {
@@ -74,8 +77,9 @@ export function AlertsBell({ role, waiting }: { role: Role; waiting: Record<stri
   }, [open]);
 
   const tasks = Object.entries(waiting).filter(([, n]) => n > 0);
-  const count = data.patients.length + data.unsigned.length + data.forms.length + tasks.length + business.length;
-  const urgent = data.patients.some((p) => p.alerts.some((a) => a.level === 'high')) || business.some((b) => b.tone === 'danger');
+  const clinic = data.clinic ?? [];
+  const count = data.patients.length + data.unsigned.length + data.forms.length + clinic.length + tasks.length + business.length;
+  const urgent = clinic.length > 0 || data.patients.some((p) => p.alerts.some((a) => a.level === 'high')) || business.some((b) => b.tone === 'danger');
 
   return (
     <div className="bell">
@@ -87,7 +91,10 @@ export function AlertsBell({ role, waiting }: { role: Role; waiting: Record<stri
         aria-expanded={open}
         aria-label={count ? `Alerts: ${count}` : 'Alerts'}
         title="Alerts"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open && role === 'Manager') setOpenCount((n) => n + 1);
+          setOpen(!open);
+        }}
       >
         <Icon name="bell" size={20} />
         {count > 0 && <span className={urgent ? 'bell__dot bell__dot--urgent' : 'bell__dot'} aria-hidden="true" />}
@@ -155,6 +162,23 @@ export function AlertsBell({ role, waiting }: { role: Role; waiting: Record<stri
                         <strong>{f.name}</strong>
                         <time>{formatInstantDay(f.sentAt)}</time>
                       </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {clinic.length > 0 && (
+            <section>
+              <h3>The clinic’s system</h3>
+              <ul>
+                {clinic.map((p) => (
+                  <li key={p.title}>
+                    <Link to="/doctor/system">
+                      <span className="bell__who">
+                        <strong>{known(p.title)}</strong>
+                      </span>
+                      <span className="bell__line bell__line--high">{known(p.detail)}</span>
                     </Link>
                   </li>
                 ))}
