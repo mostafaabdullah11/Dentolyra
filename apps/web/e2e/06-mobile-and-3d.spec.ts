@@ -153,6 +153,9 @@ test.describe('mobile 390px', () => {
       await expect(page.locator('main h1')).toBeVisible();
       await expectNoHorizontalOverflow(page);
     }
+    // On a phone, signing out, the theme and the language are in the drawer.
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
+    await page.getByRole('button', { name: 'Open menu' }).click();
     await page.getByRole('button', { name: 'Sign out' }).click();
     await staffSignIn(page, LAYLA);
     await expectNoHorizontalOverflow(page);
@@ -169,7 +172,7 @@ test.describe('mobile 390px', () => {
     await reception.post(`${API}/api/auth/staff/login`, { headers: h, data: { email: SARA, password: STAFF_PASSWORD } });
     const nour = (await (await reception.get(`${API}/api/patients?q=Nour`)).json())[0].patient.id;
     expect((await reception.post(`${API}/api/patients/${nour}/portal-links`, { headers: h, data: { email, relationship: 'Self', identityConfirmed: true } })).status()).toBe(201);
-    await patientSignIn(page, request, email);
+    await patientSignIn(page, email);
     for (const label of ['Appointments', 'Care plan', 'Prescriptions', 'Profile']) {
       await page.getByRole('button', { name: 'Open menu' }).click();
       await page.getByRole('navigation', { name: 'Patient portal navigation' }).getByRole('link', { name: label }).click();

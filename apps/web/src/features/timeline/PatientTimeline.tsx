@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { formatDate } from '../../data/dates';
+import { formatDate, formatTime } from '../../data/dates';
 import type { PatientTimelineData, TimelineEvent, TimelineType } from '../../data/endpoints';
 import { Alert, Badge } from '../../components/ui/Display';
 import { Button } from '../../components/ui/Button';
 import { SearchField } from '../../components/ui/Field';
 import { Icon, type IconName } from '../../components/ui/Icon';
 import { EmptyState } from '../../components/ui/States';
+import { known } from '../../i18n/text';
 
 export const TIMELINE_TYPES: Record<TimelineType, { label: string; icon: IconName }> = {
   visit: { label: 'Visits', icon: 'stethoscope' },
@@ -18,7 +19,7 @@ export const TIMELINE_TYPES: Record<TimelineType, { label: string; icon: IconNam
   safety: { label: 'Safety', icon: 'alert' },
   amendment: { label: 'Amendments', icon: 'edit' },
   ai: { label: 'AI notes', icon: 'activity' },
-  imaging: { label: '3D scans', icon: 'cube' },
+  imaging: { label: 'Images & scans', icon: 'image' },
   appointment: { label: 'Appointments', icon: 'calendar' },
   admin: { label: 'Access & identity', icon: 'shield' },
 };
@@ -142,12 +143,12 @@ function TimelineItem({ e, focused }: { e: TimelineEvent; focused: boolean }) {
         {e.items.length > 0 && (
           <ul className="timeline-u__items">
             {e.items.map((i) => (
-              <li key={i}>{i}</li>
+              <li key={i}>{known(i)}</li>
             ))}
           </ul>
         )}
         <p className="field__hint">
-          {e.time}
+          {formatTime(e.time)}
           {e.actor && ` · ${e.actor}`}
           {e.visitId && (e.type === 'visit' || e.type === 'amendment') && (
             <>

@@ -7,6 +7,8 @@
  * section states. Wording is demonstration content that needs review by a dentist; nothing here diagnoses.
  */
 import type { PerioTooth } from '../../data/endpoints';
+import { comma, language } from '../../i18n/language';
+import { known } from '../../i18n/text';
 import { conditionDef, displaySurfaces, surfaceName, type ActiveCondition } from '../chart/chartModel';
 import { SITES } from '../perio/perioModel';
 import type { Axis, FillingSpec, PerioSites, Plane, SectionState } from './sectionGeometry';
@@ -100,17 +102,18 @@ export function planeFor(tooth: number, surfaces: string, fallback: Plane): Plan
   return fallback;
 }
 
-const PERMANENT_NAMES = ['', 'central incisor', 'lateral incisor', 'canine', 'first premolar', 'second premolar', 'first molar', 'second molar', 'wisdom tooth (third molar)'];
-const PRIMARY_NAMES = ['', 'central incisor', 'lateral incisor', 'canine', 'first molar', 'second molar'];
+const PERMANENT_NAMES = ['', 'central incisor', 'lateral incisor', 'canine tooth', 'first premolar', 'second premolar', 'first molar', 'second molar', 'wisdom tooth (third molar)'];
+const PRIMARY_NAMES = ['', 'central incisor', 'lateral incisor', 'canine tooth', 'first molar', 'second molar'];
 const QUADRANT_NAMES: Record<number, string> = { 1: 'upper right', 2: 'upper left', 3: 'lower left', 4: 'lower right' };
 
-/** Plain name for patients, e.g. "lower right first molar", "upper left baby canine". */
+/** Plain name for patients, e.g. "lower right first molar", "upper left baby canine tooth". Arabic names the tooth first, then the place. */
 export function patientToothName(tooth: number) {
   const q = Math.floor(tooth / 10);
   const primary = q >= 5;
   const where = QUADRANT_NAMES[primary ? q - 4 : q] ?? '';
   const name = (primary ? PRIMARY_NAMES : PERMANENT_NAMES)[tooth % 10] ?? 'tooth';
-  return `${where} ${primary ? 'baby ' : ''}${name}`;
+  if (primary) return `${where} baby ${name}`;
+  return language() === 'ar' ? `${name} ${where}` : `${where} ${name}`;
 }
 
 export const AXIS_TEXT: Record<Axis, { label: string; hint: string }> = {
@@ -165,7 +168,7 @@ const MATERIAL_TEXT: Record<string, string> = {
 };
 
 function surfaceWords(tooth: number, surfaces: string) {
-  return [...displaySurfaces(tooth, surfaces)].map((l) => surfaceName(tooth, l).toLowerCase()).join(', ');
+  return [...displaySurfaces(tooth, surfaces)].map((l) => known(surfaceName(tooth, l)).toLowerCase()).join(comma());
 }
 
 function withoutCondition(base: SectionState, a: ActiveCondition): SectionState {

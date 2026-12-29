@@ -1,7 +1,10 @@
 import { ageFrom } from '../../data/dates';
 import type { MedicalHistory, PatientSummary } from '../../data/model';
 import type { SafetyAlert } from '../../data/endpoints';
-import { Badge, initials } from '../ui/Display';
+import { listOf } from '../../i18n/text';
+import { LabelQuotes } from './LabelQuotes';
+import { Avatar } from '../ui/Avatar';
+import { Badge } from '../ui/Display';
 import { Icon } from '../ui/Icon';
 
 /** Name + stable patient ID: always visible while documenting a visit (identity safety). */
@@ -9,9 +12,7 @@ export function PatientIdentity({ patient, extra, asHeading = false }: { patient
   const age = ageFrom(patient.dateOfBirth ?? undefined);
   return (
     <div className="identity">
-      <span className="avatar avatar--lg" aria-hidden="true">
-        {initials(patient.fullName)}
-      </span>
+      <Avatar name={patient.fullName} large />
       <div>
         {asHeading ? <h1 className="identity__name">{patient.fullName}</h1> : <div className="identity__name">{patient.fullName}</div>}
         <div className="identity__meta">
@@ -34,7 +35,7 @@ export function AllergyBanner({ history, context = 'general' }: { history: Medic
       <div className="allergy allergy--present" role="note" aria-label="Allergy alert">
         <Icon name="alert" size={18} />
         <div>
-          <strong>Allergy: {history.allergies.join(', ')}</strong>
+          <strong>Allergy: {listOf(history.allergies)}</strong>
           {context === 'prescribing'
             ? 'Review allergies and contraindications against an approved clinical source before prescribing.'
             : 'Confirm with the patient before treatment or prescribing.'}
@@ -64,19 +65,23 @@ export function AllergyBanner({ history, context = 'general' }: { history: Medic
   );
 }
 
-export function AllergyBadge({ history }: { history: MedicalHistory }) {
-  if (history.allergyStatus === 'Known') return <Badge tone="danger">Allergy: {history.allergies.join(', ')}</Badge>;
+export function AllergyBadge({ history }: { history: Pick<MedicalHistory, 'allergyStatus' | 'allergies'> }) {
+  if (history.allergyStatus === 'Known') return <Badge tone="danger">Allergy: {listOf(history.allergies)}</Badge>;
   if (history.allergyStatus === 'None') return <Badge tone="success">No known allergies</Badge>;
   return <Badge tone="warning">Allergies unknown</Badge>;
 }
 
 const LEVEL_LABEL: Record<SafetyAlert['level'], string> = { high: 'High', caution: 'Caution', info: 'Note' };
 
+export function LevelBadge({ level }: { level: SafetyAlert['level'] }) {
+  return <Badge tone={level === 'high' ? 'danger' : level === 'caution' ? 'warning' : 'info'}>{LEVEL_LABEL[level]}</Badge>;
+}
+
 /**
  * Rule-based safety prompts computed by the server from the medical history, current medicines,
  * the configurable terminology and this visit's plan and prescriptions. Deliberately labelled as rules, not AI.
  */
-export function SafetyAlerts({ alerts, compact = false, title = 'Safety checks' }: { alerts: SafetyAlert[]; compact?: boolean; title?: string }) {
+export function SafetyAlerts({ alerts, compact = false, title = 'Safety checks', foot = !compact }: { alerts: SafetyAlert[]; compact?: boolean; title?: string; /** What the prompts know and do not know: once on a page is enough. */ foot?: boolean }) {
   if (!alerts.length) return null;
   return (
     <section className={`safety${compact ? ' safety--compact' : ''}`} aria-label={title}>
@@ -87,16 +92,17 @@ export function SafetyAlerts({ alerts, compact = false, title = 'Safety checks' 
       <ul className="safety__list">
         {alerts.map((a) => (
           <li key={a.code} className={`safety__item safety__item--${a.level}`}>
-            <Badge tone={a.level === 'high' ? 'danger' : a.level === 'caution' ? 'warning' : 'info'}>{LEVEL_LABEL[a.level]}</Badge>
+            <LevelBadge level={a.level} />
             <div>
               <div className="safety__title">{a.title}</div>
               {!compact && <div className="safety__detail">{a.detail}</div>}
-              {!compact && a.sources.length > 0 && <div className="safety__sources">From: {a.sources.join(', ')}</div>}
+              {!compact && !a.quotes?.length && a.sources.length > 0 && <div className="safety__sources">From: {listOf(a.sources)}</div>}
+              {!compact && !!a.quotes?.length && <LabelQuotes quotes={a.quotes} />}
             </div>
           </li>
         ))}
       </ul>
-      {!compact && <p className="safety__foot">These prompts only recognise terms in the clinic's terminology lists and need dentist review; they do not replace clinical judgement.</p>}
+      {foot && <p className="safety__foot">These prompts know only the clinic's terminology lists and the drug reference. They need the dentist's review and do not replace clinical judgement.</p>}
     </section>
   );
 }

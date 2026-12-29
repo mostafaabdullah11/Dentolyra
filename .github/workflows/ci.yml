@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports: ['5432:5432']
@@ -55,6 +55,48 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  security:
+    name: Security (vulnerable packages, secrets)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet restore DentalClinic.slnx
+      - name: No NuGet package with a known vulnerability
+        run: |
+          dotnet list DentalClinic.slnx package --vulnerable --include-transitive | tee vulnerable.txt
+          ! grep -q "has the following vulnerable packages" vulnerable.txt
+      - name: No secrets in the history
+        run: docker run -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 git /repo --config /repo/.gitleaks.toml --redact
+
+  containers:
+    name: Container images build and answer
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the staging stack with throwaway secrets
+        run: |
+          cp deploy/staging/.env.example deploy/staging/.env
+          set_value() { sed -i "s|^$1=.*|$1=$2|" deploy/staging/.env; }
+          set_value SITE_ADDRESS localhost
+          set_value DB_PASSWORD "$(openssl rand -hex 16)"
+          set_value OTP_HASH_KEY "$(openssl rand -hex 24)"
+          set_value STORAGE_KEY_K1 "$(openssl rand -base64 32)"
+          set_value BACKUP_PASSPHRASE "$(openssl rand -hex 16)"
+          mkdir -p deploy/staging/backups && chmod 777 deploy/staging/backups
+          docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up -d --build --wait --wait-timeout 300
+          curl -fsSk https://localhost/api/health/db
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/metrics)" = 404
+          docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env --profile ops run ops nightly --dir /backups
+      - if: failure()
+        run: docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env logs --tail 100
 
   e2e:
     name: Browser end-to-end (real API + PostgreSQL)
@@ -62,7 +104,7 @@ jobs:
     needs: [api, web]
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports: ['5432:5432']

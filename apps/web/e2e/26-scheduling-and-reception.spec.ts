@@ -1,5 +1,5 @@
 import { expect, request as pwRequest, test, type APIRequestContext, type Page } from '@playwright/test';
-import { API, LAYLA, OMAR, SARA, STAFF_PASSWORD, expectNoHorizontalOverflow, latestCode, patientSignIn, signOut, staffSignIn, waitForEmail } from './helpers';
+import { API, LAYLA, OMAR, SARA, STAFF_PASSWORD, expectNoHorizontalOverflow, patientSignIn, signOut, staffSignIn, waitForEmail } from './helpers';
 
 /** Phase 6 on the real stack: the whole day of a patient, and everything that goes differently from plan. */
 
@@ -52,6 +52,15 @@ async function setup() {
   return { api, today: today as string, doctor, service, patient, book, newDoctor };
 }
 
+/** The clinical lead changes the length of a visit type. */
+async function visitLength(page: Page, minutes: number) {
+  await page.getByRole('button', { name: 'Change Implant consultation' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change Implant consultation' });
+  await dialog.getByLabel('Duration').selectOption(String(minutes));
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(`Implant consultation saved · ${minutes} minutes`)).toBeVisible();
+}
+
 test('booking → confirmation → check-in → waiting → doctor → visit → completed → next visit booked', async ({ page, request, browser }) => {
   const id = run();
   const name = `Salma Journey ${id}`;
@@ -68,20 +77,19 @@ test('booking → confirmation → check-in → waiting → doctor → visit →
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Full name').fill(name);
   await page.getByLabel('Mobile number').fill(`0109${id}0`.slice(0, 11).padEnd(11, '1'));
-  await page.getByLabel('Email for verification').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
-  await page.getByLabel('6-digit code from your email').fill(await latestCode(request, email));
-  await page.getByRole('button', { name: 'Verify & confirm booking' }).click();
+  await page.getByLabel('Email (optional)').fill(email);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Confirm booking' }).click();
   await expect(page.getByRole('heading', { name: 'Your appointment is confirmed' })).toBeVisible();
   const reference = (await page.locator('.booking-done__ref strong').textContent())!.trim();
-  const mail = await waitForEmail(request, email, /is confirmed/);
+  const mail = await waitForEmail(email, /is confirmed/);
   expect(mail.body).toContain(reference);
   expect(mail.body).not.toContain(name);
   expect(mail.body).not.toContain('Filling');
 
   // The patient arrives and says so in the portal.
   const patient = await (await browser.newContext()).newPage(); // their own phone, signed in all day
-  await patientSignIn(patient, request, email);
+  await patientSignIn(patient, email);
   await patient.goto('/patient/appointments');
   const mine = patient.getByRole('listitem').filter({ hasText: reference });
   await expect(mine).toBeVisible();
@@ -104,7 +112,7 @@ test('booking → confirmation → check-in → waiting → doctor → visit →
   await page.getByRole('dialog', { name: 'Confirm identity' }).getByRole('button', { name: 'Register as new patient' }).click();
   await page.getByRole('dialog', { name: 'Register a patient' }).getByRole('button', { name: 'Register patient' }).click();
   await expect(row.getByText('Checked in')).toBeVisible();
-  await expect(row.getByText(/waiting 0 min/)).toBeVisible();
+  await expect(row.getByText(/waiting under 1 min/)).toBeVisible();
 
   // Waiting → doctor. The doctor sees who is waiting before and after the handoff.
   await row.getByRole('button', { name: 'Send to doctor' }).click();
@@ -320,16 +328,14 @@ test('the doctor reads the week, the lead sets visit lengths, and long visits bl
   await expect(page.getByRole('heading', { name: new RegExp(name) }).first()).toBeVisible();
 
   await page.getByRole('link', { name: 'Schedule' }).click();
-  await page.getByLabel('Implant consultation').selectOption('90');
-  await expect(page.getByText('Implant consultation now takes 90 minutes')).toBeVisible();
+  await visitLength(page, 90);
   await page.getByLabel(/^Room/).fill('Room 7');
   await page.getByRole('button', { name: 'Save working hours' }).click();
   await expect(page.getByText(/Working hours saved|Availability saved/i).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel('Implant consultation')).toHaveValue('90');
+  await expect(page.getByRole('row', { name: /Implant consultation/ })).toContainText('90 minutes');
   await expect(page.getByLabel(/^Room/)).toHaveValue('Room 7');
-  await page.getByLabel('Implant consultation').selectOption('30');
-  await expect(page.getByText('Implant consultation now takes 30 minutes')).toBeVisible();
+  await visitLength(page, 30);
   await signOut(page);
 
   // Reception's calendar shows the hour as taken; nothing can start in its second half.

@@ -1,5 +1,8 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cx } from './Button';
+import { plain } from '../../i18n/language';
+import { known } from '../../i18n/text';
+import { Avatar } from './Avatar';
 import { Icon, type IconName } from './Icon';
 
 /** Panel with optional header (title, subtitle, actions), padded body and footer. */
@@ -40,10 +43,10 @@ export function Card({
   );
 }
 
-export type Tone = 'neutral' | 'info' | 'teal' | 'success' | 'warning' | 'danger' | 'sky';
+export type Tone = 'neutral' | 'info' | 'accent' | 'success' | 'warning' | 'danger' | 'sky';
 
 export function Badge({ tone = 'neutral', dot = true, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
-  return <span className={cx('badge', `badge--${tone}`, !dot && 'badge--plain')}>{children}</span>;
+  return <span className={cx('badge', `badge--${tone}`, !dot && 'badge--plain')}>{known(children)}</span>;
 }
 
 const ALERT_ICON: Record<string, IconName> = { info: 'info', warning: 'alert', error: 'alert', success: 'check' };
@@ -96,14 +99,21 @@ export function PageHeader({
   );
 }
 
-export function StatCard({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: string; icon?: IconName }) {
+export type StatTone = 'success' | 'warning' | 'info' | 'danger';
+/** The tint behind the icon of a figure, so that a row of them is not one colour. */
+const STAT_TONE: Partial<Record<IconName, StatTone>> = { check: 'success', wallet: 'success', clock: 'warning', bell: 'warning', receipt: 'warning', users: 'info', shield: 'info', alert: 'danger' };
+
+export function StatCard({ label, value, hint, icon, tone }: { label: string; value: ReactNode; hint?: string; icon?: IconName; tone?: StatTone }) {
+  const tint = tone ?? (icon && STAT_TONE[icon]);
   return (
     <div className="stat">
-      <span className="stat__label">
-        {label}
-        {icon && <Icon name={icon} size={16} />}
-      </span>
-      <strong className="stat__value">{value}</strong>
+      {icon && (
+        <span className={cx('stat__icon', tint && `stat__icon--${tint}`)} aria-hidden="true">
+          <Icon name={icon} size={20} />
+        </span>
+      )}
+      <span className="stat__label">{label}</span>
+      <strong className={cx('stat__value', typeof value === 'string' && plain(value).length > 7 && 'stat__value--long')}>{known(value)}</strong>
       {hint && <span className="stat__hint">{hint}</span>}
     </div>
   );
@@ -116,29 +126,17 @@ export function Summary({ items }: { items: { label: string; value: ReactNode }[
       {items.map((item) => (
         <div className="summary__row" key={item.label}>
           <dt>{item.label}</dt>
-          <dd>{item.value}</dd>
+          <dd>{known(item.value)}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-export function initials(name: string) {
-  return name
-    .replace(/^Dr\.?\s+/i, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]!.toUpperCase())
-    .join('');
-}
-
 export function Person({ name, meta, size = 'md' }: { name: string; meta?: ReactNode; size?: 'md' | 'lg' }) {
   return (
     <span className="person">
-      <span className={cx('avatar', size === 'lg' && 'avatar--lg')} aria-hidden="true">
-        {initials(name)}
-      </span>
+      <Avatar name={name} large={size === 'lg'} />
       <span>
         <span className="person__name">{name}</span>
         {meta && <span className="person__meta">{meta}</span>}

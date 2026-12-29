@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addDays, formatDay, formatLongDate, todayIso, weekOf } from '../data/dates';
+import { addDays, formatDay, todayIso, weekOf } from '../data/dates';
 import type { Appointment } from '../data/model';
 import { resetReferenceCache } from '../data/useReference';
 import { deskOrder, minutesLate, placeInLine, waitingInOrder, waitLine } from '../features/reception/queue';
@@ -40,6 +40,10 @@ describe('waiting queue rules', () => {
     expect(waitLine(a('x', '10:10', { arrivalReportedAt: at('09:55') }), [], now)).toBe('Says they are here');
     const w = a('x', '09:00', { status: 'CheckedIn', checkedInAt: at('09:15') });
     expect(waitLine(w, [w], now)).toBe('Next · waiting 45 min · came 15 min late');
+    const fresh = a('y', '10:00', { status: 'CheckedIn', checkedInAt: at('10:00') });
+    expect(waitLine(fresh, [fresh], now)).toBe('Next · waiting under 1 min'); // not "waiting 0 min"
+    expect(waitLine(a('z', '10:00', { status: 'WithDoctor', checkedInAt: at('09:55'), withDoctorAt: at('10:00') }), [], now)).toBe('Just started');
+    expect(waitLine(a('z', '09:30', { status: 'WithDoctor', checkedInAt: at('09:25'), withDoctorAt: at('09:35') }), [], now)).toBe('For 25 min');
     expect(waitLine(appt({ date: '2026-12-01', startsAt: '2026-12-01T07:00:00Z' }), [], now)).toBe('');
   });
 
@@ -198,7 +202,7 @@ describe("doctor's schedule", () => {
     expect(within(board).getByRole('link', { name: /maya hassan/i })).toHaveAttribute('href', '/doctor/patients/p1');
     expect(within(board).queryByText('Gone')).not.toBeInTheDocument();
     expect(await within(board).findByText('Away')).toBeInTheDocument();
-    await userEvent.click(within(board).getByRole('button', { name: `Open ${formatLongDate(week[3]!)}` }));
+    await userEvent.click(within(board).getByRole('button', { name: `${formatDay(week[3]!)}: open the day` }));
     await waitFor(() => expect(calls.some((c) => c.url === `/api/appointments?from=${week[3]}&to=${week[3]}`)).toBe(true));
   });
 
@@ -211,15 +215,18 @@ describe("doctor's schedule", () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ wholeClinic: false, from: todayIso(), fromTime: '09:00', toTime: '12:00' }));
   });
 
-  it('only the clinical lead sees visit lengths', async () => {
+  it('only the clinical lead changes visit types', async () => {
     const { calls } = mockApi({ 'PUT /api/services/s1': { id: 's1', name: 'Dental consultation', description: '', durationMinutes: 60 } });
     const other = renderApp('/doctor/schedule', fakeSession('Doctor'));
     await screen.findByText('My time off');
-    expect(screen.queryByText('Visit lengths')).not.toBeInTheDocument();
+    expect(screen.queryByText('Visit types')).not.toBeInTheDocument();
     other.unmount();
     renderApp('/doctor/schedule', fakeSession('Doctor', true));
-    await userEvent.selectOptions(await screen.findByLabelText('Dental consultation'), '60');
-    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ durationMinutes: 60 }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Dental consultation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change Dental consultation' });
+    await userEvent.selectOptions(within(dialog).getByLabelText('Duration'), '60');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ name: 'Dental consultation', description: 'Assessment.', durationMinutes: 60, active: true }));
   });
 
   it('tells the doctor who is next in the waiting room', async () => {

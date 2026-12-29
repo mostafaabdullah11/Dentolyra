@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cx } from './Button';
+import { ScrollBox } from './ScrollBox';
 
 export interface Column<T> {
   key: string;
@@ -25,34 +26,36 @@ export function DataTable<T>({
 }) {
   if (!rows.length) return <div style={{ padding: 'var(--sp-4)' }}>{empty}</div>;
   return (
-    <div className="table-wrap">
-      <table className="table">
+    <ScrollBox label={caption}>
+      {/* The roles are written out: on phones the rows are laid out as cards, and some browsers then forget the table. */}
+      <table className="table" role="table">
         <caption className="visually-hidden">{caption}</caption>
-        <thead>
-          <tr>
+        <thead role="rowgroup">
+          <tr role="row">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={c.kind === 'actions' ? 'cell-actions' : undefined}>
+              <th key={c.key} role="columnheader" scope="col" className={c.kind === 'actions' ? 'cell-actions' : undefined}>
                 {c.kind === 'actions' ? <span className="visually-hidden">{c.header}</span> : c.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
+            <tr key={rowKey(row)} role="row">
               {columns.map((c) => (
                 <td
                   key={c.key}
+                  role="cell"
                   data-label={c.header}
                   className={cx(c.kind === 'primary' && 'cell-primary', c.kind === 'actions' && 'cell-actions', c.kind === 'time' && 'cell-time')}
                 >
-                  {c.render(row)}
+                  <div className="cell-value">{c.render(row)}</div>
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollBox>
   );
 }

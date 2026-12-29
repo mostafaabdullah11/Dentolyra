@@ -168,20 +168,26 @@ export function SearchField({
   onChange,
   placeholder,
   id,
+  showLabel = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   id?: string;
+  /** Between other fields of a form the label is read by everybody, not only by a screen reader. */
+  showLabel?: boolean;
 }) {
   const auto = useId();
   const inputId = id ?? auto;
-  return (
+  const name = (
+    <label htmlFor={inputId} className={showLabel ? 'field__label' : 'visually-hidden'}>
+      {label}
+    </label>
+  );
+  const box = (
     <div className="search">
-      <label htmlFor={inputId} className="visually-hidden">
-        {label}
-      </label>
+      {!showLabel && name}
       <span className="search__icon">
         <Icon name="search" size={18} />
       </span>
@@ -194,6 +200,13 @@ export function SearchField({
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}
       />
+    </div>
+  );
+  if (!showLabel) return box;
+  return (
+    <div className="field">
+      {name}
+      {box}
     </div>
   );
 }

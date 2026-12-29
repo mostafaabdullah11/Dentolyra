@@ -19,7 +19,7 @@ public sealed record ConfirmDetailRequest(string? Field, string? Value);
 /// </summary>
 public static class DocumentEndpoints
 {
-    public const string Prescription = "prescription", VisitSummary = "visit-summary", Plan = "plan", PerioChart = "perio-chart";
+    public const string Prescription = "prescription", VisitSummary = "visit-summary", Plan = "plan", PerioChart = "perio-chart", Invoice = "invoice", Receipt = "receipt";
     const string Alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789"; // no 0/O, 1/I/L, U
 
     /// <summary>Facts: non-identifying counts shown publicly. Medicines: never shown, only used to confirm a detail typed from the paper.</summary>
@@ -77,6 +77,29 @@ public static class DocumentEndpoints
             if (consent is not null) lines.Add(consent.Decision == PlanEndpoints.Accept ? "Accepted with signed consent" : "Declined (informed refusal signed)");
             return new Content(p.PatientId, canonical, time.Date(p.PresentedAt ?? p.UpdatedAt)!, names.GetValueOrDefault(p.CreatedBy), "Treatment plan" /* the title is free text and may name a diagnosis */, lines.ToArray(), []);
         }
+        // Money documents count as changed once they were corrected, cancelled or refunded: the paper no longer tells the
+        // whole story. Payments do not change an invoice. The facts name amounts, never what was done.
+        if (kind == Invoice)
+        {
+            var i = await db.Invoices.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id);
+            if (i is null || i.Status == InvoiceStatus.Draft) return null;
+            var corrections = await db.Ledger.AsNoTracking().Where(l => l.InvoiceId == id && l.Kind != LedgerKind.Invoice && l.Charge != 0).OrderBy(l => l.Seq).Select(l => new { l.Id, l.Charge }).ToListAsync();
+            var canonical = JsonSerializer.Serialize(new
+            {
+                i.Id, i.Number, i.IssuedAt, i.Total, i.InsurerShare, status = i.Status.ToString(), corrections,
+                lines = i.Lines.OrderBy(l => l.SortOrder).Select(l => new { l.Description, l.Tooth, l.Quantity, l.UnitPrice, l.Discount, l.Total }),
+            });
+            return new Content(i.PatientId, canonical, time.Date(i.IssuedAt!.Value), null, $"Invoice {i.Number}", [$"Total {Money.Text(i.Total)}", i.Status == InvoiceStatus.Void ? "Cancelled" : corrections.Count > 0 ? $"Corrected to {Money.Text(i.Total + corrections.Sum(c => c.Charge))}" : "No corrections"], []);
+        }
+        if (kind == Receipt)
+        {
+            var e = await db.Ledger.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id && l.Number != null);
+            if (e is null) return null;
+            var back = -await db.Ledger.Where(l => l.RefundOfId == id).SumAsync(l => l.Cash);
+            var title = e.Kind switch { LedgerKind.Refund => "Refund", LedgerKind.CreditNote => "Credit note", _ => "Receipt" };
+            return new Content(e.PatientId, JsonSerializer.Serialize(new { e.Id, e.Number, e.At, e.Kind, e.Cash, e.Charge, e.Method, refunded = back }), time.Date(e.At), null, $"{title} {e.Number}",
+                [Money.Text(Math.Abs(e.Cash != 0 ? e.Cash : e.Charge)), .. back > 0 ? new[] { $"{Money.Text(back)} given back later" } : []], []);
+        }
         return null;
     }
 
@@ -89,13 +112,17 @@ public static class DocumentEndpoints
 
     public static IEndpointRouteBuilder MapDocumentEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/documents/issue", async (IssueDocumentRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        app.MapPost("/api/documents/issue", async (IssueDocumentRequest body, HttpContext http, ClinicDbContext db, ClinicTime time, StaffPermissions can) =>
         {
-            if (body.Kind is not (Prescription or VisitSummary or Plan or PerioChart))
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Choose prescription, visit-summary, plan or perio-chart."] });
+            if (body.Kind is not (Prescription or VisitSummary or Plan or PerioChart or Invoice or Receipt))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Choose prescription, visit-summary, plan, perio-chart, invoice or receipt."] });
+            // Clinical papers: the patient's doctor. Money papers: whoever may see bills.
+            var money = body.Kind is Invoice or Receipt;
+            if (money ? !await can.HasAsync(http.User, Permissions.BillingView) : !http.User.IsDoctor()) return Results.Forbid();
             var content = await Load(db, time, body.Kind, body.EntityId);
+            if (content is null && money) return Results.Problem("Only an issued invoice or a recorded payment can be printed.", statusCode: 409, title: "Nothing to print yet");
             if (content is null) return Results.Problem("Only signed visits (with a prescription, for a prescription; with a periodontal chart, for a chart) and presented plans can be printed.", statusCode: 409, title: "Nothing to print yet");
-            if (!await Clinical.CanAccessPatient(db, http.User, content.PatientId, time.UtcNow)) return Results.Forbid();
+            if (!money && !await Clinical.CanAccessPatient(db, http.User, content.PatientId, time.UtcNow)) return Results.Forbid();
             var hash = Hash(content.Canonical);
             var doc = await db.IssuedDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Kind == body.Kind && d.EntityId == body.EntityId && d.ContentHash == hash);
             if (doc is null)
@@ -115,7 +142,7 @@ public static class DocumentEndpoints
             }
             var names = await Clinical.StaffNames(db);
             return Results.Ok(new { doc.Code, doc.IssuedAt, issuedBy = names.GetValueOrDefault(doc.IssuedBy), verifyPath = $"/verify/{doc.Code}" });
-        }).RequireAuthorization(Policies.DoctorOnly);
+        }).RequireAuthorization(Policies.AnyStaff);
 
         app.MapGet("/api/public/verify/{code}", async (string code, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {

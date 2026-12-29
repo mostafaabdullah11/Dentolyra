@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { clinicNow, clinicTimePassed, formatInstant } from '../../data/clinicClock';
-import { formatLongDate, formatTime, todayIso } from '../../data/dates';
+import { formatDate, formatLongDate, formatTime, todayIso } from '../../data/dates';
 import { receptionApi } from '../../data/endpoints';
 import type { Appointment, AppointmentEvent, ConflictBody, IsoDate, PatientSummary } from '../../data/model';
 import type { Reference } from '../../data/useReference';
@@ -16,9 +17,13 @@ import { CheckboxField, SearchField, SelectField, TextField } from '../../compon
 import { Icon } from '../../components/ui/Icon';
 import { LoadingState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
+import { chairApi } from '../../data/care';
+import { PortalAccess } from '../access/PortalAccess';
 import { SlotPicker } from '../booking/SlotPicker';
+import { PatientFormsCard } from '../forms/StaffForms';
 import { minutesLate, NO_SHOW_FROM } from './queue';
 import { TimeOffDialog } from './TimeOffPanel';
+import { comma } from '../../i18n/language';
 
 export type DialogState =
   | { kind: 'none' }
@@ -211,6 +216,7 @@ function DetailsDialog({ appointment, open, close, changed, reference }: { appoi
           { label: 'Doctor', value: a.doctorName },
           { label: 'Service', value: `${reference.service(a.serviceId)?.name ?? a.serviceName} · ${a.durationMinutes} min` },
           { label: 'Date & time', value: `${formatLongDate(a.date)} · ${formatTime(a.time)}` },
+          ...(a.chairId || changeable ? [{ label: 'Chair', value: <ChairChoice a={a} changed={() => (detail.reload(), changed())} /> }] : []),
           { label: 'Status', value: <StatusBadge status={a.status} /> },
           ...(a.cancelReason ? [{ label: 'Cancellation reason', value: a.cancelReason }] : []),
           { label: 'Booked via', value: a.source },
@@ -240,7 +246,36 @@ function DetailsDialog({ appointment, open, close, changed, reference }: { appoi
   );
 }
 
+/** Chairs are given automatically; Reception can put one visit on another free chair. Hidden while the branch has no chairs. */
+function ChairChoice({ a, changed }: { a: Appointment; changed: () => void }) {
+  const toast = useToast();
+  const state = useAsync(() => chairApi.list(), []);
+  const options = (state.data?.chairs ?? []).filter((c) => c.active && c.branchId === a.branchId);
+  if (!options.length) return <>{a.chair ?? 'No chairs set up'}</>;
+  if (a.status === 'Completed' || a.status === 'Cancelled' || a.status === 'NoShow') return <>{a.chair ?? '—'}</>;
+  async function change(chairId: string) {
+    try {
+      const next = await chairApi.change(a.id, chairId, a.version);
+      toast(`Moved to ${next.chair}`);
+    } catch (err) {
+      toast(err instanceof ApiError ? (err.field('chairId') ?? err.message) : errorMessage(err), 'error');
+    }
+    changed();
+  }
+  return (
+    <select className="select select--inline" aria-label="Chair" value={a.chairId ?? ''} onChange={(e) => void change(e.target.value)}>
+      {!a.chairId && <option value="">No free chair yet</option>}
+      {options.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 const EVENT_LABEL: Record<string, string> = {
+  ChairChanged: 'Moved to another chair',
   Created: 'Booked',
   ArrivalReported: 'Patient said they have arrived',
   IdentityConfirmed: 'Identity confirmed, patient record attached',
@@ -577,7 +612,7 @@ function IdentityDialog({ appointment: a, open, close, changed }: { appointment:
                 <span>
                   <strong>{p.fullName}</strong>
                   <small>
-                    {p.code} · born {p.dateOfBirth ?? 'not recorded'} · {p.phone}
+                    {p.code} · born {p.dateOfBirth ? formatDate(p.dateOfBirth) : 'not recorded'} · {p.phone}
                   </small>
                 </span>
               </span>
@@ -666,7 +701,7 @@ function RegisterDialog({ prefill, then, close, changed }: { prefill?: { name?: 
       {candidates && (
         <div className="stack stack--sm" aria-live="polite">
           <Alert tone={candidates.exact ? 'error' : 'warning'} title={candidates.exact ? 'Already registered' : 'Possible existing patient with this phone'}>
-            {candidates.list.map((p) => `${p.fullName} (${p.code}${p.dateOfBirth ? `, born ${p.dateOfBirth}` : ''})`).join(', ')}.{' '}
+            {candidates.list.map((p) => `${p.fullName} (${p.code}${p.dateOfBirth ? `, born ${formatDate(p.dateOfBirth)}` : ''})`).join(', ')}.{' '}
             {candidates.exact ? 'Open their record instead of creating a duplicate.' : 'Never merge patients on a phone number alone.'}
           </Alert>
           {!candidates.exact && <CheckboxField checked={distinct} onChange={setDistinct} label="I checked the ID: this is a different person who shares this phone number." />}
@@ -753,7 +788,7 @@ function IdentityCorrection({ patientId, fullName, dateOfBirth, onSaved }: { pat
                   {h.field === 'FullName' ? 'Name' : 'Date of birth'}: {h.oldValue ?? '—'} → {h.newValue ?? '—'}
                 </div>
                 <div className="list__meta">
-                  {h.reason} · {h.changedBy}, {new Date(h.changedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                  {h.reason} · {h.changedBy}{comma()}{formatInstant(h.changedAt)}
                 </div>
               </div>
             </li>
@@ -765,10 +800,10 @@ function IdentityCorrection({ patientId, fullName, dateOfBirth, onSaved }: { pat
 }
 
 function PatientDialog({ patientId, open, close, changed }: { patientId: string } & Ctl) {
+  const navigate = useNavigate();
   const toast = useToast();
   const data = useAsync(() => receptionApi.patient(patientId), [patientId]);
   const [contact, setContact] = useState<{ phone: string; email: string }>();
-  const [link, setLink] = useState({ email: '', relationship: 'Self' as 'Self' | 'Guardian', confirmed: false });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -791,25 +826,6 @@ function PatientDialog({ patientId, open, close, changed }: { patientId: string 
     }
   }
 
-  async function addLink() {
-    if (!link.confirmed) {
-      setErrors({ link: 'Confirm you checked the patient’s ID in person.' });
-      return;
-    }
-    setBusy('link');
-    try {
-      await receptionApi.linkPortal(patientId, link.email.trim(), link.relationship);
-      toast('Portal access linked');
-      setLink({ email: '', relationship: 'Self', confirmed: false });
-      setErrors({});
-      data.reload();
-    } catch (err) {
-      setErrors({ link: errorMessage(err) });
-    } finally {
-      setBusy(null);
-    }
-  }
-
   return (
     <Dialog
       open
@@ -821,6 +837,16 @@ function PatientDialog({ patientId, open, close, changed }: { patientId: string 
         <>
           <Button variant="secondary" onClick={close}>
             Close
+          </Button>
+          <Button
+            variant="secondary"
+            icon={<Icon name="mail" size={18} />}
+            onClick={() => {
+              close();
+              navigate(`/reception/messages?to=${patientId}`);
+            }}
+          >
+            Send message
           </Button>
           <Button icon={<Icon name="plus" size={18} />} onClick={() => open({ kind: 'book', patientId })}>
             Book for patient
@@ -859,55 +885,8 @@ function PatientDialog({ patientId, open, close, changed }: { patientId: string 
               </Button>
             </div>
           </section>
-          <section className="subcard stack stack--sm">
-            <h3>Patient portal access</h3>
-            {data.data.portalLinks.length ? (
-              <ul className="list list--boxed">
-                {data.data.portalLinks.map((l) => (
-                  <li key={l.id} className="list__item">
-                    <div>
-                      <div className="list__title">{l.email}</div>
-                      <div className="list__meta">
-                        {l.relationship} · verified {new Date(l.verifiedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
-                      </div>
-                    </div>
-                    <Button
-                      variant="link"
-                      size="sm"
-                      onClick={async () => {
-                        await receptionApi.unlinkPortal(patientId, l.id);
-                        toast('Portal access removed');
-                        data.reload();
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">No portal account is linked. The patient sees bookings only, not records.</p>
-            )}
-            <div className="form-grid">
-              <TextField label="Portal email" type="email" value={link.email} onChange={(e) => setLink({ ...link, email: e.target.value })} />
-              <SelectField
-                label="Relationship"
-                value={link.relationship}
-                onChange={(e) => setLink({ ...link, relationship: e.target.value as 'Self' | 'Guardian' })}
-                options={[
-                  { value: 'Self', label: 'The patient themself' },
-                  { value: 'Guardian', label: 'Parent / guardian' },
-                ]}
-              />
-            </div>
-            <CheckboxField checked={link.confirmed} onChange={(v) => setLink({ ...link, confirmed: v })} label="I checked this person’s ID in person and they may see this patient’s shared records." />
-            {errors.link && <span className="field__error">{errors.link}</span>}
-            <div>
-              <Button variant="secondary" size="sm" loading={busy === 'link'} disabled={!link.email} onClick={() => void addLink()}>
-                Link portal access
-              </Button>
-            </div>
-          </section>
+          <PortalAccess patientId={patientId} age={data.data.age ?? null} links={data.data.portalLinks} changed={data.reload} />
+          <PatientFormsCard patientId={patientId} />
           <h3>Appointments</h3>
           {data.data.appointments.length ? (
             <ul className="list list--boxed">

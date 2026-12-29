@@ -12,8 +12,12 @@ const string Usage = """
       clinic-ops inspect --in <file.dcbak>
       clinic-ops restore --in <file.dcbak> --target-db <new_database_name>
       clinic-ops verify  --in <file.dcbak>      (restore into a scratch database, compare row counts, drop it)
+      clinic-ops nightly --dir <folder> [--keep-daily 14] [--keep-monthly 12]
+                                              (backup, verify, record it, then remove archives past their time)
+      clinic-ops first-account --name "<name>" --email <address> --specialty "<text>"
+                                              (only in an empty clinic: the doctor who adds everyone else)
 
-    Environment: ConnectionStrings__Clinic, DENTAL_BACKUP_PASSPHRASE, optional PG_BIN.
+    Environment: ConnectionStrings__Clinic, DENTAL_BACKUP_PASSPHRASE (not for first-account), optional PG_BIN.
     A restore always creates a new database and never overwrites an existing one.
     """;
 
@@ -36,7 +40,7 @@ int Fail(string message)
 }
 
 var passphrase = Environment.GetEnvironmentVariable("DENTAL_BACKUP_PASSPHRASE");
-if (EncryptedArchive.PassphraseProblem(passphrase) is { } passProblem) return Fail(passProblem);
+if (args[0] != "first-account" && EncryptedArchive.PassphraseProblem(passphrase) is { } passProblem) return Fail(passProblem);
 var connection = Environment.GetEnvironmentVariable("ConnectionStrings__Clinic");
 
 try
@@ -74,6 +78,21 @@ try
                 ? $"OK: {report.Manifest.RowCounts.Count} tables restored{(verifyOnly ? " (scratch copy dropped)" : $" into '{target}'")}; every row count matches the backup."
                 : $"FAILED: {report.Mismatches.Count} table(s) differ from the backup manifest.");
             return report.Verified ? 0 : 1;
+        }
+        case "nightly":
+        {
+            var directory = Option("--dir") ?? throw new ArgumentException("--dir is required.");
+            int Days(string name, int standard) => Option(name) is not { } v ? standard : int.TryParse(v, out var n) ? n : throw new ArgumentException($"{name} must be a number.");
+            var file = await Nightly.RunAsync(connection ?? throw new ArgumentException("ConnectionStrings__Clinic is not set."), passphrase!, directory, Days("--keep-daily", 14), Days("--keep-monthly", 12), Console.WriteLine);
+            Console.WriteLine($"OK: {file} was restored and compared.");
+            return 0;
+        }
+        case "first-account":
+        {
+            string Need(string name) => Option(name) ?? throw new ArgumentException($"{name} is required.");
+            var password = await FirstAccount.CreateAsync(connection ?? throw new ArgumentException("ConnectionStrings__Clinic is not set."), Need("--name"), Need("--email"), Need("--specialty"));
+            Console.WriteLine($"Account created. Temporary password (shown once; a new one must be chosen at the first sign-in): {password}");
+            return 0;
         }
         default:
             Console.Error.WriteLine(Usage);

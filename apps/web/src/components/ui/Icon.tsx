@@ -46,18 +46,36 @@ const paths = {
   trash: 'M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6',
   image: 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
   compare: 'M8 3H4v18h4M16 3h4v18h-4M12 2v20',
+  flip: 'M12 3v18M8.5 7.5v9H3zM15.5 7.5v9H21z',
+  reset: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   share: 'M4 13v7h16v-7M12 3v12M7 8l5-5 5 5',
   mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   stop: 'M6 6h12v12H6z',
+  wallet: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l2-3h12l1 3M16 13.5h2',
+  receipt: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3',
+  chart: 'M4 20V11M10 20V4M16 20v-7M2 20h20',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z',
+  mail: 'M3 5h18v14H3zM3 7l9 6 9-6',
+  form: 'M6 2h12v20H6zM9 7h6M9 11h6M9 15l1.5 1.5L14 13',
+  globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2c3 3 4 6.5 4 10s-1 7-4 10c-3-3-4-6.5-4-10s1-7 4-10z',
+  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  monitor: 'M3 4h18v12H3zM8 20h8M12 16v4',
+  sidebar: 'M3 4h18v16H3zM9 4v16M5.5 8h1.5M5.5 11h1.5',
+  sparkles: 'M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z',
+  calendarOff: 'M8 3v4M16 3v4M3 10h18M9.8 13.8l4.4 4.4M14.2 13.8l-4.4 4.4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
+  calendarPlus: 'M8 3v4M16 3v4M3 10h18M12 14v5M9.5 16.5h5M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z',
 } as const;
+
+/** Icons with a direction: they point the other way in a right-to-left page. */
+const DIRECTED = new Set<IconName>(['arrow', 'back', 'chevronLeft', 'chevronRight', 'logout', 'send', 'referral', 'queue', 'sidebar']);
 
 export type IconName = keyof typeof paths;
 
 export function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {
   return (
     <svg
-      className={className}
+      className={DIRECTED.has(name) ? `icon--directed ${className ?? ''}`.trim() : className}
       width={size}
       height={size}
       viewBox="0 0 24 24"

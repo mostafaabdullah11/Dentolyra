@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { useDemoMode } from '../../data/clinicClock';
+import { formatInstant, formatInstantDay, useDemoMode } from '../../data/clinicClock';
 import { ageFrom, formatDate, formatLongDate } from '../../data/dates';
 import { clinicalApi, documentApi, explanationApi, formatCode, planApi, PLAN_PHASES, type DocumentKind, type IssuedDocument, type VisitDetail } from '../../data/endpoints';
 import type { MedicalHistory } from '../../data/model';
@@ -14,12 +14,14 @@ import { ApiError } from '../../lib/api';
 import type { AsyncState } from '../../lib/useAsync';
 import { SoapNote } from '../visit/SoapNote';
 import { PerioPrintBody } from './PerioPrint';
+import { language } from '../../i18n/language';
+import { listOf } from '../../i18n/text';
 /**
  * Printable documents. Opening one issues (or reuses) a verification code for exactly this content; the QR code on the
  * paper leads to the public check, which says whether the record still matches what was printed.
  * Labels on the prescription are bilingual (English · Arabic) for patients and pharmacies.
  */
-function PrintFrame({ back, size, children }: { back: string; size: 'a4' | 'a5' | 'a4-wide'; children: ReactNode }) {
+export function PrintFrame({ back, size, children }: { back: string; size: 'a4' | 'a5' | 'a4-wide'; children: ReactNode }) {
   return (
     <div className={`print-page print-page--${size}`}>
       <div className="print-toolbar">
@@ -37,7 +39,7 @@ function PrintFrame({ back, size, children }: { back: string; size: 'a4' | 'a5' 
 }
 
 /** Like Async, but explains why a document cannot be printed (e.g. the visit is not signed yet) instead of a generic error. */
-function PrintAsync<T>({ state, back, label, children }: { state: AsyncState<T> & { reload: () => void }; back: string; label: string; children: (data: T) => ReactNode }) {
+export function PrintAsync<T>({ state, back, label, children }: { state: AsyncState<T> & { reload: () => void }; back: string; label: string; children: (data: T) => ReactNode }) {
   if (state.status === 'error' && state.error instanceof ApiError && (state.error.status === 409 || state.error.status === 404)) {
     return (
       <div className="print-page">
@@ -59,7 +61,7 @@ function PrintAsync<T>({ state, back, label, children }: { state: AsyncState<T> 
   );
 }
 
-function DocHeader({ title, titleAr }: { title: string; titleAr?: string }) {
+export function DocHeader({ title, titleAr }: { title: string; titleAr?: string }) {
   return (
     <header className="print-doc__head">
       <div>
@@ -68,7 +70,7 @@ function DocHeader({ title, titleAr }: { title: string; titleAr?: string }) {
       </div>
       <h1>
         {title}
-        {titleAr && (
+        {titleAr && language() !== 'ar' && (
           <>
             {' · '}
             <span lang="ar" dir="rtl" className="print-ar">
@@ -81,12 +83,12 @@ function DocHeader({ title, titleAr }: { title: string; titleAr?: string }) {
   );
 }
 
-function Field({ en, ar, children }: { en: string; ar?: string; children: ReactNode }) {
+export function Field({ en, ar, children }: { en: string; ar?: string; children: ReactNode }) {
   return (
     <div className="print-field">
       <dt>
         {en}
-        {ar && (
+        {ar && language() !== 'ar' && (
           <>
             {' · '}
             <span lang="ar" dir="rtl" className="print-ar">
@@ -100,21 +102,21 @@ function Field({ en, ar, children }: { en: string; ar?: string; children: ReactN
   );
 }
 
-function Verification({ doc, signedLine }: { doc: IssuedDocument; signedLine: string }) {
+export function Verification({ doc, signedLine }: { doc: IssuedDocument; signedLine: string }) {
   const demo = useDemoMode();
   const url = `${window.location.origin}${doc.verifyPath}`;
   return (
     <footer className="print-doc__foot">
       <div className="print-doc__sign">
         <p>{signedLine}</p>
-        <p className="print-muted">Printed {new Date(doc.issuedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}{doc.issuedBy ? ` by ${doc.issuedBy}` : ''}</p>
+        <p className="print-muted">Printed {formatInstant(doc.issuedAt)}{doc.issuedBy ? ` by ${doc.issuedBy}` : ''}</p>
         {demo && <p className="print-demo">Demonstration system with synthetic data. Not valid for dispensing or treatment.</p>}
       </div>
       <div className="print-doc__verify">
         <QrCode value={url} label={`Verification QR code for ${formatCode(doc.code)}`} />
         <div>
           <div className="print-muted">
-            Verify · <span lang="ar" dir="rtl">للتحقق</span>
+            Verify{language() !== 'ar' && <> · <span lang="ar" dir="rtl">للتحقق</span></>}
           </div>
           <strong className="print-code">{formatCode(doc.code)}</strong>
           <div className="print-muted print-url">{url.replace(/^https?:\/\//, '')}</div>
@@ -125,7 +127,7 @@ function Verification({ doc, signedLine }: { doc: IssuedDocument; signedLine: st
 }
 
 function allergyText(h: MedicalHistory) {
-  return h.allergyStatus === 'Known' ? h.allergies.join(', ') : h.allergyStatus === 'None' ? 'No known allergies' : 'Not recorded';
+  return h.allergyStatus === 'Known' ? listOf(h.allergies) : h.allergyStatus === 'None' ? 'No known allergies' : 'Not recorded';
 }
 
 function PatientFields({ visit }: { visit: VisitDetail }) {
@@ -165,7 +167,7 @@ export function PrescriptionPrintPage() {
           <PatientFields visit={visit} />
           <div className="print-allergy">
             <strong>
-              Allergies · <span lang="ar" dir="rtl">الحساسية</span>:
+              Allergies{language() !== 'ar' && <> · <span lang="ar" dir="rtl">الحساسية</span></>}:
             </strong>{' '}
             {allergyText(visit.history)}
           </div>
@@ -199,7 +201,7 @@ export function VisitSummaryPrintPage() {
               <ul>
                 {visit.amendments.map((a) => (
                   <li key={a.id}>
-                    {new Date(a.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })} · {a.author}: {a.reason} — {a.text}
+                    {formatInstantDay(a.createdAt)} · {a.author}: {a.reason} — {a.text}
                   </li>
                 ))}
               </ul>
@@ -288,7 +290,7 @@ export function PlanPrintPage() {
                   {plan.acceptedOptionId === o.id ? ' — accepted' : ''}
                 </h2>
                 <p className="print-muted">
-                  {o.summary.items} item(s) · about {o.summary.visits} visit(s){o.summary.invasive.length ? ` · includes invasive care: ${o.summary.invasive.join(', ')}` : ''}
+                  {o.summary.items} item{o.summary.items === 1 ? '' : 's'} · about {o.summary.visits} visit{o.summary.visits === 1 ? '' : 's'}{o.summary.invasive.length ? ` · includes invasive care: ${listOf(o.summary.invasive)}` : ''}
                 </p>
                 {o.benefits && <p>Benefits: {o.benefits}</p>}
                 {o.considerations && <p>Risks and considerations: {o.considerations}</p>}
@@ -327,7 +329,7 @@ export function PlanPrintPage() {
               <p>{plan.consent.consentText}</p>
               <img className="print-signature" src={plan.consent.signature} alt={`Signature of ${plan.consent.signerName}`} />
               <p className="print-muted">
-                {plan.consent.signerName} ({plan.consent.signerRelationship}) · {new Date(plan.consent.recordedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} · witnessed by {plan.consent.recordedBy}
+                {plan.consent.signerName} ({plan.consent.signerRelationship}) · {formatInstant(plan.consent.recordedAt)} · witnessed by {plan.consent.recordedBy}
               </p>
             </section>
           )}

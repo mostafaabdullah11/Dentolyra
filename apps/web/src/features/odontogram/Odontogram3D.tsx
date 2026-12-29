@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button, cx } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { useFocusTrap } from '../../components/ui/useFocusTrap';
 import { toothName } from '../../components/domain/ToothChart';
 import { surfaceName, summarizeTooth, type ChartState } from '../chart/chartModel';
 import { arrange, type Dentition, type EruptionInfo } from './layout';
@@ -150,6 +151,7 @@ export default function Odontogram3D({
     setPseudoFull(true);
   }, [pseudoFull]);
   const isFull = full || pseudoFull;
+  useFocusTrap(wrapRef, pseudoFull);
 
   const describeTooth = useCallback((tooth: number) => `${toothName(tooth)}: ${conditionText(state.get(tooth) ?? []) || 'no findings'}`, [state]);
 

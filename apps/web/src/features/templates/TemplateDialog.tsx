@@ -87,7 +87,7 @@ function UseTemplate({ visitId, draft, onApply }: { visitId: string; draft: Visi
                     <li key={t.id}>
                       <button type="button" className="template-list__item" aria-pressed={chosen?.id === t.id} onClick={() => setChosen(t)}>
                         <span className="template-list__name">
-                          {t.name} <Badge tone={t.scope === 'clinic' ? 'teal' : 'neutral'} dot={false}>{t.scope === 'clinic' ? 'Clinic' : 'Mine'}</Badge>
+                          {t.name} <Badge tone={t.scope === 'clinic' ? 'accent' : 'neutral'} dot={false}>{t.scope === 'clinic' ? 'Clinic' : 'Mine'}</Badge>
                         </span>
                         <span className="field__hint">{templateSummary(t.content)}{t.usageCount ? ` · used ${t.usageCount}×` : ''}</span>
                       </button>

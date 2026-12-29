@@ -334,7 +334,7 @@ public sealed class SpecialtyTests(ClinicApiFactory f)
         Assert.Equal(JsonValueKind.Null, (await Page()).GetProperty("guardianVerifiedOn").ValueKind);
         var reception = await f.Reception();
         var email = $"guardian-{patient:N}@example.test";
-        var link = await Api.Body(await reception.Post($"/api/patients/{patient}/portal-links", new { email, relationship = "Guardian", identityConfirmed = true }));
+        var link = await Api.Body(await reception.Post($"/api/patients/{patient}/portal-links", new { email, relationship = "Guardian", personName = "Synthetic Guardian", adultConfirmed = true, identityConfirmed = true }));
         var checkedPage = await Page();
         Assert.Matches(@"^\d{4}-\d{2}-\d{2}$", checkedPage.Str("guardianVerifiedOn"));
         Assert.DoesNotContain(email, checkedPage.GetRawText());

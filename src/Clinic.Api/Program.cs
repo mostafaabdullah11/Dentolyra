@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Clinic.Api.Auth;
 using Clinic.Api.Endpoints;
+using Clinic.Api.Endpoints.Business;
 using Clinic.Api.Services;
 using Clinic.Domain;
 using Clinic.Infrastructure;
@@ -43,6 +44,7 @@ builder.Services.AddSingleton(sp => new ClinicTime(zone, sp.GetRequiredService<T
 builder.Services.AddSingleton<Clinic.Api.Services.RequestTimings>();
 builder.Services.AddScoped<OtpService>();
 builder.Services.AddScoped<Scheduling>();
+builder.Services.AddScoped<Clinic.Api.Services.Business.Billing>();
 // AI clinical assistant: the local open-weights model unless a server is configured (Assistant:Provider). Nothing is sent
 // to another computer without an explicit, recorded approval in the configuration.
 builder.Services.Configure<Clinic.Api.Services.Assistant.AssistantOptions>(config.GetSection(Clinic.Api.Services.Assistant.AssistantOptions.Section));
@@ -68,15 +70,20 @@ builder.Services.AddHostedService<Housekeeping>();
 builder.Services.AddHostedService<Notices>();
 builder.Services.AddHostedService<Clinic.Api.Services.QueryWarmup>();
 
-// Email: development mailbox, any SMTP relay, or none (features that need email then answer 503).
+// Email: any SMTP relay, a folder (automated tests only), or none (features that need email then answer 503).
 builder.Services.Configure<EmailOptions>(config.GetSection(EmailOptions.Section));
 var emailOptions = config.GetSection(EmailOptions.Section).Get<EmailOptions>() ?? new EmailOptions();
-var devMailbox = builder.Environment.IsDevelopment() && config.GetValue<bool>("Dev:Mailbox");
-if (devMailbox) builder.Services.AddSingleton<DevMailbox>().AddSingleton<IEmailSender>(sp => sp.GetRequiredService<DevMailbox>());
-else if (emailOptions.Provider == "Smtp")
+if (emailOptions.Provider == "Smtp")
 {
     if (emailOptions.SmtpProblem() is { } problem) throw new InvalidOperationException(problem);
     builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
+else if (emailOptions.Provider == "Folder")
+{
+    // Writes one-time codes to disk, so it is refused where real people sign in.
+    if (builder.Environment.IsProduction()) throw new InvalidOperationException("Email:Provider 'Folder' is for automated tests and is refused in Production.");
+    if (string.IsNullOrWhiteSpace(emailOptions.Folder)) throw new InvalidOperationException("Email:Folder is required when Email:Provider is Folder.");
+    builder.Services.AddSingleton<IEmailSender, FolderEmailSender>();
 }
 else if (emailOptions.Provider is "None" or "") builder.Services.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
 else throw new InvalidOperationException($"Email:Provider '{emailOptions.Provider}' is not supported (use None or Smtp).");
@@ -93,12 +100,17 @@ builder.Services.AddRateLimiter(o =>
             _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1) });
     o.AddPolicy("auth", h => PerIp(h, limits.GetValue("AuthPerMinute", 10)));
     o.AddPolicy("otp", h => PerIp(h, limits.GetValue("OtpPerMinute", 10)));
+    o.AddPolicy("booking", h => PerIp(h, limits.GetValue("BookingPerMinute", 10)));
     o.AddPolicy("public", h => PerIp(h, limits.GetValue("PublicPerMinute", 120)));
     o.AddPolicy("speech", h => RateLimitPartition.GetFixedWindowLimiter(h.User.Identity?.Name ?? h.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = limits.GetValue("SpeechPerMinute", 20), Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("search", h => RateLimitPartition.GetFixedWindowLimiter(h.User.Identity?.Name ?? h.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = limits.GetValue("SearchPerMinute", 120), Window = TimeSpan.FromMinutes(1) }));
 });
+
+// Demo accounts have a published password: outside Development they are created only when the server is openly a demo.
+if (config.GetValue<bool>("Database:SeedDemoData") && builder.Environment.IsProduction() && !config.GetValue<bool>("Clinic:DemoMode"))
+    throw new InvalidOperationException("Database:SeedDemoData creates demo accounts with a known password. In Production it also needs Clinic:DemoMode=true (a staging or demo server without real patients).");
 
 var app = builder.Build();
 
@@ -117,7 +129,12 @@ if (config.GetValue<bool>("Database:MigrateOnStartup"))
     }
     await db.Database.MigrateAsync();
     if (config.GetValue<bool>("Database:SeedDemoData"))
-        await Seeder.SeedAsync(db, scope.ServiceProvider.GetRequiredService<ClinicTime>(), vault);
+    {
+        var clinicTime = scope.ServiceProvider.GetRequiredService<ClinicTime>();
+        await Seeder.SeedAsync(db, clinicTime, vault);
+        await SeedBusiness.SeedAsync(db, clinicTime);
+        await SeedPatientServices.SeedAsync(db, clinicTime);
+    }
 }
 
 // Behind a TLS reverse proxy (staging/production compose): trust X-Forwarded-* so HTTPS and client IPs are seen correctly.
@@ -149,15 +166,21 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapHealthEndpoints();
+app.MapOperationsEndpoints();
 app.MapAuthEndpoints();
+app.MapTwoStepEndpoints();
 app.MapPublicEndpoints();
 app.MapPatientEndpoints();
 app.MapAppointmentEndpoints();
 app.MapSchedulingEndpoints();
 app.MapDoctorEndpoints();
 app.MapClinicalEndpoints();
+app.MapDrugEndpoints();
 app.MapSpecialtyEndpoints();
 app.MapPortalEndpoints();
+app.MapChairEndpoints();
+app.MapFormEndpoints();
+app.MapMessageEndpoints();
 app.MapAssistantEndpoints();
 app.MapSpeechEndpoints();
 app.MapRecordQuestionEndpoints();
@@ -171,13 +194,22 @@ app.MapImageEndpoints();
 app.MapImageAnnotationEndpoints();
 app.MapImageShareEndpoints();
 app.MapExplanationEndpoints();
-if (devMailbox) app.MapDevMailbox();
+app.MapBusinessSharedEndpoints();
+app.MapBillingEndpoints();
+app.MapInsuranceEndpoints();
+app.MapManageEndpoints();
+app.MapTeamEndpoints();
+app.MapStockEndpoints();
+app.MapLabEndpoints();
+app.MapEquipmentEndpoints();
+app.MapReportEndpoints();
+app.MapPatientFinanceEndpoints();
 if (serveSpa)
 {
     // Client-side routes get index.html; unknown API paths stay 404.
     app.MapFallback(async ctx =>
     {
-        if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/dev"))
+        if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/dev") || ctx.Request.Path.StartsWithSegments("/metrics"))
         {
             ctx.Response.StatusCode = StatusCodes.Status404NotFound;
             return;

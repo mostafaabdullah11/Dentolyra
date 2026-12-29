@@ -8,6 +8,7 @@ namespace Clinic.Api.Services;
 /// Turns known, expected failures into clear problem responses instead of a generic 500:
 /// <list type="bullet">
 /// <item>The database refused to change a signed or append-only record (integrity trigger) → 409.</item>
+/// <item>An amount of money or stock is no longer there (balance trigger) → 409.</item>
 /// <item>Email could not be sent / is not configured → 503.</item>
 /// </list>
 /// </summary>
@@ -20,7 +21,12 @@ public sealed class ClinicExceptionHandler(IProblemDetailsService problems, ILog
         if (IsImmutableViolation(exception))
         {
             log.LogWarning("Blocked change to a protected clinical record on {Path}", http.Request.Path);
-            (status, title, detail) = (409, "Record is locked", "This part of the record is signed or append-only and cannot be changed. Add an amendment instead.");
+            (status, title, detail) = (409, "Record is locked", "This record is final and cannot be changed. Add a correction instead.");
+        }
+        else if (HasMessage(exception, BusinessTriggers.BalancePrefix))
+        {
+            log.LogWarning("The database refused an amount that is no longer available on {Path}", http.Request.Path);
+            (status, title, detail) = (409, "The amount has changed", "Someone else recorded something for this account or batch a moment ago, so the amount is no longer available. Reload and check it.");
         }
         else if (exception is EmailDeliveryException e)
         {
@@ -40,10 +46,12 @@ public sealed class ClinicExceptionHandler(IProblemDetailsService problems, ILog
         });
     }
 
-    public static bool IsImmutableViolation(Exception? ex)
+    public static bool IsImmutableViolation(Exception? ex) => HasMessage(ex, IntegrityTriggers.MessagePrefix);
+
+    private static bool HasMessage(Exception? ex, string prefix)
     {
         for (var e = ex; e is not null; e = e.InnerException)
-            if (e is PostgresException { SqlState: "P0001" } pg && pg.MessageText.StartsWith(IntegrityTriggers.MessagePrefix, StringComparison.Ordinal))
+            if (e is PostgresException { SqlState: "P0001" } pg && pg.MessageText.StartsWith(prefix, StringComparison.Ordinal))
                 return true;
         return false;
     }

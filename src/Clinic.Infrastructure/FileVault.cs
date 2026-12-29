@@ -139,6 +139,37 @@ public sealed class FileVault
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// Seals a small secret (for example an authenticator key) for one owner: "keyId.nonce.data". The master key is not in the
+    /// database, so a copy of the database does not reveal it, and it cannot be moved to another owner.
+    /// </summary>
+    public string SealSecret(Guid owner, ReadOnlySpan<byte> secret)
+    {
+        if (!Configured) throw new InvalidOperationException("The file vault has no master key (Storage:Keys).");
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        var data = new byte[secret.Length + TagSize];
+        using var aes = new AesGcm(_keys[_current], TagSize);
+        aes.Encrypt(nonce, secret, data.AsSpan(0, secret.Length), data.AsSpan(secret.Length), SecretAad(owner));
+        return $"{_current}|{Convert.ToBase64String(nonce)}|{Convert.ToBase64String(data)}";
+    }
+
+    public byte[] OpenSecret(Guid owner, string sealedSecret)
+    {
+        var parts = sealedSecret.Split('|');
+        if (parts.Length != 3 || !_keys.TryGetValue(parts[0], out var key)) throw new VaultIntegrityException("A sealed secret cannot be opened with the configured keys.");
+        var data = Convert.FromBase64String(parts[2]);
+        var plain = new byte[data.Length - TagSize];
+        try
+        {
+            using var aes = new AesGcm(key, TagSize);
+            aes.Decrypt(Convert.FromBase64String(parts[1]), data.AsSpan(0, plain.Length), data.AsSpan(plain.Length), plain, SecretAad(owner));
+        }
+        catch (AuthenticationTagMismatchException) { throw new VaultIntegrityException("A sealed secret failed its integrity check."); }
+        return plain;
+    }
+
+    static byte[] SecretAad(Guid owner) => [.. "secret:"u8, .. owner.ToByteArray()];
+
     StoredFile NewFile(long length, string sha, DateTimeOffset now, out byte[] dataKey)
     {
         var file = new StoredFile

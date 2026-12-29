@@ -4,14 +4,14 @@ namespace Clinic.Domain;
 // Identity & access
 // ============================================================================
 
-/// <summary>Clinic staff account (Doctor or Reception). Patients never get a staff account.</summary>
+/// <summary>Clinic staff account (Doctor, Reception or Manager). Patients never get a staff account.</summary>
 public sealed class StaffUser
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     /// <summary>Lower-cased, trimmed. Unique.</summary>
     public string Email { get; set; } = "";
     public string FullName { get; set; } = "";
-    /// <summary><see cref="Roles.Doctor"/> or <see cref="Roles.Reception"/> only.</summary>
+    /// <summary>One of <see cref="Roles.Staff"/>.</summary>
     public string Role { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public bool Active { get; set; } = true;
@@ -24,6 +24,10 @@ public sealed class StaffUser
     public bool MustChangePassword { get; set; }
     public DateTimeOffset? PasswordChangedAt { get; set; }
     public DateTimeOffset? DeactivatedAt { get; set; }
+    /// <summary>Where the person normally works. Empty = the main branch (database default).</summary>
+    public Guid BranchId { get; set; }
+    /// <summary>Business permissions chosen for this person; null = the defaults of the role (see <see cref="Domain.Permissions"/>).</summary>
+    public string[]? Permissions { get; set; }
     public DoctorProfile? Doctor { get; set; }
 }
 
@@ -43,6 +47,8 @@ public sealed class DoctorProfile
     public TimeOnly? BreakEnd { get; set; } = new(13, 30);
     /// <summary>Where the doctor sees patients, e.g. "Room 2". Shown to staff and on the handoff.</summary>
     public string? Room { get; set; }
+    /// <summary>The chair the doctor normally works at; another free one is used when it is taken.</summary>
+    public Guid? ChairId { get; set; }
 
     public bool WorksOn(DayOfWeek day) => (WorkDays & (1 << (int)day)) != 0;
 }
@@ -71,6 +77,12 @@ public sealed class PortalIdentityLink
     public Guid VerifiedByUserId { get; set; }
     public DateTimeOffset VerifiedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? RevokedAt { get; set; }
+    /// <summary>Name of the person who has this access, as checked at the desk (parents, guardians, carers).</summary>
+    public string? PersonName { get; set; }
+    /// <summary>The access ends by itself at this moment (for example a carer for a few weeks).</summary>
+    public DateTimeOffset? EndsAt { get; set; }
+    /// <summary>Reception confirmed that this access should continue although the patient has grown up.</summary>
+    public DateTimeOffset? ReviewedAt { get; set; }
 }
 
 /// <summary>Server-side session so sign-out and expiry are enforced, not just cookie deletion.</summary>
@@ -89,7 +101,6 @@ public sealed class AuthSession
 public static class OtpPurpose
 {
     public const string Login = "Login";
-    public const string Booking = "Booking";
     /// <summary>Staff password recovery by emailed code.</summary>
     public const string StaffReset = "StaffReset";
 }
@@ -105,6 +116,7 @@ public sealed class OtpChallenge
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? UsedAt { get; set; }
     public int Attempts { get; set; }
+    /// <summary>Legacy, no longer written: online bookings were confirmed by an emailed code until December 2026.</summary>
     public Guid? BookingRequestId { get; set; }
 }
 
@@ -158,12 +170,14 @@ public static class AppointmentRules
     /// <summary>Statuses that occupy a doctor's time (backed by exclusion constraints: no overlap per doctor or per patient).</summary>
     public static readonly AppointmentStatus[] Active = [AppointmentStatus.Confirmed, AppointmentStatus.CheckedIn, AppointmentStatus.WithDoctor];
     public const int SlotMinutes = 30;
+    /// <summary>Upcoming online (guest) bookings allowed per mobile number; more need a call to the clinic.</summary>
+    public const int OnlinePerPhone = 3;
     public const int MaxMinutes = 240;
 
     public static bool IsValidLength(int minutes) => minutes is >= SlotMinutes and <= MaxMinutes && minutes % SlotMinutes == 0;
 }
 
-/// <summary>Unverified public booking awaiting email OTP confirmation. Expires; is not an appointment.</summary>
+/// <summary>Online (guest) booking between "Your details" and the review step. Expires; is not an appointment.</summary>
 public sealed class BookingRequest
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -172,11 +186,12 @@ public sealed class BookingRequest
     public DateTimeOffset StartsAt { get; set; }
     public string FullName { get; set; } = "";
     public string Phone { get; set; } = "";
+    /// <summary>Empty when the guest gave no email (it is optional and not verified).</summary>
     public string Email { get; set; } = "";
     public string? Reason { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ExpiresAt { get; set; }
-    /// <summary>Set once the email code is verified; lets the person pick another time after a conflict without a new code.</summary>
+    /// <summary>Legacy, no longer written: set when online bookings were confirmed by an emailed code (until December 2026).</summary>
     public DateTimeOffset? VerifiedAt { get; set; }
     /// <summary>Set on confirmation: makes confirmation idempotent.</summary>
     public Guid? AppointmentId { get; set; }
@@ -194,6 +209,12 @@ public sealed class Appointment
     public DoctorProfile Doctor { get; set; } = null!;
     public Guid ServiceId { get; set; }
     public Service Service { get; set; } = null!;
+    /// <summary>Where it takes place: the doctor's branch when it was booked or moved to them.</summary>
+    public Guid BranchId { get; set; }
+    public Branch? Branch { get; set; }
+    /// <summary>Given when the booking is saved, if the branch has chairs.</summary>
+    public Guid? ChairId { get; set; }
+    public Chair? Chair { get; set; }
     public DateTimeOffset StartsAt { get; set; }
     public DateTimeOffset EndsAt { get; set; }
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Confirmed;

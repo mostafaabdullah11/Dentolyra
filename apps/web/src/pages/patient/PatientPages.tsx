@@ -1,11 +1,15 @@
+import { known, listOf, t } from '../../i18n/text';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { addDays, dayOfMonth, formatDate, formatLongDate, formatMonthShort, formatTime, greeting, todayIso } from '../../data/dates';
+import { addDays, formatDate, formatLongDate, formatTime, greeting, todayIso } from '../../data/dates';
 import { formatInstant } from '../../data/clinicClock';
 import { portalApi } from '../../data/endpoints';
 import type { ConflictBody } from '../../data/model';
 import { ApiError, errorMessage } from '../../lib/api';
+import { saveCalendarFile } from '../../lib/calendarFile';
 import { useAsync } from '../../lib/useAsync';
+import { Avatar } from '../../components/ui/Avatar';
+import { LogoMark } from '../../components/ui/Logo';
 import { StatusBadge } from '../../components/domain/StatusBadge';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { RadioChips, Segmented } from '../../components/ui/Choice';
@@ -19,9 +23,20 @@ import { BookingWizard } from '../../features/booking/BookingWizard';
 import { SlotPicker } from '../../features/booking/SlotPicker';
 import { PortalExplanations } from '../../features/explain/PortalExplanations';
 import { PortalPlans } from '../../features/plans/PortalPlans';
+import { RELATIONSHIP_LABEL } from '../../features/access/PortalAccess';
+import { useWaiting } from '../../features/messages/waiting';
+import { accessApi, opsApi, saveJson } from '../../data/care';
+import { comma } from '../../i18n/language';
 
 export type Me = Awaited<ReturnType<typeof portalApi.me>>;
 type PortalAppointment = Awaited<ReturnType<typeof portalApi.appointments>>[number];
+
+/** The patient's most frequent next steps, one tap each. */
+const QUICK_LINKS: { to: string; icon: 'calendarPlus' | 'pill' | 'mail'; label: string; hint: string }[] = [
+  { to: '/patient/book', icon: 'calendarPlus', label: 'Book a visit', hint: 'Choose a dentist and a time that suits you' },
+  { to: '/patient/prescriptions', icon: 'pill', label: 'Shared prescriptions', hint: 'Medicines your dentist shared with you' },
+  { to: '/patient/profile', icon: 'mail', label: 'Contact preferences', hint: 'How and when the clinic contacts you' },
+];
 
 const isUpcoming = (a: PortalAppointment) => a.date >= todayIso() && a.status === 'Confirmed';
 
@@ -77,7 +92,7 @@ export function PatientSwitcher({ me, value, onChange }: { me: Me; value?: strin
       label="Viewing records for"
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value)}
-      options={me.links.map((l) => ({ value: l.patientId, label: `${l.fullName}${l.relationship === 'Guardian' ? ' (guardian)' : ''}` }))}
+      options={me.links.map((l) => ({ value: l.patientId, label: `${l.fullName}${l.relationship === 'Self' ? '' : ` (${known(l.relationship).toLowerCase()})`}` }))}
     />
   );
 }
@@ -102,6 +117,9 @@ export function PatientOverviewPage() {
   const appts = useAsync(() => portalApi.appointments(), [], { keepPrevious: true });
   const { link } = useLinkedPatient(me.data);
   const care = useAsync(() => (link ? portalApi.care(link.patientId) : Promise.resolve(null)), [link?.patientId]);
+  const waiting = useWaiting('Patient');
+  const forms = waiting['/patient/forms'] ?? 0;
+  const messages = waiting['/patient/messages'] ?? 0;
 
   return (
     <Async state={me} rows={4}>
@@ -109,11 +127,21 @@ export function PatientOverviewPage() {
         const name = link?.fullName.split(' ')[0];
         return (
           <>
-            <PageHeader eyebrow="Patient portal" title={`${greeting()}${name ? `, ${name}` : ''}`} subtitle="Here is what is coming up in your dental care." actions={<BookButton />} />
+            <PageHeader title={greeting() + (name ? comma() + name : '')} subtitle="Here is what is coming up in your dental care." actions={<BookButton />} />
             {!account.links.length && (
               <div className="preview-notice">
                 <Alert tone="info" icon="shield" title="Account not linked to a patient record">
                   You can book and manage appointments made with <strong>{account.email}</strong>. Your clinical information appears after Reception verifies your identity.
+                </Alert>
+              </div>
+            )}
+            {(forms > 0 || messages > 0) && (
+              <div className="preview-notice">
+                <Alert tone="warning" icon="bell" title="Waiting for you">
+                  <span className="row">
+                    {forms > 0 && <Link to="/patient/forms">{forms} form{forms === 1 ? '' : 's'} to fill in</Link>}
+                    {messages > 0 && <Link to="/patient/messages">{messages} new message{messages === 1 ? '' : 's'}</Link>}
+                  </span>
                 </Alert>
               </div>
             )}
@@ -128,44 +156,43 @@ export function PatientOverviewPage() {
                     <div className="stats">
                       <StatCard label="Upcoming appointments" value={upcoming.length} hint="Your next visits" icon="calendar" />
                       <StatCard label="Completed visits" value={list.filter((a) => a.status === 'Completed').length} hint="Visit history" icon="check" />
-                      <StatCard label="Care plan" value={account.links.length ? `${done} of ${steps.length}` : '—'} hint="Steps your dentist shared" icon="clipboard" />
+                      <StatCard label="Care plan" value={account.links.length ? t('{0} of {1}', done, steps.length) : '—'} hint="Steps your dentist shared" icon="clipboard" />
                     </div>
                     <div className="grid-main">
                       <div className="stack">
-                        <Card
-                          title="Next appointment"
-                          subtitle="What you need before your visit."
-                          actions={
-                            <Link className="btn btn--link btn--sm" to="/patient/appointments">
-                              All appointments <Icon name="arrow" size={14} />
-                            </Link>
-                          }
-                        >
-                          {next ? (
-                            <div className="appt-feature">
-                              <div className="date-tile" aria-hidden="true">
-                                <small>{formatMonthShort(next.date)}</small>
-                                <strong>{dayOfMonth(next.date)}</strong>
-                              </div>
-                              <div>
-                                <h3>{next.serviceName}</h3>
-                                <p className="muted">
-                                  {next.doctorName} · {formatLongDate(next.date)} at {formatTime(next.time)}
-                                </p>
-                                <span className="row">
-                                  <StatusBadge status={next.status} />
-                                  <span className="muted" style={{ fontSize: 'var(--fs-xs)' }}>
-                                    Ref {next.reference}
-                                  </span>
-                                  <ArrivalButton a={next} changed={appts.reload} />
-                                  <Arrived a={next} />
-                                </span>
-                              </div>
+                        {next ? (
+                          <section className="next-card next-visit" aria-labelledby="next-visit-title">
+                            <LogoMark className="next-card__mark" />
+                            <div className="next-visit__top">
+                              <h2 id="next-visit-title" className="next-card__label">
+                                Next appointment
+                              </h2>
+                              <StatusBadge status={next.status} />
                             </div>
-                          ) : (
+                            <p className="next-visit__when">
+                              {formatLongDate(next.date)}, at {formatTime(next.time)}
+                            </p>
+                            <p className="next-visit__who">
+                              <Avatar name={next.doctorName ?? ''} large />
+                              <span>
+                                <strong>{next.doctorName}</strong>
+                                {next.serviceName}
+                              </span>
+                            </p>
+                            <div className="next-visit__foot">
+                              <ArrivalButton a={next} changed={appts.reload} />
+                              <Link className="btn btn--on-night btn--sm" to="/patient/appointments">
+                                All appointments
+                              </Link>
+                              <span>Ref {next.reference}</span>
+                              <Arrived a={next} />
+                            </div>
+                          </section>
+                        ) : (
+                          <Card title="Next appointment">
                             <EmptyState compact bare icon="calendar" title="No upcoming appointments" body="Book a visit when you are ready." action={<BookButton />} />
-                          )}
-                        </Card>
+                          </Card>
+                        )}
                         {account.links.length > 0 && (
                           <Card
                             title="Care progress"
@@ -192,18 +219,23 @@ export function PatientOverviewPage() {
                         )}
                       </div>
                       <div className="stack">
-                        <Card title="Quick actions">
-                          <div className="stack stack--sm">
-                            <Link className={buttonClass('secondary', 'md', true)} to="/patient/book">
-                              Book a visit
-                            </Link>
-                            <Link className={buttonClass('secondary', 'md', true)} to="/patient/prescriptions">
-                              Shared prescriptions
-                            </Link>
-                            <Link className={buttonClass('secondary', 'md', true)} to="/patient/profile">
-                              Contact preferences
-                            </Link>
-                          </div>
+                        <Card title="Quick actions" padded={false}>
+                          <ul className="quick-links">
+                            {QUICK_LINKS.map((q) => (
+                              <li key={q.to}>
+                                <Link to={q.to}>
+                                  <span className="quick-links__icon" aria-hidden="true">
+                                    <Icon name={q.icon} size={20} />
+                                  </span>
+                                  <span>
+                                    <span className="quick-links__label">{q.label}</span>
+                                    <span className="quick-links__hint">{q.hint}</span>
+                                  </span>
+                                  <Icon name="chevronRight" size={18} />
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
                         </Card>
                         <Alert tone="info" icon="shield" title="Your privacy">
                           Only information your dentist chooses to share appears here. Private clinical notes stay with your dentist.
@@ -233,7 +265,7 @@ export function PatientAppointmentsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Your visits" title="Appointments" subtitle="Your next visit and your booking history." actions={<BookButton />} />
+      <PageHeader title="Appointments" subtitle="Your next visit and your booking history." actions={<BookButton />} />
       <div style={{ marginBottom: 'var(--sp-4)' }}>
         <Segmented
           label="Show appointments"
@@ -276,6 +308,9 @@ export function PatientAppointmentsPage() {
                       {isUpcoming(a) && (
                         <span className="actions">
                           <ArrivalButton a={a} changed={changed} />
+                          <Button variant="ghost" size="sm" icon={<Icon name="calendarPlus" size={16} />} onClick={() => saveCalendarFile(a)} aria-label={`Add to calendar: ${formatLongDate(a.date)}`}>
+                            Add to calendar
+                          </Button>
                           <Button variant="secondary" size="sm" onClick={() => setDialog({ kind: 'reschedule', appointment: a })}>
                             Reschedule
                           </Button>
@@ -428,7 +463,7 @@ export function PatientCarePlanPage() {
   const care = useAsync(() => (link ? portalApi.care(link.patientId) : Promise.resolve(null)), [link?.patientId]);
   return (
     <>
-      <PageHeader eyebrow="Shared by your dentist" title="My care plan" subtitle="What is completed and what comes next." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
+      <PageHeader title="My care plan" subtitle="What is completed and what comes next." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
       <Async state={me}>
         {() =>
           !link ? (
@@ -503,7 +538,7 @@ export function PatientPrescriptionsPage() {
   const [open, setOpen] = useState<Awaited<ReturnType<typeof portalApi.prescriptions>>[number] | null>(null);
   return (
     <>
-      <PageHeader eyebrow="Shared by your dentist" title="Prescriptions & instructions" subtitle="Prescriptions your dentist has signed and shared. Read-only." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
+      <PageHeader title="Prescriptions & instructions" subtitle="Prescriptions your dentist has signed and shared. Read-only." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
       <Async state={me}>
         {() =>
           !link ? (
@@ -585,7 +620,7 @@ export function PatientProfilePage() {
 
   return (
     <>
-      <PageHeader eyebrow="Your details" title="My profile" subtitle="Your account, linked records and contact preferences." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
+      <PageHeader title="My profile" subtitle="Your account, linked records and contact preferences." actions={me.data && <PatientSwitcher me={me.data} value={link?.patientId} onChange={choose} />} />
       <Async state={me}>
         {(account) => (
           <div className="grid-main">
@@ -594,7 +629,7 @@ export function PatientProfilePage() {
                 <Summary
                   items={[
                     { label: 'Sign-in email', value: account.email },
-                    { label: 'Linked records', value: account.links.length ? account.links.map((l) => `${l.fullName} (${l.code})`).join(', ') : 'None yet' },
+                    { label: 'Linked records', value: account.links.length ? listOf(account.links.map((l) => `${l.fullName} (${l.code})`)) : 'None yet' },
                   ]}
                 />
               </Card>
@@ -618,18 +653,19 @@ export function PatientProfilePage() {
                   <p className="note">To change identity or contact details, please ask Reception. Changes are verified and recorded.</p>
                 </Card>
               )}
+              {link && <AccessCard key={link.patientId} patientId={link.patientId} code={link.code} />}
               {!link && <NotLinked />}
             </div>
             <Card title="Communication preferences">
               {prefs && (
                 <div className="stack">
                   <CheckboxField label="Appointment reminders by email" checked={prefs.appointmentReminders} onChange={(v) => setPrefs({ ...prefs, appointmentReminders: v })} />
-                  <CheckboxField label="Optional clinic updates" checked={prefs.clinicUpdates} onChange={(v) => setPrefs({ ...prefs, clinicUpdates: v })} />
+                  <CheckboxField label="Tell me by email about new messages and forms" checked={prefs.clinicUpdates} onChange={(v) => setPrefs({ ...prefs, clinicUpdates: v })} />
                   <p className="field__hint">
                     {account.preferences.consentUpdatedAt
                       ? `Last changed ${formatInstant(account.preferences.consentUpdatedAt)}.`
                       : 'Not set yet.'}{' '}
-                    With reminders on, we email you when a visit is booked, moved or cancelled, the day before it, and when your next visit is due. Emails never contain medical details. Clinic updates are not sent yet.
+                    With reminders on, we email you when a visit is booked, moved or cancelled, the day before it, and when your next visit is due. With clinic updates on, we email you when a message or a form is waiting here. Emails never contain medical details.
                   </p>
                   <div>
                     <Button loading={busy} onClick={() => void save()}>
@@ -646,12 +682,60 @@ export function PatientProfilePage() {
   );
 }
 
+/** Who else can open this record online, and a copy of it to take away. */
+function AccessCard({ patientId, code }: { patientId: string; code: string }) {
+  const toast = useToast();
+  const access = useAsync(() => accessApi.portal(patientId), [patientId]);
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    try {
+      saveJson(await opsApi.portalExport(patientId), `${code}-record.json`);
+      toast('Downloaded. Keep the file in a safe place.');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Card title="Who can see this record online" subtitle="Each person was checked by the clinic. To remove someone, ask Reception." padded={false}>
+        <Async state={access} rows={1}>
+          {(people) => (
+            <ul className="list">
+              {people.map((p) => (
+                <li key={p.email + p.since} className="list__item">
+                  <div>
+                    <div className="list__title" dir="auto">
+                      {p.mine ? 'You' : (p.personName ?? RELATIONSHIP_LABEL[p.relationship] ?? p.relationship)}
+                    </div>
+                    <div className="list__meta">
+                      {RELATIONSHIP_LABEL[p.relationship] ?? p.relationship} · {p.email} · since {formatDate(p.since)}
+                      {p.until ? ` · until ${formatDate(p.until)}` : ''}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Async>
+      </Card>
+      <Card title="Take a copy with you" subtitle="Everything shared with you here, in a standard format (HL7 FHIR) that another clinic can read.">
+        <Button variant="secondary" loading={busy} icon={<Icon name="download" size={16} />} onClick={() => void download()}>
+          Download my record
+        </Button>
+      </Card>
+    </>
+  );
+}
+
 /* ---------------- Book (inside portal) ---------------- */
 export function PatientBookPage() {
   const me = useAsync(() => portalApi.me(), []);
   return (
     <>
-      <PageHeader eyebrow="New booking" title="Book a visit" subtitle="Choose a dentist and a time. You are already verified." />
+      <PageHeader title="Book a visit" subtitle="Choose a dentist and a time. You are already verified." />
       <Async state={me}>{(account) => <BookingWizard mode="portal" portal={{ links: account.links }} />}</Async>
     </>
   );

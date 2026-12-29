@@ -64,6 +64,23 @@ public sealed class RecordQuestionRuleTests
     private static RecordQuestion.Selection Ask(string q, PatientEvidence.Set? set = null) => RecordQuestion.Select(q, set ?? SyntheticRecords.Busy());
     private static string Texts(RecordQuestion.Selection s) => string.Join("\n", s.Facts.Select(f => f.Text).Concat(s.Notes));
 
+    /// <summary>The example questions of the Ask screen, as the Arabic interface shows them (apps/web/src/i18n/ar.ts).</summary>
+    [Theory]
+    [InlineData("What allergies does this patient have?", "ما الحساسية المسجلة لهذا المريض؟")]
+    [InlineData("What happened during the previous visits?", "ماذا حدث في الزيارات السابقة؟")]
+    [InlineData("Which teeth have been treated?", "ما الأسنان التي تم علاجها؟")]
+    [InlineData("What treatments are planned?", "ما العلاجات المخطط لها؟")]
+    [InlineData("What has changed since the last appointment?", "ما الذي تغير منذ آخر موعد؟")]
+    [InlineData("What information is missing?", "ما المعلومات الناقصة؟")]
+    public void Translated_example_questions_select_the_same_facts(string english, string arabic)
+    {
+        var (en, ar) = (RecordQuestion.Select(english, SyntheticRecords.Busy()), RecordQuestion.Select(arabic, SyntheticRecords.Busy()));
+        Assert.True(en.Understood);
+        Assert.True(ar.Understood);
+        Assert.Equal(en.Facts.Select(x => x.Text), ar.Facts.Select(x => x.Text));
+        Assert.Equal(en.Notes, ar.Notes); // a small word such as "التي" is not something the record fails to mention
+    }
+
     [Theory]
     [InlineData("What allergies does this patient have?", "Allergic to penicillin", "metformin")]
     [InlineData("عنده حساسية من ايه؟", "Allergic to penicillin", "metformin")]
@@ -74,6 +91,7 @@ public sealed class RecordQuestionRuleTests
     [InlineData("ايه العلاج اللي لسه باقي؟", "Planned, not done: Scaling", "Performed:")]
     [InlineData("Which medicines is she taking?", "Takes aspirin, 75 mg, daily", "Chlorhexidine")]
     [InlineData("بتاخد أدوية ايه؟", "Takes metformin, 500 mg, twice daily", "Chlorhexidine")]
+    [InlineData("ما الأدوية التي يتناولها المريض حاليًا؟", "Takes metformin, 500 mg, twice daily", "does not mention")]
     [InlineData("What was prescribed?", "Prescribed: Chlorhexidine mouthwash", "Takes")]
     [InlineData("What was prescribed after the root canal?", "Prescribed: Chlorhexidine mouthwash", "penicillin")]
     [InlineData("What medicine is she on at the moment?", "Takes metformin", "does not mention")]

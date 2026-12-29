@@ -13,7 +13,7 @@ export const STATUS_LABEL: Record<AppointmentStatus, string> = {
 
 const TONE: Record<AppointmentStatus, Tone> = {
   Confirmed: 'info',
-  CheckedIn: 'teal',
+  CheckedIn: 'accent',
   WithDoctor: 'sky',
   Completed: 'success',
   Cancelled: 'danger',

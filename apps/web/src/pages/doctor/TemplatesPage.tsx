@@ -16,8 +16,7 @@ import { useToast } from '../../components/ui/Toast';
 import { templateSaveErrors, templateSummary } from '../../features/templates/applyTemplate';
 import { SaveErrors } from '../../features/templates/TemplateDialog';
 import { EXAM, SEVERITY } from '../../features/visit/visitDraft';
-
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+import { formatInstant } from '../../data/clinicClock';
 
 const emptyContent = (): TemplateContent => ({
   complaints: [],
@@ -56,7 +55,6 @@ export function DoctorTemplatesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Documentation"
         title="Visit templates"
         subtitle="Reusable starting points for common visits. Applying a template only pre-fills the draft; nothing is signed or sent without your review."
         actions={
@@ -110,16 +108,25 @@ export function DoctorTemplatesPage() {
                         </div>
                       ),
                     },
-                    { key: 'scope', header: 'Shared with', render: (t) => <Badge tone={t.scope === 'clinic' ? 'teal' : 'neutral'}>{t.scope === 'clinic' ? 'Whole clinic' : 'Only me'}</Badge> },
-                    { key: 'used', header: 'Used', render: (t) => (t.usageCount ? `${t.usageCount}×${t.lastUsedAt ? ` · last ${when(t.lastUsedAt)}` : ''}` : 'Not yet') },
-                    { key: 'updated', header: 'Updated', render: (t) => `${when(t.updatedAt)}${t.updatedBy ? ` · ${t.updatedBy}` : ''}` },
+                    { key: 'scope', header: 'Shared with', render: (t) => <Badge tone={t.scope === 'clinic' ? 'accent' : 'neutral'}>{t.scope === 'clinic' ? 'Whole clinic' : 'Only me'}</Badge> },
+                    { key: 'used', header: 'Times used', render: (t) => (t.usageCount ? `${t.usageCount}×${t.lastUsedAt ? ` · last ${formatInstant(t.lastUsedAt)}` : ''}` : 'Not yet') },
+                    {
+                      key: 'updated',
+                      header: 'Updated',
+                      render: (t) => (
+                        <>
+                          {formatInstant(t.updatedAt)}
+                          {t.updatedBy && <span className="muted block">{t.updatedBy}</span>}
+                        </>
+                      ),
+                    },
                     {
                       key: 'actions',
                       header: 'Actions',
                       kind: 'actions',
                       render: (t) =>
                         t.canEdit ? (
-                          <span className="row" style={{ justifyContent: 'flex-end' }}>
+                          <span className="actions">
                             <Button variant="secondary" size="sm" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`}>
                               Edit
                             </Button>

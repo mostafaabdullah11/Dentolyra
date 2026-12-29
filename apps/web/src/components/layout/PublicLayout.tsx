@@ -4,6 +4,8 @@ import { useAuth } from '../../auth/AuthContext';
 import { homeFor } from '../../auth/roles';
 import { buttonClass } from '../ui/Button';
 import { Icon } from '../ui/Icon';
+import { LanguageSwitch } from '../ui/LanguageSwitch';
+import { ThemeSwitch } from '../ui/ThemeSwitch';
 import { Logo } from '../ui/Logo';
 import { useDemoMode } from '../../data/clinicClock';
 
@@ -11,7 +13,7 @@ const SECTIONS = [
   { href: '/#services', label: 'Services' },
   { href: '/#dentists', label: 'Our dentists' },
   { href: '/#how-it-works', label: 'How to book' },
-  { href: '/#for-doctors', label: 'For doctors' },
+  { href: '/#for-doctors', label: 'Workspaces' },
 ];
 
 export function PublicLayout() {
@@ -29,13 +31,13 @@ export function PublicLayout() {
   }, [location.hash, location.pathname]);
 
   return (
-    <>
+    <div className="public">
       <a href="#main" className="skip-link">
         Skip to content
       </a>
       <header className="public-header">
         <div className="public-container public-header__inner">
-          <Logo subtitle="Patient-centred dentistry" />
+          <Logo />
           <button
             type="button"
             className="icon-btn public-menu-btn"
@@ -53,6 +55,10 @@ export function PublicLayout() {
               </Link>
             ))}
             <div className="public-nav__actions">
+              <div className="public-nav__prefs">
+                <ThemeSwitch />
+                <LanguageSwitch />
+              </div>
               {session ? (
                 <Link className={buttonClass('secondary')} to={homeFor(session.user.role)}>
                   My workspace
@@ -75,10 +81,9 @@ export function PublicLayout() {
       <footer className="public-footer">
         <div className="public-container public-footer__inner">
           <div>
-            <Logo subtitle="Personalised dental care" />
+            <Logo />
             <p style={{ marginTop: 'var(--sp-3)', fontSize: 'var(--fs-sm)', maxWidth: '40ch' }}>
-              Thoughtful dental care, simple appointments and connected patient experiences. A university clinical
-              system using synthetic data only.
+              A university dental clinic: booking, records and care in one place, with synthetic data only.
             </p>
           </div>
           <div>
@@ -99,6 +104,6 @@ export function PublicLayout() {
           {demo && <span>Demonstration environment with synthetic data. Do not enter real patient information.</span>}
         </div>
       </footer>
-    </>
+    </div>
   );
 }

@@ -48,7 +48,7 @@ test('a shared comparison reaches the patient portal, is seen as opened and disa
   // Maya, on her own device, sees the share with her dentist's note and opens it.
   const mayaContext = await browser.newContext();
   const maya = await mayaContext.newPage();
-  await patientSignIn(maya, request, MAYA);
+  await patientSignIn(maya, MAYA);
   await maya.getByRole('link', { name: 'My images' }).click();
   const card = maya.getByRole('list', { name: /^Images shared with Maya Hassan/ }).getByRole('listitem');
   await expect(card).toHaveCount(1);

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SYNTAX } from '../features/imaging/dicom';
 import { radiograph } from './imageFixture';
 import { formatBytes, guessImageKind, parseTeeth, precheckImage, sniffFormat, teethLabel, MAX_IMAGE_BYTES, type ImageList, type PatientImage } from '../features/imaging/imagingApi';
@@ -8,6 +8,8 @@ import { dicomFile, header, pixels16 } from './dicomFixture';
 import { emptyDraftPayload, mockApi } from './mockApi';
 import { fakeSession, renderApp } from './renderApp';
 
+// The app loads the viewers when an image is opened; here they are ready before the first test.
+beforeAll(() => Promise.all([import('../features/imaging/ImageViewer'), import('../features/imaging/ImageCompare')]), 60_000);
 beforeEach(() => {
   // jsdom has no canvas: previews are optional (the file is still added), the viewer gets a minimal 2D context.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -114,7 +116,7 @@ describe('Phase 4a — images in the patient record', () => {
     expect(within(library).getByRole('region', { name: 'Taken Sep 16, 2026' })).toBeInTheDocument();
 
     const [first, second] = within(november).getAllByRole('listitem').map((li) => within(li));
-    expect(first!.getByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026' })).toHaveAttribute('href', '/doctor/patients/p1/images/i1');
+    expect(first!.getByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026, DICOM' })).toHaveAttribute('href', '/doctor/patients/p1/images/i1');
     expect(first!.getByRole('link', { name: 'Download i1.dcm' })).toHaveAttribute('href', '/api/doctor/images/i1/file?download=1');
     expect(first!.getByText('Root-canal treated 16 (synthetic)')).toBeInTheDocument();
     expect(first!.getByRole('button', { name: 'Remove Periapical X-ray, teeth 15–17, Nov 22, 2026' })).toBeInTheDocument();
@@ -583,7 +585,7 @@ describe('Phase 4c — comparison, full-mouth mount and the images of a tooth', 
   it('mounts the radiographs as a full-mouth series and links each tile to its comparison', async () => {
     mockApi({ 'GET /api/doctor/patients/p1/record': record, 'GET /api/doctor/patients/p1/images': { patient, images: [pa, bw, photo, earlier, lower], removed: 0 } });
     renderApp('/doctor/patients/p1?view=images', fakeSession('Doctor'));
-    const tile = (await screen.findByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026' })).closest('li')!;
+    const tile = (await screen.findByRole('link', { name: 'Open Periapical X-ray, teeth 15–17, Nov 22, 2026, DICOM' })).closest('li')!;
     expect(within(tile).getByRole('link', { name: /^Compare .* with the periapical x-ray of Nov 20, 2025$/ })).toHaveAttribute('href', '/doctor/patients/p1/images/compare?before=i0&after=i1');
 
     await userEvent.click(screen.getByRole('button', { name: 'Full-mouth mount' }));

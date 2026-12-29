@@ -117,7 +117,7 @@ function labelSprite(tooth: number) {
     ctx.beginPath();
     ctx.arc(32, 32, 26, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#153448';
+    ctx.fillStyle = '#1d1a3a';
     ctx.font = 'bold 26px Segoe UI, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -696,6 +696,7 @@ export class DentalScene {
     candidates.sort((a, b) => (a.sel === b.sel ? a.dist - b.dist : a.sel ? -1 : 1));
     const kept: typeof candidates = [];
     for (const c of candidates) {
+      if (c.x < c.r || c.x > w - c.r || c.y < c.r || c.y > h - c.r) continue; // cut by the edge: half a number is worse than none
       if (kept.some((o) => Math.hypot(o.x - c.x, o.y - c.y) < o.r + c.r)) continue;
       kept.push(c);
       c.t.label.visible = true;

@@ -14,6 +14,7 @@
  * between the six sites); the bone level is schematic (1 mm below the attachment level). Illustrative, not diagnostic.
  */
 import { buildCrown, implantProfile, profile, relief, rootCentre, toothSpec, type CrownData, type RootDef, type ToothSpec } from '../odontogram/anatomy';
+import { known } from '../../i18n/text';
 import { siteName } from '../perio/perioModel';
 
 export type Pt = [number, number];
@@ -507,8 +508,7 @@ export function sideNames(tooth: number, axis: Axis) {
   return { left: anterior ? 'Labial' : 'Buccal', right: upper ? 'Palatal' : 'Lingual' };
 }
 
-const MATERIAL_NAMES: Record<string, string> = {};
-const lower = (s: string) => MATERIAL_NAMES[s] ?? s.toLowerCase();
+const lower = (material: string) => known(material).toLowerCase();
 
 export function computeSection(toothNo: number, plane: Plane, state: SectionState): Section {
   const spec = toothSpec(toothNo);

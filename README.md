@@ -5,7 +5,7 @@ It uses **synthetic data only**. It runs as a separate project with its own data
 
 Every workflow runs end to end through the browser, an ASP.NET Core API and PostgreSQL:
 
-1. **Booking:** a patient books online and confirms with an emailed code.
+1. **Booking:** a patient books online with a name and mobile number (email optional).
 2. **Reception:** confirms the patient's identity, checks them in and sends them to the doctor.
 3. **Doctor:**
    - reviews medical history and allergies
@@ -20,6 +20,8 @@ Every workflow runs end to end through the browser, an ASP.NET Core API and Post
 
 **Clinical information system (Phase 2):** the clinical lead maintains the clinical terminology (with safety flags); the medical history records current medicines; rule-based safety checks (clearly labelled as not AI) warn about allergy conflicts, bleeding risk, antiresorptive therapy and more, and the doctor must record a reason before signing past a high alert. The patient record opens on a unified, filterable timeline of everything that happened to the patient. Visits include a structured examination (vital signs, extra-oral, soft tissues, oral hygiene, BPE) and can be reviewed as a SOAP note. Visit templates fill a structured visit in one step. Multi-visit treatment plans compare alternatives side by side and record the patient's decision with an on-screen signature. Signed visits print a bilingual (English · Arabic) prescription and a visit summary, and plans print with their consent; every printout carries a QR code that anyone can check at `/verify` to see whether it still matches the record. Screenshots: [`docs/screenshots/phase-2/`](docs/screenshots/phase-2).
 
+**Medicines and alerts:** the doctor's **Medicines** page checks a combination of medicines (alone or with a patient's record) and shows what the official label says; the Prescription step runs the same check before a medicine is added. The reference covers 200 medicines and is stored in the app: official US labels from openFDA (public domain), names and classes from NLM RxNorm, and the French interaction guide of 2023 (ANSM) where no US label speaks. Brand names and Arabic names are recognised, also several medicines in one line; for a misspelled name the app asks "Did you mean…" and never guesses. Rebuild it with `node tools/drug-data/build.mjs`. It is rule-based, not AI, and its rules still need review by a dentist and a pharmacist. A bell in every workspace lists what needs attention. Details and limits: [`PHASE_9.md`](PHASE_9.md).
+
 ## Start the demo (Windows, one click)
 
 1. *(Optional, one time, about 1.1 GB.)* Run `.\setup-ai-model.ps1` to download and verify the local AI model.
@@ -33,7 +35,6 @@ Requirements: .NET SDK 10, Node 24, and a local PostgreSQL 16+ on port 5432. The
 |---|---|
 | App | http://localhost:5273 |
 | API | http://localhost:5080 (`/api/health/db`) |
-| Development mailbox (one-time codes, local demo only) | http://localhost:5080/dev/mailbox |
 
 ### Demo sign-in (synthetic accounts)
 | Role | Email | Password |
@@ -41,13 +42,13 @@ Requirements: .NET SDK 10, Node 24, and a local PostgreSQL 16+ on port 5432. The
 | Doctor (primary, can add staff) | layla.ahmed@dentalclinic.test | Demo#Clinic2026 |
 | Doctor | omar.ali@dentalclinic.test / nada.karim@dentalclinic.test | Demo#Clinic2026 |
 | Reception | sara.ahmed@dentalclinic.test | Demo#Clinic2026 |
-| Patient | maya@example.test, or the email used when booking | code from the development mailbox |
+| Patient | maya@example.test, or the email used when booking | one-time code by email (needs an SMTP server, see below) |
 
 ## Demonstration sequence (about 10 minutes)
 Screenshots of every step are in [`docs/presentation/`](docs/presentation). To regenerate them, run `cd apps/web; npx playwright test -c playwright.presentation.config.ts`.
 
-1. **Online booking:** Book Appointment → Dr. Layla Ahmed → a time today → name, mobile number and email → **Send code**.
-2. **Code:** open the development mailbox (linked on screen in demo mode), copy the 6-digit code, then **Verify & confirm**. You get a booking reference.
+1. **Online booking:** Book Appointment → Dr. Layla Ahmed → a time today → name and mobile number (email is optional) → **Continue**.
+2. **Review:** check the details, then **Confirm booking**. You get a booking reference.
 3. **Reception (Sara):**
    - **Check in** the online booking and confirm identity by registering the patient.
    - Open **Patients → View**, then link the patient's portal email after checking their ID.
@@ -64,7 +65,7 @@ Screenshots of every step are in [`docs/presentation/`](docs/presentation). To r
 8b. **Treatment plan** (optional): on the patient record choose **Treatment plans → Create plan**, add two options, **Present to patient**, then **Record patient decision** and let the patient sign on screen. Accepted items then appear in the visit's Treatment step to tick when done.
 9. **Prescription** (optional): the allergy banner stays visible. Then go to **Review & sign** → confirm → **Sign & finalize**. Optionally add an amendment.
 9b. **Print** (optional): on the signed visit choose **Print prescription** or **Print summary**, then **Print** (or save as PDF). Open `/verify` in a private window and type the code under the QR code: it reads "Matches the clinic's record". After an amendment, the old summary's code reads "The record has changed since printing".
-10. **Patient portal:** sign in with the booking email and code. The Care plan and Prescriptions show only the shared items.
+10. **Patient portal** (needs an SMTP server for the sign-in code): sign in with the booking email and code. The Care plan and Prescriptions show only the shared items.
 
 ## AI clinical assistant
 - **Model:** Qwen2.5-1.5B-Instruct, a free open-weights model (Apache-2.0, GGUF Q4_K_M quantisation). It runs **inside the API on this computer** using llama.cpp (LLamaSharp): on the graphics card through Vulkan when there is one, otherwise on the CPU (`Assistant__Gpu=Off` forces the CPU). There's no API key, no paid service and no internet access at run time.
@@ -109,7 +110,7 @@ A server on another computer receives clinical text. Names, contact details and 
 ## Development (demo) features vs production
 | Feature | In this demo | In production |
 |---|---|---|
-| Email one-time codes | **Simulated delivery:** shown in the local development mailbox, with an on-screen "Development mode" label | Any SMTP relay (`Email__Provider=Smtp`). Without one, email features answer "email is not configured" instead of pretending. The mailbox doesn't exist outside Development. |
+| Email | **Not set up:** online booking needs no email; patient sign-in codes, staff password-reset codes and appointment emails need an SMTP relay, and those pages say so | Any SMTP relay (`Email__Provider=Smtp`). Without one, email features answer "email is not configured" instead of pretending. |
 | Data | Synthetic people with reserved `.test` addresses | Real data needs a separate security and privacy assessment |
 | AI assistant | Real local model (optional download) | Same local model, or a configured server after a privacy approval; its output always needs doctor approval |
 | E2E clock (`Dev:ClockStartsAt`) | Used only by the automated test stack | Refused outside Development |

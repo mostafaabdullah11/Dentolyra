@@ -49,7 +49,7 @@ public static class ExplanationEndpoints
                 aiAvailable = model.IsAvailable,
                 aiExternal = model.External,
                 maxItems = PatientExplanations.MaxItems,
-                hasPortal = await db.PortalLinks.AnyAsync(l => l.PatientId == id && l.RevokedAt == null, ct),
+                hasPortal = await PortalEndpoints.HasPortal(db, id, time),
                 facts = facts.Select(f => new { f.Key, f.Kind, f.Text, date = f.Date is { } d ? PlainLanguage.DateEn(d) : null, f.Source, f.Link, f.Conflict, explained = f.Plain is not null }),
                 saved = saved.Select(x => Dto(x, names)),
             });
@@ -149,7 +149,7 @@ public static class ExplanationEndpoints
 
         app.MapGet("/api/portal/explanations", async (Guid patientId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            if (!await PortalEndpoints.IsLinked(db, http.User.SubjectId(), patientId)) return Results.Forbid();
+            if (!await PortalEndpoints.IsLinked(db, http.User.SubjectId(), patientId, time)) return Results.Forbid();
             var shared = db.Explanations.Where(x => x.PatientId == patientId && x.SharedAt != null && x.WithdrawnAt == null);
             var list = await shared.AsNoTracking().OrderByDescending(x => x.SharedAt).ToListAsync();
             if (list.Count == 0) return Results.Ok(Array.Empty<object>());
@@ -176,7 +176,7 @@ public static class ExplanationEndpoints
         var x = await db.Explanations.AsNoTracking().FirstOrDefaultAsync(e => e.Id == xid);
         if (x is null) return Results.NotFound();
         if (!await Clinical.CanAccessPatient(db, http.User, x.PatientId, time.UtcNow)) return Results.Forbid();
-        if (share && !await db.PortalLinks.AnyAsync(l => l.PatientId == x.PatientId && l.RevokedAt == null))
+        if (share && !await PortalEndpoints.HasPortal(db, x.PatientId, time))
             return Results.Conflict(new { title = "This patient has no portal account. Print the explanation, or ask Reception to link an account." });
         var (now, by) = (time.UtcNow, http.User.SubjectId());
         await using var tx = await db.Database.BeginTransactionAsync();

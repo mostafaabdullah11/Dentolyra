@@ -5,9 +5,7 @@ import { itemTitle, measure, TOOL_INFO, type AnnotationContent, type Scale } fro
 import type { DraftTool } from './AnnotationLayer';
 import type { AnnotationHistory, AnnotationVersion } from './imagingApi';
 import { GAMMA_MAX, GAMMA_MIN, type RendererKind } from './renderer';
-
-/** A moment (UTC from the server) in the reader's locale. */
-const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+import { formatInstant } from '../../data/clinicClock';
 
 const TOOLS: DraftTool[] = ['length', 'angle', 'boneLevel', 'arrow', 'note', 'calibrate'];
 
@@ -75,7 +73,7 @@ export function MeasurePanel({
 
       {viewing && (
         <Alert tone="info" title={`Version ${viewing.version}, read-only`}>
-          Saved by {viewing.author} on {stamp(viewing.createdAt)}.
+          Saved by {viewing.author} on {formatInstant(viewing.createdAt)}.
           <div className="row measure-panel__row">
             <Button size="sm" variant="secondary" onClick={() => onView(null)}>
               Back to the newest
@@ -145,7 +143,7 @@ export function MeasurePanel({
             </Alert>
           )}
           <p className="field__hint" data-testid="measure-status">
-            {dirty ? 'Changes not saved yet.' : base ? `Saved as version ${base.version} by ${base.author}, ${stamp(base.createdAt)}.` : 'Nothing saved for this image yet.'}
+            {dirty ? 'Changes not saved yet.' : base ? `Saved as version ${base.version} by ${base.author}, ${formatInstant(base.createdAt)}.` : 'Nothing saved for this image yet.'}
           </p>
           <div className="row measure-panel__row">
             <Button size="sm" onClick={onSave} disabled={!dirty} loading={save.step === 'saving'}>
@@ -169,7 +167,7 @@ export function MeasurePanel({
                 <span>
                   Version {v.version} · {v.author}
                   <small className="field__hint">
-                    {stamp(v.createdAt)} · {v.itemCount} item{v.itemCount === 1 ? '' : 's'}
+                    {formatInstant(v.createdAt)} · {v.itemCount} item{v.itemCount === 1 ? '' : 's'}
                   </small>
                 </span>
                 <Button size="sm" variant={viewing?.version === v.version ? 'secondary' : 'ghost'} onClick={() => onView(v.version)} aria-label={`View version ${v.version}`}>

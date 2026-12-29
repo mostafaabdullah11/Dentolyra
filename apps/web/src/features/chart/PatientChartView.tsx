@@ -73,7 +73,7 @@ export function ChartOverTime({ data, patientId }: { data: PatientChart; patient
 
   const upTo = (i: number): ChartEvent[] => (dates[i] ? data.events.slice(0, dates[i].end + 1) : []);
   const isLatest = at === dates.length - 1;
-  const open = useMemo(() => openWorkEvents(data.openWork.map((w) => ({ ...w, source: w.source === 'plan' ? 'treatment plan' : 'earlier visit' })), dates.at(-1)?.date ?? ''), [data.openWork, dates]);
+  const open = useMemo(() => openWorkEvents(data.openWork.map((w) => ({ ...w, source: w.source === 'plan' ? 'plan' : 'visit' })), dates.at(-1)?.date ?? ''), [data.openWork, dates]);
   const current = useMemo(() => replay([...upTo(at), ...(isLatest && showOpen ? open : [])]), [at, isLatest, showOpen, open, data.events, dates]);
   const before = useMemo(() => (compare === null ? null : replay(upTo(compare))), [compare, data.events, dates]);
   const changes = useMemo(() => (before ? diffCharts(before, replay(upTo(at))) : []), [before, at, data.events, dates]);

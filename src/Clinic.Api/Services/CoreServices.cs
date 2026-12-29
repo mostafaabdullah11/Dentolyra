@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Claims;
 using Clinic.Api.Auth;
 using Clinic.Domain;
@@ -31,7 +30,7 @@ public static class AuditLog
 }
 
 // ============================================================================
-// Email (development mailbox; real provider is configuration, not code)
+// Email (the provider is configuration, not code: see Email.cs)
 // ============================================================================
 
 public sealed record EmailMessage(string To, string Subject, string Body, DateTimeOffset SentAt);
@@ -42,25 +41,6 @@ public interface IEmailSender
     bool IsConfigured => true;
     /// <summary>Throws <see cref="EmailDeliveryException"/> when the provider could not accept the message.</summary>
     Task SendAsync(string to, string subject, string body);
-}
-
-/// <summary>
-/// Local development mailbox (like MailHog) so the OTP demo works offline. Only registered in Development;
-/// exposed at /dev/mailbox on the API port, never inside the clinic app.
-/// </summary>
-public sealed class DevMailbox : IEmailSender
-{
-    private readonly ConcurrentQueue<EmailMessage> _messages = new();
-
-    public Task SendAsync(string to, string subject, string body)
-    {
-        _messages.Enqueue(new EmailMessage(to, subject, body, DateTimeOffset.UtcNow));
-        while (_messages.Count > 200) _messages.TryDequeue(out _);
-        return Task.CompletedTask;
-    }
-
-    public IReadOnlyList<EmailMessage> Recent(string? to = null) =>
-        _messages.Where(m => to is null || m.To == to).Reverse().Take(50).ToList();
 }
 
 /// <summary>Used when no provider is configured: sends nothing (OTP sign-in unavailable) and logs without content.</summary>
@@ -100,21 +80,22 @@ public sealed class OtpService(ClinicDbContext db, IEmailSender email, ClinicTim
     /// Issues a code unless throttled. Callers always respond generically, so this never reveals
     /// whether an email is known. Returns seconds to wait when throttled.
     /// </summary>
-    public async Task<int?> IssueAsync(string emailAddress, string purpose, Guid? bookingRequestId = null)
+    public async Task<int?> IssueAsync(string emailAddress, string purpose)
     {
         if (!email.IsConfigured) throw new EmailDeliveryException("Email delivery is not configured on this server.");
         var now = time.UtcNow;
         var recent = await db.OtpChallenges
             .Where(c => c.Email == emailAddress && c.Purpose == purpose && c.CreatedAt > now.AddHours(-1))
             .OrderByDescending(c => c.CreatedAt)
-            .Select(c => c.CreatedAt)
+            .Select(c => new { c.CreatedAt, c.UsedAt })
             .ToListAsync();
-        if (recent.Count > 0 && (now - recent[0]).TotalSeconds < _o.ResendCooldownSeconds)
-            return _o.ResendCooldownSeconds - (int)(now - recent[0]).TotalSeconds;
+        // The wait protects a code that is still on its way; once it was used (signed in, then out again) a new one may go at once.
+        if (recent.Count > 0 && recent[0].UsedAt is null && (now - recent[0].CreatedAt).TotalSeconds < _o.ResendCooldownSeconds)
+            return _o.ResendCooldownSeconds - (int)(now - recent[0].CreatedAt).TotalSeconds;
         if (recent.Count >= _o.MaxPerHour)
-            return (int)Math.Ceiling((recent[^1].AddHours(1) - now).TotalSeconds);
+            return (int)Math.Ceiling((recent[^1].CreatedAt.AddHours(1) - now).TotalSeconds);
 
-        var challenge = new OtpChallenge { Email = emailAddress, Purpose = purpose, BookingRequestId = bookingRequestId, CreatedAt = now, ExpiresAt = now.AddMinutes(_o.LifetimeMinutes) };
+        var challenge = new OtpChallenge { Email = emailAddress, Purpose = purpose, CreatedAt = now, ExpiresAt = now.AddMinutes(_o.LifetimeMinutes) };
         var code = Codes.OtpCode();
         challenge.CodeHash = Codes.HashOtp(Key, challenge.Id, code);
         db.OtpChallenges.Add(challenge);
@@ -122,7 +103,6 @@ public sealed class OtpService(ClinicDbContext db, IEmailSender email, ClinicTim
 
         var subject = purpose switch
         {
-            OtpPurpose.Booking => "Confirm your Dental Clinic booking",
             OtpPurpose.StaffReset => "Reset your Dental Clinic staff password",
             _ => "Your Dental Clinic sign-in code",
         };
@@ -142,11 +122,11 @@ public sealed class OtpService(ClinicDbContext db, IEmailSender email, ClinicTim
     }
 
     /// <summary>Checks the newest live challenge. Each wrong code consumes an attempt; success consumes the code.</summary>
-    public async Task<OtpResult> VerifyAsync(string emailAddress, string purpose, string code, Guid? bookingRequestId = null)
+    public async Task<OtpResult> VerifyAsync(string emailAddress, string purpose, string code)
     {
         var now = time.UtcNow;
         var challenge = await db.OtpChallenges
-            .Where(c => c.Email == emailAddress && c.Purpose == purpose && c.UsedAt == null && (bookingRequestId == null || c.BookingRequestId == bookingRequestId))
+            .Where(c => c.Email == emailAddress && c.Purpose == purpose && c.UsedAt == null)
             .OrderByDescending(c => c.CreatedAt)
             .FirstOrDefaultAsync();
         if (challenge is null) return OtpResult.Invalid;

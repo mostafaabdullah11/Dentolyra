@@ -1,4 +1,6 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { language } from '../../i18n/language';
+import { known } from '../../i18n/text';
 import { Icon } from './Icon';
 
 /**
@@ -39,7 +41,7 @@ export function ChipMultiSelect({
               onClick={() => onChange(selected ? value.filter((v) => v !== opt) : [...value, opt])}
             >
               {selected && <Icon name="check" size={14} className="chip__tick" />}
-              {opt}
+              {known(opt)}
             </button>
           );
         })}
@@ -87,7 +89,8 @@ export function RadioChips<T extends string>({
     const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
     if (!keys.includes(e.key)) return;
     e.preventDefault();
-    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const forward = language() === 'ar' ? 'ArrowLeft' : 'ArrowRight';
+    const dir = e.key === forward || e.key === 'ArrowDown' ? 1 : -1;
     const idx = enabled.indexOf(current);
     const next = enabled[(idx + dir + enabled.length) % enabled.length];
     if (next === undefined) return;
@@ -125,7 +128,7 @@ export function RadioChips<T extends string>({
               onClick={() => onChange(opt)}
               onKeyDown={(e) => onKeyDown(e, opt)}
             >
-              {renderLabel ? renderLabel(opt) : opt}
+              {renderLabel ? renderLabel(opt) : known(opt)}
             </button>
           );
         })}
@@ -151,8 +154,25 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  const group = useRef<HTMLDivElement>(null);
+  // On a phone a long row scrolls sideways: the chosen part is brought into view, and the page stays where it is.
+  useEffect(() => {
+    const row = group.current;
+    const strip = row?.parentElement;
+    if (!row || !strip || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      const chosen = row.querySelector('[aria-pressed="true"]');
+      if (!chosen || strip.scrollWidth <= strip.clientWidth) return;
+      const box = strip.getBoundingClientRect();
+      const part = chosen.getBoundingClientRect();
+      if (part.left < box.left) strip.scrollLeft += part.left - box.left - 12;
+      else if (part.right > box.right) strip.scrollLeft += part.right - box.right + 12;
+    });
+    watch.observe(row); // answers at once, and again when the font arrives or the phone is turned
+    return () => watch.disconnect();
+  }, [value]);
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div ref={group} className="segmented" role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
           {o.label}
@@ -162,6 +182,11 @@ export function Segmented<T extends string>({
   );
 }
 
+/** On or off, for a setting that is saved the moment it changes. The label is read out; the page shows it beside the switch. */
+export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return <button type="button" role="switch" className="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} />;
+}
+
 /** Progress indicator for multi-step flows (booking). */
 export function WizardSteps({ steps, current }: { steps: readonly string[]; current: number }) {
   return (
@@ -169,7 +194,7 @@ export function WizardSteps({ steps, current }: { steps: readonly string[]; curr
       {steps.map((s, i) => (
         <li key={s} data-state={i < current ? 'done' : i === current ? 'current' : 'todo'} aria-current={i === current ? 'step' : undefined}>
           <span>
-            {i + 1}. {s}
+            {i + 1}. {known(s)}
           </span>
         </li>
       ))}

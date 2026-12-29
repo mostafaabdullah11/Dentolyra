@@ -2,12 +2,12 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { pathAllowedFor, ROLES } from '../auth/roles';
-import { NAVIGATION } from '../components/layout/navigation';
+import { NAVIGATION, visibleItems } from '../components/layout/navigation';
 import { AuthProvider, useAuth } from '../auth/AuthContext';
 import { apiRequest } from '../lib/api';
 import { mockApi } from './mockApi';
 import { resetReferenceCache } from '../data/useReference';
-import { fakeSession, jsonResponse, renderApp } from './renderApp';
+import { DEFAULT_PERMISSIONS, fakeSession, jsonResponse, renderApp } from './renderApp';
 import { beforeEach } from 'vitest';
 
 beforeEach(() => {
@@ -16,9 +16,9 @@ beforeEach(() => {
 });
 
 describe('roles', () => {
-  it('has exactly Doctor, Reception and Patient', () => {
-    expect([...ROLES]).toEqual(['Doctor', 'Reception', 'Patient']);
-    expect(Object.keys(NAVIGATION)).toEqual(['Doctor', 'Reception', 'Patient']);
+  it('has exactly Doctor, Reception, Manager and Patient', () => {
+    expect([...ROLES]).toEqual(['Doctor', 'Reception', 'Manager', 'Patient']);
+    expect(Object.keys(NAVIGATION)).toEqual(['Doctor', 'Reception', 'Manager', 'Patient']);
   });
 
   it('only allows redirects within the role’s own area', () => {
@@ -147,8 +147,9 @@ describe('sign-in', () => {
 
 describe('workspace navigation', () => {
   // Every sidebar link must open a real, implemented screen (no 404 / placeholder).
+  // Business items appear only with a permission; with the role defaults every visible item must work.
   for (const role of ROLES) {
-    for (const item of NAVIGATION[role].items) {
+    for (const item of visibleItems(NAVIGATION[role].items, DEFAULT_PERMISSIONS[role])) {
       it(`${role}: "${item.label}" renders its screen`, async () => {
         renderApp(item.to, fakeSession(role));
         const main = screen.getByRole('main');

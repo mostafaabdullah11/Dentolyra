@@ -1,0 +1,46 @@
+@font-face{font-family:"DM Sans";src:url("../fonts/DMSans-Regular.ttf");font-weight:400;font-display:swap}
+@font-face{font-family:"DM Sans";src:url("../fonts/DMSans-Bold.ttf");font-weight:700;font-display:swap}
+@font-face{font-family:"Noto Sans Arabic";src:url("../fonts/NotoSansArabic-Regular.ttf");font-weight:400;font-display:swap}
+@font-face{font-family:"Noto Sans Arabic";src:url("../fonts/NotoSansArabic-Bold.ttf");font-weight:700;font-display:swap}
+:root {
+  --iris:#6045e9;
+  --pressed:#4930c7;
+  --ink:#191A3C;
+  --slate:#555773;
+  --lavender:#f0edff;
+  --mist:#f8f8fc;
+  --white:#ffffff;
+  --edge:#e5e5f1;
+  --success:#107455;
+  --danger:#b93249;
+  --bg:var(--white);
+  --text:var(--ink);
+  --muted:var(--slate);
+  --accent:var(--iris);
+  --soft:var(--lavender);
+  --line:var(--edge);
+  --subtle:var(--mist);
+  --display:"DM Sans",Arial,sans-serif;
+  --body:var(--display),"Noto Sans Arabic",sans-serif;
+  --unit:4px;
+  --r-sm:12px;
+  --r-md:18px;
+  --r-lg:26px;
+  --pill:999px;
+  --wrap:1240px;
+  --nav:82px;
+  --float:0 14px 50px -12px #2e226326,0 2px 8px #35297006;
+}
+:root[dir=rtl]{--body:"Noto Sans Arabic","DM Sans",sans-serif}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --bg:#151426;
+  --text:#faf9ff;
+  --muted:#c4c1d7;
+  --accent:#b9abff;
+  --soft:#312956;
+  --subtle:#201e35;
+  --line:#393650;
+  --success:#7defc6;
+  --danger:#ff9fba;
+}

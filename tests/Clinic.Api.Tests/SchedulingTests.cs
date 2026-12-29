@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Clinic.Api.Tests;
 
-/// <summary>U02 verified booking, U03 deduplication, U04 calendar/concurrency, U05 check-in & handoff, E2E 3.</summary>
+/// <summary>U02 online booking, U03 deduplication, U04 calendar/concurrency, U05 check-in & handoff, E2E 3.</summary>
 [Collection("db")]
 public sealed class SchedulingTests(ClinicApiFactory f)
 {
@@ -28,31 +28,33 @@ public sealed class SchedulingTests(ClinicApiFactory f)
         return (doctors.Items().First(d => d.Str("name") == "Dr. Layla Ahmed").Id(), services.Items().First().Id());
     }
 
-    private async Task<(Api Api, Guid RequestId, string Email)> StartBooking(string date, string time, string? email = null)
+    /// <summary>A mobile number no other test uses: each number may hold only 3 upcoming online bookings.</summary>
+    private static string Phone() => $"010{Random.Shared.Next(0, 100_000_000):D8}";
+
+    private async Task<(Api Api, Guid RequestId)> StartBooking(string date, string time, string? email = null, string? phone = null)
     {
         var (doctor, service) = await LaylaAndService();
         var api = f.Client();
-        email ??= $"book-{Guid.NewGuid():N}@example.test";
-        var res = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date, time, fullName = "Test Booker", phone = "01011112222", email });
+        var res = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date, time, fullName = "Test Booker", phone = phone ?? Phone(), email });
         Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
-        return (api, (await Api.Body(res)).Id("bookingRequestId"), email);
+        return (api, (await Api.Body(res)).Id("bookingRequestId"));
     }
 
     [Fact]
-    public async Task Public_booking_confirms_only_after_email_code_and_is_idempotent()
+    public async Task Public_booking_needs_no_email_or_code_and_is_idempotent()
     {
         var date = FreshDate(f);
-        var (api, req, email) = await StartBooking(date, "10:00");
+        var sentBefore = f.Email.Sent.Count;
+        var (api, req) = await StartBooking(date, "10:00"); // name and mobile only
 
-        var wrong = await api.Post("/api/public/booking/confirm", new { bookingRequestId = req, code = "000000" == f.Email.LatestCode(email) ? "111111" : "000000" });
-        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        // Starting holds nothing: the time is taken only by the confirmation.
         var slotsBefore = await api.Json($"/api/public/slots?doctorId={(await LaylaAndService()).DoctorId}&date={date}");
         Assert.Contains("10:00", slotsBefore.GetProperty("times").Items().Select(t => t.GetString()));
+        Assert.Equal(sentBefore, f.Email.Sent.Count); // no code is sent
 
-        var code = f.Email.LatestCode(email);
-        var ok = await Api.Body(await api.Post("/api/public/booking/confirm", new { bookingRequestId = req, code }));
+        var ok = await Api.Body(await api.Post("/api/public/booking/confirm", new { bookingRequestId = req }));
         Assert.Equal("Confirmed", ok.Str("status"));
-        var again = await Api.Body(await api.Post("/api/public/booking/confirm", new { bookingRequestId = req, code }));
+        var again = await Api.Body(await api.Post("/api/public/booking/confirm", new { bookingRequestId = req }));
         Assert.Equal(ok.Str("reference"), again.Str("reference")); // duplicate retry returns the original
 
         var slotsAfter = await api.Json($"/api/public/slots?doctorId={(await LaylaAndService()).DoctorId}&date={date}");
@@ -64,6 +66,51 @@ public sealed class SchedulingTests(ClinicApiFactory f)
         var appt = await db.Appointments.SingleAsync(a => a.Reference == ok.Str("reference"));
         Assert.Null(appt.PatientId);
         Assert.Equal("Online", appt.Source);
+        Assert.Null(appt.ContactEmail);
+    }
+
+    [Fact]
+    public async Task An_email_given_online_is_checked_and_kept_for_appointment_emails()
+    {
+        var (doctor, service) = await LaylaAndService();
+        var api = f.Client();
+        var date = FreshDate(f);
+        var bad = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date, time = "10:00", fullName = "Test Booker", phone = Phone(), email = "not-an-email" });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.True((await Api.Body(bad)).GetProperty("errors").TryGetProperty("email", out _));
+
+        var email = $"book-{Guid.NewGuid():N}@example.test";
+        var (_, req) = await StartBooking(date, "10:00", email: $"  {email.ToUpperInvariant()} ");
+        var ok = await Api.Body(await api.Post("/api/public/booking/confirm", new { bookingRequestId = req }));
+        using var scope = f.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+        Assert.Equal(email, (await db.Appointments.SingleAsync(a => a.Reference == ok.Str("reference"))).ContactEmail);
+    }
+
+    [Fact]
+    public async Task One_mobile_number_holds_at_most_three_upcoming_online_bookings()
+    {
+        var date = FreshDate(f);
+        var phone = Phone();
+        foreach (var time in new[] { "09:00", "09:30" })
+        {
+            var (api, req) = await StartBooking(date, time, phone: phone);
+            Assert.Equal(HttpStatusCode.OK, (await api.Post("/api/public/booking/confirm", new { bookingRequestId = req })).StatusCode);
+        }
+        // Two requests started side by side both pass the first check; only one of them may be confirmed.
+        var third = await StartBooking(date, "10:00", phone: phone);
+        var fourth = await StartBooking(date, "10:30", phone: phone);
+        Assert.Equal(HttpStatusCode.OK, (await third.Api.Post("/api/public/booking/confirm", new { bookingRequestId = third.RequestId })).StatusCode);
+        var refused = await fourth.Api.Post("/api/public/booking/confirm", new { bookingRequestId = fourth.RequestId });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("call the clinic", (await Api.Body(refused)).GetProperty("errors").GetProperty("phone")[0].GetString());
+
+        var (doctor, service) = await LaylaAndService();
+        var again = await f.Client().Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date, time = "11:00", fullName = "Test Booker", phone, email = (string?)null });
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        Assert.True((await Api.Body(again)).GetProperty("errors").TryGetProperty("phone", out _));
+        // Another number books the same day as usual.
+        await StartBooking(date, "11:00");
     }
 
     [Fact]
@@ -73,15 +120,14 @@ public sealed class SchedulingTests(ClinicApiFactory f)
         var a = await StartBooking(date, "11:00");
         var b = await StartBooking(date, "11:00");
         var results = await Task.WhenAll(
-            a.Api.Post("/api/public/booking/confirm", new { bookingRequestId = a.RequestId, code = f.Email.LatestCode(a.Email) }),
-            b.Api.Post("/api/public/booking/confirm", new { bookingRequestId = b.RequestId, code = f.Email.LatestCode(b.Email) }));
+            a.Api.Post("/api/public/booking/confirm", new { bookingRequestId = a.RequestId }),
+            b.Api.Post("/api/public/booking/confirm", new { bookingRequestId = b.RequestId }));
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
         var conflict = Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
         var body = await Api.Body(conflict);
         Assert.True(body.GetProperty("alternatives").GetArrayLength() > 0);
-        Assert.True(body.GetProperty("verified").GetBoolean());
 
-        // The loser can pick an alternative without a new code.
+        // The loser picks an alternative with the same request.
         var loser = results[0].StatusCode == HttpStatusCode.Conflict ? a : b;
         var alt = body.GetProperty("alternatives")[0];
         var retry = await loser.Api.Post("/api/public/booking/confirm", new { bookingRequestId = loser.RequestId, date = alt.Str("date"), time = alt.Str("time") });
@@ -109,12 +155,15 @@ public sealed class SchedulingTests(ClinicApiFactory f)
     {
         var (doctor, service) = await LaylaAndService();
         var api = f.Client();
-        var late = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date = FreshDate(f), time = "21:00", fullName = "Test", phone = "01011112222", email = "x@example.test" });
+        var late = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date = FreshDate(f), time = "21:00", fullName = "Test", phone = Phone(), email = "x@example.test" });
         Assert.Equal(HttpStatusCode.BadRequest, late.StatusCode);
-        var misaligned = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date = FreshDate(f), time = "10:15", fullName = "Test", phone = "01011112222", email = "x@example.test" });
+        Assert.True((await Api.Body(late)).GetProperty("errors").TryGetProperty("time", out _));
+        var misaligned = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date = FreshDate(f), time = "10:15", fullName = "Test", phone = Phone(), email = "x@example.test" });
         Assert.Equal(HttpStatusCode.BadRequest, misaligned.StatusCode);
-        var past = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date = "2020-01-01", time = "10:00", fullName = "Test", phone = "01011112222", email = "x@example.test" });
+        Assert.True((await Api.Body(misaligned)).GetProperty("errors").TryGetProperty("time", out _));
+        var past = await api.Post("/api/public/booking/start", new { doctorId = doctor, serviceId = service, date = "2020-01-01", time = "10:00", fullName = "Test", phone = Phone(), email = "x@example.test" });
         Assert.Equal(HttpStatusCode.BadRequest, past.StatusCode);
+        Assert.True((await Api.Body(past)).GetProperty("errors").TryGetProperty("time", out _));
     }
 
     [Fact]
@@ -166,8 +215,8 @@ public sealed class SchedulingTests(ClinicApiFactory f)
     {
         // Reception-created walk-in style booking for a fresh future day, then turned into an unlinked online one.
         var date = FreshDate(f);
-        var (api, req, email) = await StartBooking(date, "09:30");
-        var ok = await Api.Body(await api.Post("/api/public/booking/confirm", new { bookingRequestId = req, code = f.Email.LatestCode(email) }));
+        var (api, req) = await StartBooking(date, "09:30");
+        var ok = await Api.Body(await api.Post("/api/public/booking/confirm", new { bookingRequestId = req }));
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
         var a = await db.Appointments.SingleAsync(x => x.Reference == ok.Str("reference"));

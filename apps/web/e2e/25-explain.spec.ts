@@ -86,7 +86,7 @@ test('doctor explains a finding and a plan in English and Arabic, and the patien
   // The patient, on a phone.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const portal = await phone.newPage();
-  await patientSignIn(portal, request, email);
+  await patientSignIn(portal, email);
   await portal.goto('/patient/care-plan');
   const mine = portal.getByRole('list', { name: 'Explanations from your dentist' });
   await expect(mine.getByRole('listitem')).toHaveCount(2);

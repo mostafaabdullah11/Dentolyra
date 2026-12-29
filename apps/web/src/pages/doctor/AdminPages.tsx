@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
 import { auditApi, staffApi, type AuditItem, type StaffAccount } from '../../data/endpoints';
 import { ApiError, errorMessage } from '../../lib/api';
+import { actionLabel, actorLabel, detailLabel, subjectLabel } from '../../lib/audit';
 import { useAsync } from '../../lib/useAsync';
 import { Button } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Choice';
@@ -12,9 +13,10 @@ import { CheckboxField, SelectField, TextField } from '../../components/ui/Field
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
+import { opsApi, twoStepApi } from '../../data/care';
 import { passwordProblem } from '../AccountPages';
-
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+import { formatInstant } from '../../data/clinicClock';
+import { locale } from '../../i18n/language';
 
 /* ---------------- Clinic team: create, edit, deactivate, reset ---------------- */
 export function DoctorTeamPage() {
@@ -26,11 +28,11 @@ export function DoctorTeamPage() {
   const [editing, setEditing] = useState<StaffAccount>();
   const [resetting, setResetting] = useState<StaffAccount>();
   const [deactivating, setDeactivating] = useState<StaffAccount>();
+  const [lostPhone, setLostPhone] = useState<StaffAccount>();
 
   return (
     <>
       <PageHeader
-        eyebrow="Staff accounts"
         title="Clinic team"
         subtitle="Create, correct and deactivate Doctor and Reception accounts. Every change is audited; deactivation signs the person out everywhere."
       />
@@ -44,10 +46,11 @@ export function DoctorTeamPage() {
                     <div className="stack" style={{ gap: 'var(--sp-1)' }}>
                       <Person name={s.fullName} meta={`${s.email}${s.specialty ? ` · ${s.specialty}` : ''}`} />
                       <span className="row" style={{ flexWrap: 'wrap' }}>
-                        <Badge tone="teal">{s.role}</Badge>
+                        <Badge tone="accent">{s.role}</Badge>
                         {s.canProvisionStaff && <Badge tone="info">Clinical lead</Badge>}
                         {!s.active && <Badge tone="danger">Deactivated</Badge>}
                         {s.active && s.mustChangePassword && <Badge tone="warning">Temporary password</Badge>}
+                        {s.active && (s.twoStep ? <Badge tone="success">Two-step sign-in</Badge> : <Badge>Password only</Badge>)}
                         {s.locked && <Badge tone="warning">Locked after failed sign-ins</Badge>}
                       </span>
                     </div>
@@ -60,6 +63,11 @@ export function DoctorTeamPage() {
                           <Button variant="secondary" size="sm" onClick={() => setResetting(s)} aria-label={`Reset password for ${s.fullName}`}>
                             Reset password
                           </Button>
+                          {s.twoStep && (
+                            <Button variant="ghost" size="sm" onClick={() => setLostPhone(s)} aria-label={`Remove two-step sign-in of ${s.fullName}`}>
+                              Lost phone
+                            </Button>
+                          )}
                           <Button variant="ghost" size="sm" onClick={() => setDeactivating(s)} aria-label={`Deactivate ${s.fullName}`}>
                             Deactivate
                           </Button>
@@ -93,6 +101,7 @@ export function DoctorTeamPage() {
       </div>
       {editing && <EditStaffDialog account={editing} self={editing.id === session?.user.id} onClose={() => setEditing(undefined)} onSaved={refresh} />}
       {resetting && <ResetPasswordDialog account={resetting} onClose={() => setResetting(undefined)} onSaved={refresh} />}
+      {lostPhone && <LostPhoneDialog account={lostPhone} onClose={() => setLostPhone(undefined)} onSaved={refresh} />}
       {deactivating && <DeactivateDialog account={deactivating} onClose={() => setDeactivating(undefined)} onSaved={refresh} />}
     </>
   );
@@ -100,7 +109,7 @@ export function DoctorTeamPage() {
 
 function CreateStaffCard({ onCreated }: { onCreated: () => void }) {
   const toast = useToast();
-  const empty = { fullName: '', email: '', role: 'Reception' as 'Doctor' | 'Reception', specialty: '', temporaryPassword: '' };
+  const empty = { fullName: '', email: '', role: 'Reception' as 'Doctor' | 'Reception' | 'Manager', specialty: '', temporaryPassword: '' };
   const [form, setForm] = useState(empty);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState(false);
@@ -131,10 +140,12 @@ function CreateStaffCard({ onCreated }: { onCreated: () => void }) {
           label="Role"
           value={form.role}
           error={errors.role}
-          onChange={(e) => setForm({ ...form, role: e.target.value as 'Doctor' | 'Reception' })}
+          onChange={(e) => setForm({ ...form, role: e.target.value as 'Doctor' | 'Reception' | 'Manager' })}
+          hint={form.role === 'Manager' ? 'Practice manager: money, team, stock and reports. No access to patient records.' : undefined}
           options={[
             { value: 'Reception', label: 'Reception' },
             { value: 'Doctor', label: 'Doctor' },
+            { value: 'Manager', label: 'Practice manager' },
           ]}
         />
         {form.role === 'Doctor' && <TextField label="Specialty" value={form.specialty} error={errors.specialty} onChange={(e) => setForm({ ...form, specialty: e.target.value })} />}
@@ -265,6 +276,44 @@ function ResetPasswordDialog({ account, onClose, onSaved }: { account: StaffAcco
   );
 }
 
+function LostPhoneDialog({ account, onClose, onSaved }: { account: StaffAccount; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  async function reset() {
+    setBusy(true);
+    try {
+      await twoStepApi.reset(account.id);
+      toast(`${account.fullName} signs in with the password only until they set it up again`);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Remove two-step sign-in of ${account.fullName}?`}
+      description="Only when the phone and the recovery codes are lost. Check in person that it is really them. They are signed out everywhere."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={busy} onClick={() => void reset()}>
+            Remove it
+          </Button>
+        </>
+      }
+    >
+      {error && <Alert tone="error">{error}</Alert>}
+    </Dialog>
+  );
+}
+
 function DeactivateDialog({ account, onClose, onSaved }: { account: StaffAccount; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [warning, setWarning] = useState<string>();
@@ -314,11 +363,10 @@ function DeactivateDialog({ account, onClose, onSaved }: { account: StaffAccount
 
 /* ---------------- Audit log (clinical lead) ---------------- */
 export function DoctorAuditPage() {
-  const [tab, setTab] = useState<'log' | 'emergency' | 'performance' | 'ai'>('log');
+  const [tab, setTab] = useState<'log' | 'emergency' | 'performance' | 'ai' | 'system'>('log');
   return (
     <>
       <PageHeader
-        eyebrow="Governance"
         title="Audit log"
         subtitle="Who did what and when. Entries never contain clinical text and cannot be edited or deleted. Opening this page is itself recorded."
         actions={
@@ -331,18 +379,20 @@ export function DoctorAuditPage() {
               { value: 'emergency', label: 'Emergency access' },
               { value: 'performance', label: 'Performance' },
               { value: 'ai', label: 'AI' },
+              { value: 'system', label: 'System' },
             ]}
           />
         }
       />
-      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : tab === 'ai' ? <AiProviderCard /> : <PerformanceCard />}
+      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : tab === 'ai' ? <AiProviderCard /> : tab === 'system' ? <SystemCard /> : <PerformanceCard />}
     </>
   );
 }
 
 function AuditLogCard() {
   const actions = useAsync(() => auditApi.actions(), []);
-  const [filters, setFilters] = useState<{ action?: string; from?: string; to?: string }>({});
+  const staff = useAsync(() => staffApi.list(), []);
+  const [filters, setFilters] = useState<{ action?: string; who?: string; from?: string; to?: string }>({});
   const [pages, setPages] = useState<AuditItem[][]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -351,7 +401,7 @@ function AuditLogCard() {
     setPages([r.items]);
     setNext(r.nextBefore);
     return r;
-  }, [filters.action, filters.from, filters.to]);
+  }, [filters.action, filters.who, filters.from, filters.to]);
 
   async function more() {
     if (next === null) return;
@@ -367,13 +417,20 @@ function AuditLogCard() {
 
   return (
     <Card padded={false}>
-      <div className="card__body form-grid form-grid--3">
+      <div className="card__body form-grid form-grid--4">
+        <SelectField
+          label="Person"
+          placeholder="Everyone"
+          value={filters.who ?? ''}
+          onChange={(e) => setFilters({ ...filters, who: e.target.value || undefined })}
+          options={(staff.data ?? []).map((s) => ({ value: s.id, label: s.fullName }))}
+        />
         <SelectField
           label="Action"
           placeholder="All actions"
           value={filters.action ?? ''}
           onChange={(e) => setFilters({ ...filters, action: e.target.value || undefined })}
-          options={(actions.data ?? []).map((a) => ({ value: a, label: a }))}
+          options={(actions.data ?? []).map((a) => ({ value: a, label: actionLabel(a) })).sort((a, b) => a.label.localeCompare(b.label, locale()))}
         />
         <TextField label="From" type="date" value={filters.from ?? ''} onChange={(e) => setFilters({ ...filters, from: e.target.value || undefined })} />
         <TextField label="To" type="date" value={filters.to ?? ''} onChange={(e) => setFilters({ ...filters, to: e.target.value || undefined })} />
@@ -387,15 +444,11 @@ function AuditLogCard() {
               rowKey={(r) => String(r.id)}
               empty={<EmptyState compact bare icon="shield" title="No entries match these filters" />}
               columns={[
-                { key: 'at', header: 'When', kind: 'time', render: (r) => when(r.at) },
-                { key: 'who', header: 'Who', kind: 'primary', render: (r) => r.actorName ?? r.actorType },
-                { key: 'action', header: 'Action', render: (r) => r.action },
-                {
-                  key: 'subject',
-                  header: 'Subject',
-                  render: (r) => (r.patientCode ? `Patient ${r.patientCode}` : r.staffName ? `Staff account · ${r.staffName}` : r.entityId ? `${r.entity} ${r.entityId.slice(0, 8)}` : r.entity),
-                },
-                { key: 'detail', header: 'Detail', render: (r) => r.detail ?? '' },
+                { key: 'at', header: 'When', kind: 'time', render: (r) => formatInstant(r.at) },
+                { key: 'who', header: 'Who', kind: 'primary', render: (r) => actorLabel(r) },
+                { key: 'action', header: 'Action', render: (r) => <span title={r.action}>{actionLabel(r.action)}</span> },
+                { key: 'subject', header: 'Subject', render: (r) => subjectLabel(r) },
+                { key: 'detail', header: 'Detail', render: (r) => detailLabel(r.detail) },
               ]}
             />
             {next !== null && (
@@ -424,7 +477,7 @@ function EmergencyAccessCard() {
             rowKey={(r) => r.id}
             empty={<EmptyState compact bare icon="shield" title="No emergency access has been used" />}
             columns={[
-              { key: 'when', header: 'Granted', kind: 'time', render: (r) => when(r.grantedAt) },
+              { key: 'when', header: 'Granted', kind: 'time', render: (r) => formatInstant(r.grantedAt) },
               { key: 'doctor', header: 'Doctor', kind: 'primary', render: (r) => r.doctorName },
               { key: 'patient', header: 'Patient', render: (r) => <Link to={`/doctor/patients/${r.patientId}`}>{`${r.patientName} · ${r.patientCode}`}</Link> },
               { key: 'reason', header: 'Reason', render: (r) => r.reason },
@@ -477,6 +530,48 @@ function AiProviderCard() {
   );
 }
 
+/** Is everything the clinic depends on set up and working? */
+function SystemCard() {
+  const state = useAsync(() => opsApi.status(), []);
+  return (
+    <Async state={state}>
+      {(s) => (
+        <Card
+          title="System status"
+          subtitle={`Version ${s.version ?? '—'} · ${s.environment}`}
+          actions={
+            <Button variant="secondary" size="sm" onClick={state.reload}>
+              Check again
+            </Button>
+          }
+        >
+          <div className="stack">
+            <ul className="list list--boxed">
+              {s.checks.map((c) => (
+                <li key={c.name} className="list__item">
+                  <div>
+                    <div className="list__title">{c.name}</div>
+                    <div className="list__meta">{c.detail}</div>
+                  </div>
+                  <Badge tone={c.ok ? 'success' : 'warning'}>{c.ok ? 'Fine' : 'Needs attention'}</Badge>
+                </li>
+              ))}
+            </ul>
+            <Summary
+              items={[
+                { label: 'Last verified backup', value: s.lastBackup ? formatInstant(s.lastBackup) : 'Never' },
+                { label: 'Database size', value: `${s.databaseMegabytes} MB` },
+                { label: 'Emails waiting', value: s.emailsWaiting },
+                { label: 'Emails given up', value: s.emailsFailed },
+              ]}
+            />
+          </div>
+        </Card>
+      )}
+    </Async>
+  );
+}
+
 /** Server response times by endpoint since the API started — used to watch for slow screens (e.g. opening a visit). */
 function PerformanceCard() {
   const state = useAsync(() => auditApi.performance(), []);
@@ -486,7 +581,7 @@ function PerformanceCard() {
         <div className="stack">
           <Card
             title="Server response times"
-            subtitle={`Since the API started (${when(p.since)}). Server time only, by endpoint; requests over ${p.slowThresholdMs / 1000} s count as slow. No patient details are kept.`}
+            subtitle={`Since the API started (${formatInstant(p.since)}). Server time only, by endpoint; requests over ${p.slowThresholdMs / 1000} s count as slow. No patient details are kept.`}
             padded={false}
             actions={
               <Button variant="secondary" size="sm" onClick={state.reload}>
@@ -516,7 +611,7 @@ function PerformanceCard() {
               rowKey={(r) => `${r.at}-${r.route}`}
               empty={<EmptyState compact bare icon="check" title="No slow requests" body={`Nothing has taken longer than ${p.slowThresholdMs / 1000} s.`} />}
               columns={[
-                { key: 'at', header: 'When', kind: 'time', render: (r) => when(r.at) },
+                { key: 'at', header: 'When', kind: 'time', render: (r) => formatInstant(r.at) },
                 { key: 'route', header: 'Endpoint', kind: 'primary', render: (r) => <code className="hash">{`${r.method} ${r.route}`}</code> },
                 { key: 'status', header: 'Result', render: (r) => r.status },
                 { key: 'ms', header: 'Time', render: (r) => `${r.ms} ms` },

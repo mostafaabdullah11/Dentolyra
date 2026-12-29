@@ -1,0 +1,15 @@
+title = "Dental Clinic"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Published development-only values: local database, demo accounts, test keys. Never used outside a developer machine."
+regexes = [
+  '''dental_clinic_dev_only''',
+  '''Demo#Clinic2026''',
+  '''TEST-ONLY[-\w]*''',
+  '''DEV-ONLY[-\w]*''',
+  '''hAJflQSR/ZNYnMDjKfBTpC\+5zkQQ6xK\+v0/GuMyl3p4=''',
+  '''synthetic-test-passphrase-\d+''',
+]

@@ -115,7 +115,7 @@ public static class ImageShareEndpoints
 
         portal.MapGet("/images", async (Guid patientId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
-            if (!await PortalEndpoints.IsLinked(db, http.User.SubjectId(), patientId)) return Results.Forbid();
+            if (!await PortalEndpoints.IsLinked(db, http.User.SubjectId(), patientId, time)) return Results.Forbid();
             var shares = await db.ImageShares.AsNoTracking().Where(s => s.PatientId == patientId && s.WithdrawnAt == null).OrderByDescending(s => s.SharedAt).ToListAsync();
             var ids = shares.SelectMany(s => s.CompareImageId is { } c ? new[] { s.ImageId, c } : [s.ImageId]).Distinct().ToList();
             var images = await db.Images.AsNoTracking().Where(i => ids.Contains(i.Id) && i.RemovedAt == null).ToDictionaryAsync(i => i.Id);
@@ -177,7 +177,7 @@ public static class ImageShareEndpoints
     static async Task<(ImageShare? Share, PatientImage? Image)> Resolve(ClinicDbContext db, HttpContext http, Guid shareId, string? which, CancellationToken ct)
     {
         var share = await db.ImageShares.AsNoTracking().FirstOrDefaultAsync(s => s.Id == shareId && s.WithdrawnAt == null, ct);
-        if (share is null || !await PortalEndpoints.IsLinked(db, http.User.SubjectId(), share.PatientId)) return (null, null);
+        if (share is null || !await PortalEndpoints.IsLinked(db, http.User.SubjectId(), share.PatientId, http.RequestServices.GetRequiredService<ClinicTime>())) return (null, null);
         var id = which == "compare" ? share.CompareImageId : share.ImageId;
         if (id is null) return (null, null);
         var ids = share.CompareImageId is { } c ? new[] { share.ImageId, c } : [share.ImageId];

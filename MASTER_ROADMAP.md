@@ -26,8 +26,10 @@
 | 6 | Patients and reception | Service durations; chairs/rooms; availability exceptions and holidays; waiting list and cancellation fill; reminders and recalls via outbox; online forms and consent; self-check-in; secure messaging; guardian management | 1–2 | SMS needs a provider account (optional) |
 | 7 | Specialties | Ortho, endo, implant, prostho, perio, paediatric and oral-surgery records with stages, measurements and follow-ups, built on Phases 2–4 | 2–4 | Clinical review of templates |
 | 8 | Practice management | Manager role and permissions; invoices, payments, receipts, balances, installments; refunds and adjustments (audited, decimal, transactional); insurance tracking; commissions; staff attendance/payroll; expenses; inventory with batches and expiry; lab orders; sterilization/equipment logs; branches; analytics | 1 | Electronic insurance claims need clearing-house access (out of scope) |
-| 9 | UI/UX and i18n | Design-system refresh; role dashboards; global search; quick actions; English/Arabic with RTL; tablet layouts; accessibility audit | ongoing | — |
-| 10 | Production engineering | CI on a remote; dependency/security scanning; MFA (TOTP); performance and accessibility tests; monitoring; FHIR export foundations; staging environment | 1 | Needs a git remote and a host (your approval before any public deployment) |
+| 9 | UI/UX and i18n (done 2026-12-21, uncommitted; `PHASE_9.md`) | Design-system refresh; role dashboards; global search; quick actions; English/Arabic with RTL; tablet layouts; accessibility audit | ongoing | — |
+| 10 | Production engineering (done 2026-12-21 except what needs a remote or a host, uncommitted; `PHASE_10.md`) | CI on a remote; dependency/security scanning; MFA (TOTP); performance and accessibility tests; monitoring; FHIR export foundations; staging environment | 1 | Needs a git remote and a host (your approval before any public deployment) |
+
+**State on 2026-12-21:** phases 1–7 are committed (last `fa01f14`); phases 8–10 and the Phase 6 gaps (forms, consent, messaging, portal access, chairs) are built and tested but not committed. Nothing is deployed. Results, open items and the owner approvals needed before real patients are in `FINAL_PROJECT_REPORT.md`.
 
 ## Phase 1 detailed scope (done 2026-12-11; see `IMPLEMENTATION_STATUS.md` for the verified result and known limits)
 

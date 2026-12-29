@@ -95,7 +95,7 @@ export default function ImageComparePage() {
                 <PatientIdentity patient={patient} />
                 <h1 className="scan-head__title">
                   Comparing {before.kind === after.kind ? before.kindLabel : `${before.kindLabel} and ${after.kindLabel}`}
-                  {teeth && ` · teeth ${teeth}`}
+                  {teeth && <> <span className="scan-head__teeth">{`· teeth ${teeth}`}</span></>}
                 </h1>
                 <p className="muted compare-dates">
                   Earlier {formatDate(before.takenOn)} · later {formatDate(after.takenOn)} · {monthsApart(before.takenOn, after.takenOn)}

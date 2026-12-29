@@ -54,6 +54,9 @@ Legend: ●●● high · ●● medium · ● low.
 | Race-safe "first opening" and withdrawal | Phase 4d | Both are one conditional update, so four simultaneous requests leave one result and no error (found while writing the concurrency test: the first version returned a 500 to the loser) |
 | From a tooth on the chart to its X-rays in one click | Phase 4c | In the visit's chart step and the record's chart, newest first, with "Compare the newest two X-rays" |
 | Scans in the record, not in a separate tool | Phase 3e | Upload checked on the server before storage, content unchangeable in the database, removal only with a reason; cards with "Compare with" the earlier scan of the same jaw; scan events in the patient timeline with an "Open 3D scan" link |
+| Dark theme that follows the device, with its own validated chart colours | Phase 9 (design system 2.0) | Light / Dark / Same as this device; set before the first paint (no flash); prints and anatomical plates stay on light paper; the 3D canvas stays light on purpose |
+| "Add to calendar" for a patient's visit, made on the device | Phase 9 (design system 2.0) | Standard .ics with UTC times from the clinic time zone and a 2-hour reminder; the title says only "Dental Clinic appointment" because calendars are often shared; nothing is sent |
+| Today's visits as one bar on the Manager overview | Phase 9 (design system 2.0) | Finished → with the doctor → waiting → expected, one teal ramp (darker = further along), "did not come" in grey; the list under it carries the numbers in words |
 
 ## Candidates
 
@@ -108,3 +111,20 @@ Legend: ●●● high · ●● medium · ● low.
 | Waiting-room screen: booking references and rooms only, never names | ●● | ● | No names or reasons on a public screen | Queue, rooms and arrival times exist (6) | 9 |
 | Calendar file (.ics) attached to the confirmation email, updated when the visit moves | ●● | ● | Same neutral text as the email | Outbox exists (6); the mail sender needs attachments | 6 |
 | Expected waiting time from real visit lengths (time with the doctor is recorded since Phase 6) | ●● | ●● | An estimate, labelled as such | Needs a few weeks of recorded visits | 8 |
+| End-of-day cash count: the receptionist counts the drawer, the difference to the day sheet is kept with a reason | ●●● | ● | A count is a new record; payments are never changed | Day sheet by method exists (8) | 8+ |
+| Link each sterilised pack to the visit it was opened in, so a failed spore test lists the patients concerned | ●●● | ●● | Traceability only; the dentist decides what to tell patients | Cycles, loads and failed-test recall exist (8) | 8+ |
+| Lab costs and stock received turned into expenses with one click (supplier, amount, number) | ●● | ● | The manager confirms each one; nothing is booked by itself | Lab orders have a cost, batches a supplier (8) | 8+ |
+| Leave approved in Team & pay blocks the person's booking calendar | ●● | ●● | Needs the owner's decision (today leave is informational) | Time off blocking exists for doctors (6) | 8+ |
+| Live updates (server-sent events) for Today, Check-in, the doctor's queue and messages instead of the 20-second refresh | ●●● | ●● | — | One open connection per screen; works behind Caddy; needs a shared bus once there is more than one API instance |
+| Arabic emails and SMS in the patient's chosen language | ●●● | ● | Wording needs the same native-speaker review as the interface | The chosen language is kept only in the browser today, so the server needs to store it first; emails are English |
+| Screen-reader walk-through with real users (NVDA in Arabic and English) on the booking, portal and Reception flows | ●●● | ● | — | Automatic axe checks pass; only people can confirm the flows make sense when heard |
+| Validate the FHIR export against the official validator and an IPS-style profile | ●● | ●● | — | The bundle is R4 JSON today, checked by our own tests only |
+| Theme, text size and "reduce motion" kept per account (same look on every device) | ●● | ● | No clinical effect | Preference store exists for language and contact settings | 9 |
+| High-contrast theme and a larger-text setting for patients with low vision | ●●● | ●● | Must keep every clinical colour meaning; re-run the palette validator and axe in each mode | Tokens make it a values-only change | 9 |
+| Calendar subscription (webcal) of a patient's own visits, updated when Reception moves them | ●● | ●● | Needs a revocable per-patient secret link; no treatment names in the feed | .ics writer exists | 6 |
+| Pin favourite pages to the top of the side menu (per user) | ●● | ● | None | Menu sections and rail exist | 9 |
+| Local medicine list (Egyptian trade names, strengths and forms) on top of the reference | ●●● | ●● | Needs an official or licensed source; nothing typed from memory | Brand names of the common medicines are recognised today; the reference is one file | 9 |
+| Dose check for children (mg per kg, daily maximum) for the ten medicines dentists prescribe most | ●●● | ●● | High risk if wrong: each figure needs a pharmacist's signature and a source on screen | Age is in the record; weight would be a new examination field | 9 |
+| Kidney, liver, pregnancy and breast-feeding prompts taken from the label sections | ●●● | ●● | Prompts to read, never an answer; rules reviewed by a pharmacist | The label sections are already stored per medicine | 9 |
+| "What changed in the labels" list when the reference is rebuilt, for the clinical lead to approve | ●● | ● | Makes every change of a safety rule visible before it is used | The build is repeatable and cached | 9 |
+| Medicine leaflet for the patient in plain Arabic, printed with the prescription | ●●● | ●● | Text approved once per medicine by a dentist or pharmacist | Bilingual prescription print and explanations exist (2, 5) | 9 |

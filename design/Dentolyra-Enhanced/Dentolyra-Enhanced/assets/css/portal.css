@@ -1,0 +1,98 @@
+/* Common clinic workspace */
+:root{--subtle:#f6f7fc;--slate:#5c5d78;--edge:#e5e6f1;--lavender:#efecff}
+:root[data-theme=dark]{--subtle:#121224;--bg:#1c1c32;--line:#353550;--soft:#332e59}
+body.ws{background:radial-gradient(ellipse at 100% 0%,var(--tint),transparent 48rem),var(--subtle);background-attachment:fixed}
+.ws .side{padding-inline:15px;box-shadow:6px 0 26px #39287503}
+.side .logo{font-size:1.65rem;letter-spacing:-.06em}
+.side .logo img{width:40px}
+.side .role{margin:24px 4px 16px;color:var(--muted);padding:13px 9px;border-block:1px solid var(--line);border-radius:0;background:transparent;font-size:.9rem}
+.side nav{gap:4px}
+.side nav a,.side .foot a{letter-spacing:-.015em;min-height:46px}
+.side a[aria-current=page],.side a[aria-current=page]:hover{background:var(--brandGrad);color:white;box-shadow:0 6px 14px -5px #4321c555}
+.side a[aria-current=page] .cnt{background:#ffffff36}
+.side .role a{margin-inline-start:auto;display:grid;place-items:center;width:31px;height:31px;border-radius:10px;color:var(--accent);background:var(--soft)}
+.side nav a:not([aria-current]):hover{background:var(--tint);color:var(--accent)}
+.tbar{background:color-mix(in srgb,var(--bg) 93%,transparent);backdrop-filter:blur(16px);gap:20px}
+.tbar .switch,.tbar .language{gap:7px}
+.tbar .sf input{width:100%;padding-inline-end:14px;border:1px solid var(--line);border-radius:14px}
+.sf input:focus{border-color:var(--accent);outline:2px solid var(--soft);outline-offset:1px}
+.tbar .me{border-inline-start:1px solid var(--line);padding-inline-start:17px}
+.ws .face.mono{background:url(../images/sarah.webp) center/cover}
+.ws .face.mono b{display:none}
+.ws .page{animation:rise .26s var(--curve)}
+.ws .head p{font-size:.96rem}
+.ws .panel,.ws .stat,.ws .lane,.ws .inv:not(.modal *){box-shadow:0 7px 23px -10px #34305a10,0 2px 3px #21185203;border-radius:20px}
+.stat .si{border-radius:15px;width:44px;height:44px}
+.stat:nth-child(2) .si{background:var(--success-bg);color:var(--success)}
+.stat:nth-child(3) .si{background:var(--warning-bg);color:var(--warning)}
+.stat:nth-child(4) .si{background:color-mix(in srgb,var(--fill) 11%,var(--bg));color:var(--fill)}
+.stat strong{font-size:1.7rem}
+.ws a.stat{transition:transform .25s,box-shadow .25s,border-color .25s}
+.ws a.stat:hover{border-color:color-mix(in srgb,var(--accent) 48%,transparent);transform:translateY(-3px);box-shadow:var(--float)}
+.ws .btn.sm{border-radius:13px;letter-spacing:-.01em}
+.ws .btn.primary{background:var(--brandGrad)}
+.ws .btn.primary:hover{background:var(--pressed)}
+.ws .tl{border-radius:17px}
+.ws .tl label{border-radius:12px}
+.ws .next{background:radial-gradient(ellipse at 92% 114%,#8759ec 0%,transparent 62%),linear-gradient(130deg,#221c55,#42328f)}
+.ws .next .face{border:2px solid #ffffff66}
+.ws .panel .ph h2{letter-spacing:-.032em}
+.ws .tag{font-size:.82rem}
+.ws .tb tbody tr:hover{background:var(--tint)}
+.ws .tb td{padding-block:16px}
+.ws .tw{scrollbar-color:var(--line) transparent}
+.ws :is(.ph,.head,.acts,.split2){min-width:0}
+.ws .fieldHint{color:var(--muted);font-size:.9rem;margin:8px 0 14px}
+.ws .clipText,.ws :is(.bub,blockquote,.newText,.entry) {overflow-wrap:anywhere;white-space:pre-line}
+.ws .visitLine,.ws .entry{display:flex;gap:14px;align-items:center;padding:16px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.visitLine:last-child,.entry:last-child{padding-bottom:0}
+.visitLine>div:first-of-type,.entry>div:first-of-type{flex:1 1 180px}
+.visitLine small,.entry small{display:block;margin-top:3px}
+.visitLine .acts,.entry .acts{margin-inline-start:auto;align-items:center}
+.visitLine time{font-weight:700;display:inline-flex;align-items:center;gap:8px;color:var(--accent);font-size:.94rem}
+.visitLine time svg{display:inline}
+.miniLabel{border-radius:9px;display:inline-flex;align-items:center;gap:6px;font-size:.86rem;background:var(--soft);padding:6px 11px;color:var(--accent);font-weight:700}
+.visitLine .btn.xs,.entry .btn.xs{min-height:39px}
+.ws .searchPanel{position:absolute;top:calc(100% + 12px);width:min(345px,88vw);max-height:62dvh;inset-inline-start:0;overflow:auto;background:var(--bg);border:1px solid var(--line);padding:10px;z-index:15;box-shadow:var(--float);border-radius:16px}
+.ws .searchPanel a,.ws .searchPanel button,.ws .resultButton{display:flex;text-align:start;align-items:center;justify-content:space-between;padding:12px 10px;gap:10px;width:100%;border-radius:10px;font-size:.94rem;font-weight:700}
+.ws .searchPanel a:hover,.ws .searchPanel button:hover,.ws .resultButton:hover{background:var(--soft)}
+.ws .searchPanel p{padding:12px}
+.ws .searchPanel small,.ws .resultButton small{font-weight:400;font-size:.84rem;white-space:nowrap}
+.ws .mobileFind{display:none}
+.ws .dlForm{display:grid;gap:14px}
+.ws .dlForm label{display:grid;gap:6px;margin:0}
+.ws .dlForm .end{margin:0}
+.ws .dlForm textarea{resize:vertical}
+.ws .inlineError{font-size:.93rem;color:var(--danger);margin-top:12px}
+.ws .inlineError:empty{display:none}
+.ws .wsAction{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-block:12px}
+.ws .actionsLog:empty{display:none}
+.ws .filePreview{max-height:390px;width:100%;object-fit:contain;background:var(--subtle);margin-bottom:12px;border-radius:10px}
+.ws .filePreview[hidden]{display:none}
+.ws [data-cancelled]{text-decoration:line-through;opacity:.7}
+.ws .tb .btn{max-width:100%}
+.ws .inlineMessage{padding:12px;border-radius:12px;background:var(--tint);font-weight:700;color:var(--accent)}
+.ws .wideText{font-size:1.02rem;margin-block:12px}
+.ws .sf .searchPanel svg{position:static}
+.ws .notifRead .bellb i,.ws .notifRead .cnt{display:none}
+[dir=rtl] .ws :is(.side nav a,.side .foot a,.panel .ph h2,.btn,.stat strong,.tag){letter-spacing:0}
+@media(min-width:1001px){.ws .tb th{padding-block:12px;background:var(--subtle);white-space:normal;font-size:.84rem}.ws .tb :is(td,th):first-child{padding-inline-start:12px;border-start-start-radius:10px;border-end-start-radius:10px}.ws .tb th:last-child{border-start-end-radius:10px;border-end-end-radius:10px}.ws .tb tr:first-child td{border-top:none}}
+@media(max-height:780px) and (min-width:1051px){.ws .side{padding-block:15px}.side .role{margin-block:9px}.side nav a,.side .foot a{min-height:39px}.side .foot{margin-top:8px}}
+@media(max-width:1240px){.tbar{gap:12px}.tools{gap:14px}.tbar .me>span:last-child{display:none}.tbar .me{padding-inline-start:0;border:none}}
+@media(max-width:1050px){.tbar .sf{width:195px}.ws .tbar{gap:9px}.ws .panel{border-radius:17px}}
+@media(max-width:1000px){.ws .tb td{padding-block:8px}.ws .tb .tag{white-space:normal}.ws .tb td>.cv{min-width:0;overflow-wrap:anywhere}.ws .tb td[data-l=""]{justify-content:flex-end}.ws .sf .searchPanel{width:285px}.ws .tb .who2{max-width:100%}}
+@media(max-width:760px){
+ .ws .mobileFind{display:inline-flex;align-items:center;justify-content:center;min-height:42px}.ws .tbar form{display:none}
+ .ws .tools{gap:12px}.tbar .language svg{display:none}.ws .me .face,.ws .me .ava{width:34px;height:34px}.ws .bellb{width:32px}.bellb i{inset-inline-end:3px}
+ .ws .stat{border-radius:17px;padding:15px}.ws .stat .si{width:38px;height:38px;border-radius:12px;margin-bottom:5px}.ws .stat strong{font-size:1.34rem}.ws .stat .sl{font-size:.85rem}
+ .ws .head h1{font-size:1.74rem}.ws .head{gap:15px}.ws .acts{flex-wrap:wrap}.ws .btn.sm{padding-inline:15px;font-size:.91rem}
+ .ws .visitLine time,.ws .visitLine .acts{width:100%}.ws .visitLine{gap:11px}.ws .stat small{font-size:.82rem}
+ .ws .modal .btn,.ws .pc .btn,.ws .head .btn{white-space:normal;height:auto;min-height:42px;line-height:1.3;padding-block:8px}
+}
+@media(max-width:450px){.ws .tbar .crumbs{display:none}.ws .tools{flex:1;justify-content:space-between}.ws .head .acts{width:100%}.ws .head .acts .btn{flex:auto}.ws .stat strong{font-size:1.21rem}.ws .stat{padding:13px}}
+@media print{body.ws{background:white!important}.ws .page{animation:none}.ws .inv{box-shadow:none!important}.ws .acts,.ws .wfoot,.ws .actionsLog,#dl-toast{display:none!important}}
+.ws .dlForm textarea{height:auto;min-height:92px}
+.ws .searchPanel .resultButton{line-height:1.5}
+.ws .sf .searchPanel button small{font-size:.82rem}
+.ws .dlForm select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg width='18' height='18' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%23827ab0' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-inline-end:38px}
+[dir=rtl] .ws .dlForm select{background-position:left 14px center}

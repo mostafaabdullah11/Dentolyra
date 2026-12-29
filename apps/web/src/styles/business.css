@@ -1,0 +1,122 @@
+/* Practice management (Phase 8): billing, claims, supplies, team, reports and settings. */
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.num { font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.block { display: block; }
+.pre-line { white-space: pre-line; }
+.h-sub { font-size: var(--fs-md, 1rem); margin: var(--sp-3) 0 var(--sp-2); }
+.tabs-row { margin: var(--sp-4) 0; overflow-x: auto; }
+.tabs-row .segmented { flex-wrap: nowrap; width: max-content; min-width: min-content; }
+@media (max-width: 560px) { .tabs-row > .segmented { min-width: 100%; } }
+.inset { background: var(--c-canvas); border: 1px solid var(--c-border); border-radius: 10px; padding: var(--sp-4); }
+.month-nav strong { min-width: 9em; text-align: center; }
+
+.plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.plain-list > li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-border); }
+.plain-list > li:last-child { border-bottom: 0; }
+.form-grid--4 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.chip-list { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 0; padding: 0; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-2) var(--sp-4); margin: var(--sp-3) 0; }
+.facts dt { color: var(--c-muted); font-size: 0.85rem; }
+.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.pick-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--c-border); border-radius: 10px; overflow: hidden; }
+.pick-list li + li { border-top: 1px solid var(--c-border); }
+.pick-list button { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; padding: var(--sp-3); background: var(--c-surface); border: 0; text-align: start; cursor: pointer; font: inherit; color: inherit; min-height: 44px; }
+.pick-list button:hover, .pick-list button:focus-visible { background: var(--c-sky); }
+
+.work-list { list-style: none; margin: 0; padding: 0; }
+.work-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-border); }
+.work-list li .checkbox, .work-list li .field { margin: 0; }
+.work-list li .check { border: 0; padding: 0; background: none; }
+.nowrap { white-space: nowrap; }
+/* The line keeps the height of a full-size figure, so the hairlines of a row stay level beside a longer value. */
+.stat__value { --figure: clamp(1.5rem, 2.1vw, 2rem); font-size: var(--figure); line-height: calc(1.2 * var(--figure)); }
+/* An amount stays in one piece: "EGP 29,350.50" is one figure, not two lines, so it follows the width of its tile. */
+.stat { container-type: inline-size; }
+.stat__value--long { font-size: clamp(1.0625rem, 9cqi, 1.3125rem); letter-spacing: -0.03em; white-space: nowrap; }
+@media (max-width: 600px) { .stat__value { --figure: 1.3rem; } .stat__value--long { font-size: clamp(1rem, 13cqi, 1.25rem); } }
+@media (max-width: 720px) { .work-list li { grid-template-columns: minmax(0, 1fr) auto; } .work-list li > :first-child { grid-column: 1 / -1; } }
+
+.invoice-edit .input { min-width: 0; width: 100%; }
+.invoice-edit td:first-child { min-width: 205px; }
+.invoice-edit .input--sm { min-width: 6em; }
+.invoice-edit .input--xs { min-width: 3.5em; }
+.invoice-edit select.input { min-width: 140px; }
+.input--xs { max-width: 4.5em; }
+.input--sm { max-width: 7.5em; }
+.input--date { width: auto; }
+.plan-table .input { max-width: 12em; }
+
+.attention-list { list-style: none; margin: 0; padding: 0; }
+.attention-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-3) 0; border-bottom: 1px solid var(--c-border); }
+.attention-list li:last-child { border-bottom: 0; }
+/* On a phone the link goes under the text: beside it, a sentence would be five lines high. */
+@media (max-width: 560px) {
+  .attention-list li { grid-template-columns: auto minmax(0, 1fr); align-items: start; row-gap: 2px; }
+  .attention-list li > a { grid-column: 2; justify-self: start; }
+}
+
+.perm-group { border: 1px solid var(--c-border); border-radius: 10px; padding: var(--sp-3) var(--sp-4); margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.perm-group > legend { float: left; font-weight: 700; }
+
+/* The estimate reads like a receipt: what it is on one side, the amount on the other, what the patient pays at the end. */
+.plan-cost { display: grid; gap: var(--sp-2); }
+.plan-cost .plan-facts { display: block; border: 1px solid var(--c-border); border-radius: var(--r-control); padding: 4px var(--sp-3); background: none; }
+.plan-cost .plan-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); background: none; border-radius: 0; padding: 8px 0; }
+.plan-cost .plan-facts > div + div { border-top: 1px solid var(--c-divider); }
+.plan-cost .plan-facts dt { flex: 0 1 auto; font-size: var(--fs-sm); color: var(--c-text-2); }
+.plan-cost .plan-facts dd { flex: none; font-size: var(--fs-sm); font-weight: 550; font-variant-numeric: tabular-nums; }
+.plan-cost .plan-facts > div:last-child dt { font-weight: 600; color: var(--c-ink); }
+.plan-cost .plan-facts > div:last-child dd { font-size: var(--fs-md); font-weight: 700; }
+
+/* Charts: thin marks, recessive grid, tooltip on hover, table alternative. */
+.chart {
+  margin: 0; position: relative;
+  --series-charged: #2f6fd6; --series-received: #0f8a6f; --series-spent: #d97a1e; --heat: 91 65 224; --heat-empty: #f0f0f6;
+}
+[data-theme='dark'] .chart { --series-charged: #5b95f0; --series-received: #2fb48f; --series-spent: #de8530; --heat: 150 135 255; --heat-empty: var(--c-surface-3); }
+.chart__scroll { position: relative; overflow-x: auto; }
+.chart__legend { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-bottom: var(--sp-2); font-size: 0.875rem; color: var(--c-text); }
+.chart__legend i, .chart__tip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 4px; vertical-align: -1px; }
+.chart__grid { stroke: var(--c-divider); stroke-width: 1; }
+.chart__axis { stroke: var(--c-border-strong); stroke-width: 1; }
+.chart__tick { fill: var(--c-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart__hover { fill: color-mix(in srgb, var(--c-ink) 6%, transparent); }
+.chart__tip { position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; gap: 2px; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; box-shadow: var(--shadow-pop); padding: var(--sp-2) var(--sp-3); font-size: 0.8125rem; pointer-events: none; min-width: 170px; font-variant-numeric: tabular-nums; }
+/* Bookings by weekday and hour: the grid fills its card and follows the reading direction. */
+.heat { display: grid; grid-template-columns: max-content repeat(var(--heat-hours), minmax(20px, 1fr)); gap: 3px; align-items: center; }
+.heat__day { padding-inline-end: 8px; color: var(--c-muted); font-size: 0.75rem; }
+.heat__cell { height: 28px; border-radius: 5px; background: var(--heat-empty); }
+.heat__cell:hover { box-shadow: inset 0 0 0 2px var(--c-ink); }
+.heat__hour { display: flex; justify-content: center; min-height: 20px; color: var(--c-muted); font-size: 0.6875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chart__note { color: var(--c-muted); font-size: 0.8125rem; margin: var(--sp-1) 0 0; }
+.chart__table { margin-top: var(--sp-3); }
+.chart__table summary { cursor: pointer; color: var(--c-accent); font-weight: 600; }
+.chart__table[open] summary { margin-bottom: var(--sp-3); }
+.chart svg :focus-visible { outline: 2px solid var(--c-focus); }
+
+/* ---------- Manager overview: today's visits as one bar (ordinal teal ramp, validated in both themes) ---------- */
+.day-flow {
+  --flow-done: #38249f; --flow-doctor: #5b41e0; --flow-waiting: #8673ee; --flow-expected: #b0a3f5; --flow-missed: #83828f;
+  display: grid; gap: var(--sp-4);
+}
+[data-theme='dark'] .day-flow { --flow-done: #d5cdff; --flow-doctor: #a899ff; --flow-waiting: #7c68ea; --flow-expected: #5546a8; --flow-missed: #85838f; }
+.day-flow__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-6); }
+.day-flow__big { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0; }
+.day-flow__big strong { font-family: var(--font-display); font-size: 2.25rem; line-height: 1; font-weight: var(--fw-bold); color: var(--c-ink); font-variant-numeric: tabular-nums; }
+.day-flow__big span { color: var(--c-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.day-flow__big--small strong { font-size: 1.375rem; }
+.day-flow__bar { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; }
+.day-flow__bar > span { min-width: 6px; }
+.day-flow__part--done { background: var(--flow-done); }
+.day-flow__part--doctor { background: var(--flow-doctor); }
+.day-flow__part--waiting { background: var(--flow-waiting); }
+.day-flow__part--expected { background: var(--flow-expected); }
+.day-flow__part--missed { background: var(--flow-missed); }
+.day-flow__legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-2) var(--sp-5); }
+.day-flow__legend li { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; font-size: var(--fs-sm); color: var(--c-text-2); border-bottom: 1px solid var(--c-divider); }
+.day-flow__legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.day-flow__legend b { margin-inline-start: auto; color: var(--c-ink); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.day-flow__legend li.is-zero, .day-flow__legend li.is-zero b { color: var(--c-muted); font-weight: var(--fw-medium); }
+@media (forced-colors: active) { .day-flow__bar > span, .day-flow__legend i { forced-color-adjust: none; } }

@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files: [alerts.yml]
+
+scrape_configs:
+  - job_name: dental-clinic
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /tmp/token
+    static_configs:
+      - targets: ['api:8080']
+
+# Sending alerts by email or chat needs an Alertmanager with the clinic's own account; until then they show in Prometheus.

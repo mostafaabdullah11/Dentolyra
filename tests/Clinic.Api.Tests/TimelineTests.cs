@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Clinic.Api.Services;
 using Clinic.Domain;
 
@@ -108,7 +109,9 @@ public sealed class TimelineTests(ClinicApiFactory f)
         Assert.Contains(history.Single(e => e.Str("title") == "Medical history recorded").GetProperty("items").Items(), i => i.GetString() == "Medicines: Warfarin · 5 mg");
 
         var appointments = events.Where(e => e.Str("type") == "appointment").Select(e => e.Str("title")).ToList();
-        Assert.Contains(appointments, t => t.StartsWith("Appointment booked for"));
+        Assert.Contains(appointments, t => Regex.IsMatch(t, @"^Appointment booked for [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M$"));
+        // Sentences carry dates as people read them; the plain form is only for fields.
+        Assert.DoesNotContain(events, e => Regex.IsMatch($"{e.Str("title")} {e.Str("detail")} {string.Join(' ', e.GetProperty("items").Items())}", @"\d{4}-\d{2}-\d{2}"));
         Assert.Contains("Checked in", appointments);
         Assert.Contains("Called in by the doctor", appointments);
         // Check-in happened before signing; the "completed" event shares the signing time but follows the visit.

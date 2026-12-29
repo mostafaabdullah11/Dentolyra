@@ -2,15 +2,16 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { homeFor, pathAllowedFor, type Role } from '../auth/roles';
+import { AuthFrame } from '../components/layout/AuthFrame';
 import { Button } from '../components/ui/Button';
 import { Segmented } from '../components/ui/Choice';
-import { Alert, Card } from '../components/ui/Display';
+import { Alert } from '../components/ui/Display';
 import { TextField } from '../components/ui/Field';
 import { Icon } from '../components/ui/Icon';
-import { Logo } from '../components/ui/Logo';
-import { DevMailboxHint } from '../components/ui/DevMailboxHint';
+import { useEmailEnabled } from '../data/clinicClock';
 import { ApiError, errorMessage } from '../lib/api';
 import { isEmail } from '../lib/validation';
+import { SecondStepForm } from '../features/account/TwoStep';
 import { StaffPasswordReset } from './AccountPages';
 
 type Mode = 'staff' | 'patient';
@@ -29,47 +30,33 @@ export function SignInPage() {
   if (session) return <Navigate to={destination(session.user.role)} replace />;
 
   return (
-    <div className="auth">
-      <main id="main" className="auth__panel stack">
-        <div className="auth__head">
-          <Logo />
-          <h1 style={{ fontSize: 'var(--fs-2xl)' }}>Sign in</h1>
-          <p className="muted">Clinic staff use their work account. Patients sign in with a code sent by email.</p>
-        </div>
-
-        {endedReason === 'expired' && (
-          <Alert tone="warning" live>
-            Your session ended. Please sign in again — your saved work is safe.
-          </Alert>
-        )}
-
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <Segmented
-            label="I am"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'staff', label: 'Clinic staff' },
-              { value: 'patient', label: 'Patient' },
-            ]}
-          />
-        </div>
-
-        <Card>
-          {mode === 'patient' ? (
-            <PatientForm onDone={() => done('Patient')} />
-          ) : resetting ? (
-            <StaffPasswordReset onBack={() => setResetting(false)} />
-          ) : (
-            <StaffForm onDone={done} onForgot={() => setResetting(true)} />
-          )}
-        </Card>
-
-        <p className="muted" style={{ textAlign: 'center', fontSize: 'var(--fs-sm)' }}>
-          <Link to="/">Back to the clinic website</Link>
-        </p>
-      </main>
-    </div>
+    <AuthFrame
+      title="Sign in"
+      lead="Clinic staff use their work account. Patients sign in with a code sent by email."
+      foot={<Link to="/">Back to the clinic website</Link>}
+    >
+      {endedReason === 'expired' && (
+        <Alert tone="warning" live>
+          Your session ended. Please sign in again — your saved work is safe.
+        </Alert>
+      )}
+      <Segmented
+        label="I am"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'staff', label: 'Clinic staff' },
+          { value: 'patient', label: 'Patient' },
+        ]}
+      />
+      {mode === 'patient' ? (
+        <PatientForm onDone={() => done('Patient')} />
+      ) : resetting ? (
+        <StaffPasswordReset onBack={() => setResetting(false)} />
+      ) : (
+        <StaffForm onDone={done} onForgot={() => setResetting(true)} />
+      )}
+    </AuthFrame>
   );
 }
 
@@ -79,6 +66,7 @@ function StaffForm({ onDone, onForgot }: { onDone: (role: Role) => void; onForgo
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [ticket, setTicket] = useState<string>();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -90,12 +78,27 @@ function StaffForm({ onDone, onForgot }: { onDone: (role: Role) => void; onForgo
     setError(undefined);
     try {
       const s = await signInStaff(email.trim(), password);
-      onDone(s.user.role);
+      if ('ticket' in s) {
+        setTicket(s.ticket);
+        setBusy(false);
+      } else onDone(s.user.role);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 429 ? 'Too many attempts. Please wait a minute and try again.' : errorMessage(err));
       setBusy(false);
     }
   }
+
+  if (ticket)
+    return (
+      <SecondStepForm
+        ticket={ticket}
+        onDone={onDone}
+        onBack={() => {
+          setTicket(undefined);
+          setPassword('');
+        }}
+      />
+    );
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
@@ -117,6 +120,7 @@ function StaffForm({ onDone, onForgot }: { onDone: (role: Role) => void; onForgo
 
 function PatientForm({ onDone }: { onDone: () => void }) {
   const { requestPatientCode, verifyPatientCode } = useAuth();
+  const emailEnabled = useEmailEnabled();
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -168,6 +172,16 @@ function PatientForm({ onDone }: { onDone: () => void }) {
     }
   }
 
+  // Sign-in codes travel by email; without it there is nothing to fill in.
+  if (step === 'email' && emailEnabled === false) {
+    return (
+      <Alert tone="info" icon="info" title="Patient sign-in is not available yet">
+        It sends a one-time code by email, and email is not set up on this server. You can still book a visit online without
+        signing in. For anything else, please contact the clinic.
+      </Alert>
+    );
+  }
+
   if (step === 'email') {
     return (
       <form className="stack" onSubmit={send} noValidate>
@@ -203,7 +217,6 @@ function PatientForm({ onDone }: { onDone: () => void }) {
         autoFocus
       />
       {error && <Alert tone="error">{error}</Alert>}
-      <DevMailboxHint />
       <Button type="submit" block loading={busy} loadingLabel="Verifying">
         Verify and sign in
       </Button>

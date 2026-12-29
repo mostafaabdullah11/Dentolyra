@@ -1,4 +1,5 @@
 import { Fragment, useId, useRef, type KeyboardEvent } from 'react';
+import { known } from '../../i18n/text';
 import { cx } from '../ui/Button';
 import type { ActiveCondition, ChartState } from '../../features/chart/chartModel';
 import { ChartPatterns, ToothFigure } from '../../features/chart/ToothFigure';
@@ -15,14 +16,14 @@ export type Dentition = 'permanent' | 'primary' | 'mixed';
 
 const QUADRANT: Record<number, string> = { 1: 'upper right', 2: 'upper left', 3: 'lower left', 4: 'lower right', 5: 'upper right', 6: 'upper left', 7: 'lower left', 8: 'lower right' };
 const isPrimary = (n: number) => Math.floor(n / 10) >= 5;
-const TYPE = (n: number) => {
+const type = (n: number) => {
   const pos = n % 10;
   if (isPrimary(n)) return pos <= 2 ? 'incisor' : pos === 3 ? 'canine' : 'molar';
   return pos <= 2 ? 'incisor' : pos === 3 ? 'canine' : pos <= 5 ? 'premolar' : 'molar';
 };
 
 export function toothName(n: number) {
-  return `Tooth ${n} · ${QUADRANT[Math.floor(n / 10)]} ${isPrimary(n) ? 'primary ' : ''}${TYPE(n)}`;
+  return `Tooth ${n} · ${QUADRANT[Math.floor(n / 10)]} ${isPrimary(n) ? 'primary ' : ''}${type(n)}`;
 }
 
 interface Row {
@@ -121,7 +122,7 @@ export function ToothChart({
       >
         {row.teeth.map((n, i) => {
           const list = state.get(n) ?? EMPTY;
-          const summary = list.length ? list.map((a) => a.label + (a.draft ? ' (today)' : '')).join('; ') : 'no findings';
+          const summary = list.length ? list.map((a) => known(a.label) + (a.draft ? ' (today)' : '')).join('; ') : 'no findings';
           return (
             <span role="gridcell" key={n} className={cx('odo__cell', i === mid && 'odo__cell--midline')} style={i === 0 && row.offset ? { gridColumnStart: row.offset + 1 } : undefined}>
               <button

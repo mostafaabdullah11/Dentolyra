@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Button, cx } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { known } from '../../i18n/text';
 import { Segmented } from '../../components/ui/Choice';
+import { useFocusTrap } from '../../components/ui/useFocusTrap';
 import { formatDate } from '../../data/dates';
 import {
   applyKey,
@@ -20,6 +22,7 @@ import {
   furcationSites,
   firstSite,
   move,
+  plural,
   siteKey,
   siteName,
   sideLabel,
@@ -91,6 +94,8 @@ export function PerioChartView({ chart, onChange, previous, absent, label = 'Per
   const [full, setFull] = useState(false);
   const [hover, setHover] = useState<{ tooth: number; site: number; side: Side; col: number } | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  useFocusTrap(area, full);
   const wantFocus = useRef(false);
   const comparison = useMemo(() => compare(previous?.chart, chart), [previous, chart]);
   const showCompare = !!previous && compareOn;
@@ -153,7 +158,7 @@ export function PerioChartView({ chart, onChange, previous, absent, label = 'Per
   const ctx: GridContext = { arch, teeth, chart: data, absent, editable, entry, showCompare, comparison, previous: previous ?? null, pick, mark, onChange, hoverCol: hover?.col ?? null };
 
   return (
-    <div className={cx('perio', full && 'is-full')} role="region" aria-label={label}>
+    <div ref={area} className={cx('perio', full && 'is-full')} role={full ? 'dialog' : 'region'} aria-modal={full || undefined} aria-label={label}>
       <div className="perio__toolbar">
         <Segmented label="Arch" value={arch} onChange={showArch} options={[{ value: 'upper', label: 'Upper arch' }, { value: 'lower', label: 'Lower arch' }]} />
         {previous && (
@@ -170,7 +175,7 @@ export function PerioChartView({ chart, onChange, previous, absent, label = 'Per
 
       {editable && <Keypad entry={entry} onKey={(k) => run(k)} />}
 
-      <div className="perio__scroll">
+      <div className="perio__scroll" tabIndex={0} role="region" aria-label="Periodontal chart, scrolls sideways">
         <div className="perio__sheet" ref={sheet} onKeyDown={onKeyDown}>
           <p className="perio-side">{sideLabel(arch, outer)}</p>
           <SideGrid ctx={ctx} side={outer} position="outer" />
@@ -269,14 +274,14 @@ function ToothCells({ ctx, tooth, index, side, kind }: { ctx: GridContext; tooth
                 type="button"
                 tabIndex={-1}
                 className={cx('perio-cycle perio-furcation', v != null && v > 0 && 'is-involved')}
-                aria-label={`Tooth ${tooth} ${FURCATION_NAMES[code]} furcation: ${v == null ? 'not recorded' : `grade ${v}`}`}
+                aria-label={`Tooth ${tooth} ${known(FURCATION_NAMES[code])} furcation: ${v == null ? 'not recorded' : `grade ${v}`}`}
                 onClick={() => ctx.onChange?.(cycleFurcation(chart, tooth, entrance))}
               >
                 {v == null ? '△' : ROMAN[v]}
               </button>
             ) : (
               v != null && (
-                <span className={cx('perio-furcation', v > 0 && 'is-involved')} aria-label={`Tooth ${tooth} ${FURCATION_NAMES[code]} furcation grade ${v}`}>
+                <span className={cx('perio-furcation', v > 0 && 'is-involved')} aria-label={`Tooth ${tooth} ${known(FURCATION_NAMES[code])} furcation grade ${v}`}>
                   {ROMAN[v]}
                 </span>
               )
@@ -346,7 +351,8 @@ function ToothCells({ ctx, tooth, index, side, kind }: { ctx: GridContext; tooth
             )}
             onClick={editable ? () => ctx.pick({ tooth, site, field }) : undefined}
           >
-            {v ?? ''}
+            {v != null && v < 0 && <span className="perio-sign">-</span>}
+            {v == null ? '' : Math.abs(v)}
             {deeper && <span className="perio-change" aria-hidden="true">▲</span>}
             {shallower && <span className="perio-change" aria-hidden="true">▼</span>}
           </div>
@@ -554,7 +560,7 @@ function Legend({ previous }: { previous: PerioExam | null }) {
       </li>
       {previous && (
         <li>
-          <span className="perio-key perio-key--prev" aria-hidden="true" /> Margin and depth on {formatDate(previous.date)}
+          <span className="perio-key perio-key--prev" aria-hidden="true" /> Exam on {formatDate(previous.date)}
         </li>
       )}
       <li>
@@ -622,7 +628,7 @@ const TILES: TileSpec[] = [
     label: 'Sites ≥4 mm',
     value: (s) => (s.sitesProbed ? s.pd4Plus : null),
     format: (v) => `${v}`,
-    delta: (d) => `${Math.abs(d)} ${Math.abs(d) === 1 ? 'site' : 'sites'}`,
+    delta: (d) => plural(Math.abs(d), 'site', 'sites'),
     hint: (s) => (s.pd6Plus ? `${s.pd6Plus} at ≥6 mm` : null),
   },
   { label: 'Deepest', value: (s) => s.maxPd, format: (v) => `${v} mm`, delta: (d) => `${Math.abs(d)} mm` },

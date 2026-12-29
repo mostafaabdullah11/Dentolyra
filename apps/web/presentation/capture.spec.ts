@@ -49,18 +49,12 @@ test('presentation scenario', async ({ page, request, browser }) => {
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Full name').fill(patient);
   await page.getByLabel('Mobile number').fill('01098761234');
-  await page.getByLabel('Email for verification').fill(email);
+  await page.getByLabel('Email (optional)').fill(email);
   await shot(page, 'booking-details');
-  await page.getByRole('button', { name: 'Send code' }).click();
-  await expect(page.getByLabel('6-digit code from your email')).toBeVisible();
-  await shot(page, 'booking-verify-email-dev-mailbox-hint');
-  const mailbox = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 1.5 });
-  await latestCode(request, email);
-  await mailbox.goto(`${API}/dev/mailbox`);
-  await shot(mailbox, 'dev-mailbox-development-only');
-  await mailbox.close();
-  await page.getByLabel('6-digit code from your email').fill(await latestCode(request, email));
-  await page.getByRole('button', { name: 'Verify & confirm booking' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible();
+  await shot(page, 'booking-review');
+  await page.getByRole('button', { name: 'Confirm booking' }).click();
   await expect(page.getByRole('heading', { name: 'Your appointment is confirmed' })).toBeVisible();
   await shot(page, 'booking-confirmed');
 
@@ -186,7 +180,7 @@ test('presentation scenario', async ({ page, request, browser }) => {
   await page.getByLabel('Email address').fill(email);
   await page.getByRole('button', { name: 'Send code' }).click();
   await expect(page.getByLabel('6-digit code')).toBeVisible();
-  await page.getByLabel('6-digit code').fill(await latestCode(request, email));
+  await page.getByLabel('6-digit code').fill(await latestCode(email));
   await shot(page, 'patient-sign-in-code');
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();

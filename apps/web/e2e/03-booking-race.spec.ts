@@ -1,5 +1,5 @@
 import { expect, request as pwRequest, test } from '@playwright/test';
-import { API, SARA, STAFF_PASSWORD, latestCode } from './helpers';
+import { API, SARA, STAFF_PASSWORD } from './helpers';
 
 const H = { 'X-Requested-With': 'DentalClinic' };
 
@@ -30,23 +30,20 @@ test('parallel public bookings for one slot confirm exactly once', async ({ requ
   const time = times[0]!;
   const start = async (n: number) => {
     const ctx = await pwRequest.newContext();
-    const email = `race${n}.${Date.now()}@example.test`;
-    const res = await ctx.post(`${API}/api/public/booking/start`, { headers: H, data: { doctorId: omar.id, serviceId: service, date, time, fullName: `Racer ${n}`, phone: '01012340000', email } });
+    const res = await ctx.post(`${API}/api/public/booking/start`, { headers: H, data: { doctorId: omar.id, serviceId: service, date, time, fullName: `Racer ${n}`, phone: `0101234000${n}` } });
     expect(res.ok()).toBeTruthy();
-    return { ctx, email, id: (await res.json()).bookingRequestId as string };
+    return { ctx, id: (await res.json()).bookingRequestId as string };
   };
   const [a, b] = await Promise.all([start(1), start(2)]);
-  const [codeA, codeB] = await Promise.all([latestCode(request, a.email), latestCode(request, b.email)]);
   const [ra, rb] = await Promise.all([
-    a.ctx.post(`${API}/api/public/booking/confirm`, { headers: H, data: { bookingRequestId: a.id, code: codeA } }),
-    b.ctx.post(`${API}/api/public/booking/confirm`, { headers: H, data: { bookingRequestId: b.id, code: codeB } }),
+    a.ctx.post(`${API}/api/public/booking/confirm`, { headers: H, data: { bookingRequestId: a.id } }),
+    b.ctx.post(`${API}/api/public/booking/confirm`, { headers: H, data: { bookingRequestId: b.id } }),
   ]);
   const statuses = [ra.status(), rb.status()].sort();
   expect(statuses).toEqual([200, 409]);
   const loser = ra.status() === 409 ? ra : rb;
   const body = await loser.json();
   expect(body.alternatives.length).toBeGreaterThan(0);
-  expect(body.verified).toBe(true);
 });
 
 test('the browser booking recovers from a lost slot by offering alternatives', async ({ page, request }) => {
@@ -58,7 +55,6 @@ test('the browser booking recovers from a lost slot by offering alternatives', a
     date = addDays(today, i);
     if ((await (await request.get(`${API}/api/public/slots?doctorId=${nada.id}&date=${date}`)).json()).times.length) break;
   }
-  const email = `lost.${Date.now()}@example.test`;
   await page.goto(`/book?doctor=${nada.id}`);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Appointment date').fill(date);
@@ -68,8 +64,8 @@ test('the browser booking recovers from a lost slot by offering alternatives', a
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Full name').fill('Lost Slot Person');
   await page.getByLabel('Mobile number').fill('01098765432');
-  await page.getByLabel('Email for verification').fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click(); // no email: it is optional
+  await expect(page.getByText('Not given')).toBeVisible();
 
   // Meanwhile Reception books the same slot for someone else.
   const reception = await pwRequest.newContext();
@@ -80,8 +76,7 @@ test('the browser booking recovers from a lost slot by offering alternatives', a
   const taken = await reception.post(`${API}/api/appointments`, { headers: H, data: { patientId: someone, doctorId: nada.id, serviceId: service, date, time: `${hh}:${String(m).padStart(2, '0')}` } });
   expect(taken.status()).toBe(201);
 
-  await page.getByLabel('6-digit code from your email').fill(await latestCode(request, email));
-  await page.getByRole('button', { name: 'Verify & confirm booking' }).click();
+  await page.getByRole('button', { name: 'Confirm booking' }).click();
   await expect(page.getByText('This time is no longer available')).toBeVisible();
   await page.getByRole('group', { name: 'Alternative times' }).getByRole('button').first().click();
   await expect(page.getByRole('heading', { name: 'Your appointment is confirmed' })).toBeVisible();

@@ -10,7 +10,7 @@ test.describe('one-time codes and sessions', () => {
     await page.getByRole('button', { name: 'Send code' }).click();
     await expect(page.getByText(/code is on its way/i)).toBeVisible();
     await expect(page.getByRole('button', { name: /Resend code in \d+s/ })).toBeDisabled();
-    const real = await latestCode(request, email);
+    const real = await latestCode(email);
     const wrong = real === '000000' ? '111111' : '000000';
     for (let i = 0; i < 5; i++) {
       await page.getByLabel('6-digit code').fill(wrong);
@@ -49,7 +49,7 @@ test.describe('one-time codes and sessions', () => {
   });
 
   test('a patient session gives no access to staff areas', async ({ page, request }) => {
-    await patientSignIn(page, request, `portal.${Date.now()}@example.test`);
+    await patientSignIn(page, `portal.${Date.now()}@example.test`);
     await page.goto('/reception');
     await expect(page.getByRole('heading', { name: /not available to your role/i })).toBeVisible();
   });

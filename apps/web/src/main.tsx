@@ -1,10 +1,8 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider } from 'react-router';
-import { routes } from './App';
-import { AuthProvider } from './auth/AuthContext';
-import { ToastProvider } from './components/ui/Toast';
 import { initClinicClock } from './data/clinicClock';
+import { applyLanguage, language } from './i18n/language';
+import { loadDictionary } from './i18n/text';
+import { startTheme } from './lib/theme';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
@@ -15,18 +13,15 @@ import './styles/section.css';
 import './styles/scans.css';
 import './styles/imaging.css';
 import './styles/specialty.css';
+import './styles/business.css';
+import './styles/messages.css';
+import './styles/medicines.css';
+import './styles/rtl.css';
 
-const router = createBrowserRouter(routes);
+applyLanguage();
+startTheme();
 
-// Sync to the clinic calendar first (falls back to the device clock if the API is unreachable).
-await initClinicClock();
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <AuthProvider>
-      <ToastProvider>
-        <RouterProvider router={router} />
-      </ToastProvider>
-    </AuthProvider>
-  </StrictMode>,
-);
+// The dictionary comes before the screens: many of their texts are constants that are read only once, on loading.
+// The clinic calendar is synchronised meanwhile (it falls back to the device clock if the API is unreachable).
+await Promise.all([language() === 'ar' && import('./i18n/ar').then(loadDictionary), initClinicClock()]);
+(await import('./start')).start();

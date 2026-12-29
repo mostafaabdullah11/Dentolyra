@@ -80,7 +80,7 @@ describe('Phase 3e — scans in the patient record', () => {
     const first = within(cards[0]!);
     expect(first.getByText('Gums swollen around 31–41 (synthetic)')).toBeInTheDocument();
     expect(first.getByText('PLY · 27,860 triangles · 58 × 48 × 21 mm · 1.3 MB')).toBeInTheDocument();
-    expect(first.getByRole('link', { name: 'Open the lower jaw scan of Nov 22, 2026 in 3D' })).toHaveAttribute('href', '/doctor/patients/p1/scans/s1');
+    expect(first.getByRole('link', { name: 'Open in 3D: lower jaw scan of Nov 22, 2026' })).toHaveAttribute('href', '/doctor/patients/p1/scans/s1');
     // Only an earlier scan of the same jaw is offered for comparison.
     expect(first.getByRole('link', { name: /Compare with Sep 16, 2026/ })).toHaveAttribute('href', '/doctor/patients/p1/scans/s1?compare=s2');
     expect(first.getByRole('link', { name: 'Download lower.ply' })).toHaveAttribute('href', '/api/doctor/scans/s1/file?download=1');

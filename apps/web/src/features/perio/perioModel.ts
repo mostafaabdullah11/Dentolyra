@@ -8,6 +8,7 @@
  *
  * Figures only: nothing here derives a diagnosis, stage or grade.
  */
+import { known } from '../../i18n/text';
 import type { PerioChart, PerioExam, PerioSummary, PerioTooth } from '../../data/endpoints';
 import { replay, summarizeTooth, type ChartEvent } from '../chart/chartModel';
 
@@ -37,8 +38,10 @@ export const archTeeth = (arch: Arch) => (arch === 'upper' ? UPPER : LOWER);
 export const sideLabel = (arch: Arch, side: Side) => (side === 'buccal' ? 'Buccal' : arch === 'upper' ? 'Palatal' : 'Lingual');
 
 export function siteName(tooth: number, site: number) {
-  const inner = isUpper(tooth) ? 'palatal' : 'lingual';
-  return ['distobuccal', 'buccal', 'mesiobuccal', `disto${inner}`, inner, `mesio${inner}`][site]!;
+  const names = isUpper(tooth)
+    ? ['distobuccal', 'buccal', 'mesiobuccal', 'distopalatal', 'palatal', 'mesiopalatal']
+    : ['distobuccal', 'buccal', 'mesiobuccal', 'distolingual', 'lingual', 'mesiolingual'];
+  return known(names[site]!);
 }
 
 /**
@@ -158,7 +161,7 @@ export function summarize(chart: PerioChart | null | undefined): PerioSummary {
   };
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many: string) => known(`${n} ${n === 1 ? one : many}`);
 
 /** One line for the SOAP note and the timeline (identical to the server's Perio.SummaryLine). */
 export function summaryLine(s: PerioSummary): string {

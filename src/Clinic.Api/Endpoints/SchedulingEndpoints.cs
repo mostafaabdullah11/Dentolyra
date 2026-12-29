@@ -10,7 +10,8 @@ namespace Clinic.Api.Endpoints;
 public sealed record TimeOffRequest(Guid? DoctorId, bool WholeClinic, string? From, string? To, string? FromTime, string? ToTime, string? Reason);
 public sealed record WaitlistRequest(Guid PatientId, Guid? DoctorId, Guid ServiceId, Guid? AppointmentId, string? Note);
 public sealed record WaitlistBookRequest(Guid DoctorId, string? Date, string? Time);
-public sealed record ServiceLengthRequest(int DurationMinutes);
+/// <summary>Fields left out stay as they are.</summary>
+public sealed record ServiceRequestBody(string? Name, string? Description, int? DurationMinutes, bool? Active, int? SortOrder);
 
 /// <summary>Time off and closures, visit lengths, the waiting list, and the handoff back to Reception after a visit.</summary>
 public static class SchedulingEndpoints
@@ -22,20 +23,35 @@ public static class SchedulingEndpoints
         MapTimeOff(app.MapGroup("/api/time-off").RequireAuthorization(Policies.Staff));
         MapReception(app.MapGroup("/api/reception").RequireAuthorization(Policies.ReceptionOnly));
 
-        // Visit lengths are a clinic-wide rule, so only the clinical lead changes them. Booked appointments keep their length.
-        app.MapPut("/api/services/{id:guid}", async (Guid id, ServiceLengthRequest body, HttpContext http, ClinicDbContext db) =>
-        {
-            if (!Clinical.IsClinicalLead(http.User)) return Results.Problem("Only the clinical lead can change visit lengths.", statusCode: 403, title: "Not allowed");
-            if (!AppointmentRules.IsValidLength(body.DurationMinutes)) return Invalid("durationMinutes", "Choose 30 to 240 minutes, in steps of 30.");
-            var s = await db.Services.FirstOrDefaultAsync(x => x.Id == id);
-            if (s is null) return Results.NotFound();
-            AuditLog.Add(db, http.User, "ServiceLengthChanged", "Service", s.Id, $"{s.DurationMinutes} → {body.DurationMinutes} minutes");
-            s.DurationMinutes = body.DurationMinutes;
-            await db.SaveChangesAsync();
-            return Results.Ok(new ServiceDto(s.Id, s.Name, s.Description, s.DurationMinutes));
-        }).RequireAuthorization(Policies.DoctorOnly);
+        // Visit types and their lengths are a clinic-wide rule, so only the clinical lead changes them. Booked appointments keep their length.
+        app.MapGet("/api/services", async (ClinicDbContext db) =>
+            Results.Ok(await db.Services.AsNoTracking().OrderByDescending(s => s.Active).ThenBy(s => s.SortOrder).ThenBy(s => s.Name).Select(s => new { s.Id, s.Name, s.Description, s.DurationMinutes, s.Active, s.SortOrder }).ToListAsync()))
+            .RequireAuthorization(Policies.StaffProvisioning);
+        app.MapPost("/api/services", (ServiceRequestBody body, HttpContext http, ClinicDbContext db) => SaveService(null, body, http, db)).RequireAuthorization(Policies.DoctorOnly);
+        app.MapPut("/api/services/{id:guid}", (Guid id, ServiceRequestBody body, HttpContext http, ClinicDbContext db) => SaveService(id, body, http, db)).RequireAuthorization(Policies.DoctorOnly);
 
         return app;
+    }
+
+    private static async Task<IResult> SaveService(Guid? id, ServiceRequestBody body, HttpContext http, ClinicDbContext db)
+    {
+        if (!Clinical.IsClinicalLead(http.User)) return Results.Problem("Only the clinical lead can change visit types and lengths.", statusCode: 403, title: "Not allowed");
+        var s = id is { } existing ? await db.Services.FirstOrDefaultAsync(x => x.Id == existing) : new Service { Name = "" };
+        if (s is null) return Results.NotFound();
+        var name = body.Name?.Trim() ?? s.Name;
+        if (name.Length is < 3 or > 80) return Invalid("name", "Give the visit type a name (3 to 80 characters).");
+        if (await db.Services.AnyAsync(x => x.Id != s.Id && x.Name.ToLower() == name.ToLower())) return Invalid("name", "There is already a visit type with this name.");
+        var description = body.Description?.Trim() ?? s.Description;
+        if (description.Length > 200) return Invalid("description", "At most 200 characters.");
+        var minutes = body.DurationMinutes ?? s.DurationMinutes;
+        if (!AppointmentRules.IsValidLength(minutes)) return Invalid("durationMinutes", "Choose 30 to 240 minutes, in steps of 30.");
+        if (id is not null && s.DurationMinutes != minutes) AuditLog.Add(db, http.User, "ServiceLengthChanged", "Service", s.Id, $"{s.DurationMinutes} → {minutes} minutes");
+        if (id is null || s.Name != name || s.Description != description || (body.Active ?? s.Active) != s.Active) AuditLog.Add(db, http.User, id is null ? "ServiceAdded" : "ServiceChanged", "Service", s.Id);
+        (s.Name, s.Description, s.DurationMinutes, s.Active) = (name, description, minutes, body.Active ?? s.Active);
+        s.SortOrder = body.SortOrder ?? (id is null ? await db.Services.MaxAsync(x => (int?)x.SortOrder) + 1 ?? 0 : s.SortOrder);
+        if (id is null) db.Services.Add(s);
+        await db.SaveChangesAsync();
+        return Results.Ok(new { s.Id, s.Name, s.Description, s.DurationMinutes, s.Active, s.SortOrder });
     }
 
     // ---- Time off and clinic closures: a doctor manages their own; Reception manages any doctor's and the whole clinic's. ----
@@ -216,7 +232,7 @@ public static class SchedulingEndpoints
         return new
         {
             needsMoving = misfits.Select(x => new { appointment = x.Appointment.ToDto(time, true), phone = x.Appointment.Patient?.Phone ?? x.Appointment.ContactPhone, problem = x.Problem }),
-            nextVisits = asked.Select(a => new { appointment = a.ToDto(time, true), phone = a.Patient!.Phone, dueDate = time.LocalDate((a.CompletedAt ?? a.EndsAt).AddDays(a.NextVisitDays!.Value)).ToString("yyyy-MM-dd") }),
+            nextVisits = asked.Select(a => new { appointment = a.ToDto(time, true), phone = a.Patient!.Phone, dueDate = time.LocalDate(a.CompletedAt ?? a.EndsAt).AddDays(a.NextVisitDays!.Value).ToString("yyyy-MM-dd") }),
             notClosed = open.Select(a => a.ToDto(time, true, openVisits.GetValueOrDefault(a.Id))),
             waitlist = waiting.Select(w =>
             {

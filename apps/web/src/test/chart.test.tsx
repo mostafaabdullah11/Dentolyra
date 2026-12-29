@@ -133,7 +133,7 @@ describe('Phase 3 — chart over time', () => {
     await userEvent.click(within(after).getByRole('button', { name: /^tooth 36 /i }));
     const box36 = screen.getByTestId('tooth-images');
     expect(within(box36).getByRole('heading', { name: 'X-rays and photos of 36 (1)' })).toBeInTheDocument();
-    expect(within(box36).getByRole('link', { name: 'Open Periapical X-ray of Nov 22, 2026' })).toHaveAttribute('href', '/doctor/patients/p1/images/pa36');
+    expect(within(box36).getByRole('link', { name: 'Periapical Nov 22, 2026: open the image' })).toHaveAttribute('href', '/doctor/patients/p1/images/pa36');
     expect(within(box36).queryByRole('link', { name: 'Compare the newest two X-rays' })).not.toBeInTheDocument();
   });
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { LoadingState } from '../components/ui/States';
+import { RequiredTwoStep } from '../features/account/TwoStep';
 import { ForcedPasswordChange } from '../pages/AccountPages';
 import { useAuth } from './AuthContext';
 import type { Role } from './roles';
@@ -9,7 +10,8 @@ import type { Role } from './roles';
  * Client-side route guard for navigation/UX only.
  * Real enforcement happens on the API (role policies); never rely on this for security.
  */
-export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+export function RequireRole({ role, children }: { role: Role | Role[]; children: ReactNode }) {
+  const roles = Array.isArray(role) ? role : [role];
   const { session } = useAuth();
   const location = useLocation();
 
@@ -22,11 +24,12 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
   }
   if (!session) {
     const from = encodeURIComponent(location.pathname + location.search);
-    return <Navigate to={`/sign-in?from=${from}${role === 'Patient' ? '&as=patient' : ''}`} replace />;
+    return <Navigate to={`/sign-in?from=${from}${roles.includes('Patient') ? '&as=patient' : ''}`} replace />;
   }
-  if (session.user.role !== role) {
+  if (!roles.includes(session.user.role)) {
     return <Navigate to="/forbidden" replace />;
   }
   if (session.user.mustChangePassword) return <ForcedPasswordChange />;
+  if (session.user.mustSetUpTwoStep) return <RequiredTwoStep />;
   return <>{children}</>;
 }

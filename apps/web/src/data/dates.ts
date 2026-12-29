@@ -1,5 +1,6 @@
 import { clinicNow, clinicToday } from './clinicClock';
 import type { ClockTime, IsoDate } from './model';
+import { isolate, language, locale } from '../i18n/language';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -24,15 +25,15 @@ export function addDays(date: IsoDate, days: number): IsoDate {
 }
 
 export function formatLongDate(date: IsoDate) {
-  return atNoon(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  return isolate(atNoon(date).toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }));
 }
 
 export function formatDate(date: IsoDate) {
-  return atNoon(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return isolate(atNoon(date).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }));
 }
 
 export function formatMonthShort(date: IsoDate) {
-  return atNoon(date).toLocaleDateString('en-US', { month: 'short' });
+  return atNoon(date).toLocaleDateString(locale(), { month: 'short' });
 }
 
 export function dayOfMonth(date: IsoDate) {
@@ -42,8 +43,8 @@ export function dayOfMonth(date: IsoDate) {
 /** "14:30" → "2:30 PM" */
 export function formatTime(time: ClockTime) {
   const [h, m] = time.split(':').map(Number);
-  const suffix = h >= 12 ? 'PM' : 'AM';
-  return `${((h + 11) % 12) + 1}:${pad(m)} ${suffix}`;
+  const suffix = language() === 'ar' ? (h >= 12 ? 'م' : 'ص') : h >= 12 ? 'PM' : 'AM';
+  return isolate(`${((h + 11) % 12) + 1}:${pad(m)} ${suffix}`);
 }
 
 export function ageFrom(dateOfBirth: IsoDate | undefined, today = todayIso()) {
@@ -62,7 +63,7 @@ export function weekOf(date: IsoDate): IsoDate[] {
 /** "Mon 21 Dec" */
 export function formatDay(date: IsoDate) {
   const d = atNoon(date);
-  return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}`;
+  return isolate(`${d.toLocaleDateString(locale(), { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString(locale(), { month: 'short' })}`);
 }
 
 /** V1 default: 30-minute slots in configured working hours (09:00–17:00). */

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { API, LAYLA, SARA, latestCode, patientSignIn, signOut, staffSignIn } from './helpers';
+import { API, LAYLA, SARA, patientSignIn, signOut, staffSignIn } from './helpers';
 
 /**
  * E2E 1 — Patient → Reception → Doctor → Patient on the real stack (U01, U02, U05–U12).
@@ -29,16 +29,13 @@ test('complete clinic lifecycle across all three roles', async ({ page, request 
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Full name').fill(patientName);
   await page.getByLabel('Mobile number').fill(phone);
-  await page.getByLabel('Email for verification').fill(patientEmail);
-  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Email (optional)').fill(patientEmail);
+  await page.getByRole('button', { name: 'Continue' }).click();
 
-  // A wrong code is rejected without booking anything.
-  await page.getByLabel('6-digit code from your email').fill('000000');
-  await page.getByRole('button', { name: 'Verify & confirm booking' }).click();
-  await expect(page.getByText(/incorrect or has expired/i)).toBeVisible();
-
-  await page.getByLabel('6-digit code from your email').fill(await latestCode(request, patientEmail));
-  await page.getByRole('button', { name: 'Verify & confirm booking' }).click();
+  // Review: the details to check, no code to wait for.
+  await expect(page.getByRole('heading', { name: 'Review' })).toBeVisible();
+  await expect(page.getByText(patientEmail)).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm booking' }).click();
   await expect(page.getByRole('heading', { name: 'Your appointment is confirmed' })).toBeVisible();
   const reference = (await page.locator('.booking-done__ref strong').textContent())!.trim();
   expect(reference).toMatch(/^A-[A-Z0-9]{6}$/);
@@ -152,7 +149,7 @@ test('complete clinic lifecycle across all three roles', async ({ page, request 
   await signOut(page);
 
   // ---- Patient portal: only explicitly shared information ------------------------------------
-  await patientSignIn(page, request, patientEmail);
+  await patientSignIn(page, patientEmail);
   await page.getByRole('link', { name: 'Care plan' }).click();
   await expect(page.getByText('Composite restoration')).toBeVisible();
   await expect(page.getByText('Crown planning')).toHaveCount(0);

@@ -33,7 +33,7 @@ export function PortalPlans({ plans }: { plans: PortalPlan[] }) {
                 <section key={o.id} className="stack stack--sm" aria-label={o.title}>
                   {p.options.length > 1 && (
                     <h3 className="row">
-                      {o.title} {o.recommended && <Badge tone="teal">Recommended</Badge>}
+                      {o.title} {o.recommended && <Badge tone="accent">Recommended</Badge>}
                     </h3>
                   )}
                   {o.benefits && <p className="muted">Benefits: {o.benefits}</p>}

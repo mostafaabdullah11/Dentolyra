@@ -6,6 +6,7 @@ import { Alert, Badge } from '../../components/ui/Display';
 import { CheckboxField, SelectField, TextareaField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { useToast } from '../../components/ui/Toast';
+import { known } from '../../i18n/text';
 import { conditionDef, describe, type ActiveCondition, type ChartStatus, type DraftChartEntry } from '../chart/chartModel';
 import { VoiceRecorder } from './VoiceRecorder';
 
@@ -127,7 +128,7 @@ export function VoiceCharting({ visitId, chart, onAdd, onClose }: { visitId: str
               <ul>
                 {rejected.map((r, i) => (
                   <li key={i}>
-                    <span dir="auto">“{r.heard}”</span> <span className="muted">{r.reason}</span>
+                    <span dir="auto">“{r.heard}”</span> <span className="muted">{known(r.reason)}</span>
                   </li>
                 ))}
               </ul>

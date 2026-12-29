@@ -5,6 +5,8 @@ import { Icon } from '../../components/ui/Icon';
 import { LoadingState } from '../../components/ui/States';
 import type { PerioTooth } from '../../data/endpoints';
 import { surfaceName, type ActiveCondition } from '../chart/chartModel';
+import { language } from '../../i18n/language';
+import { known } from '../../i18n/text';
 import { webglAvailable } from '../odontogram/webgl';
 import { ExplainMode } from './ExplainMode';
 import { computeSection, type Axis, type Plane } from './sectionGeometry';
@@ -128,7 +130,7 @@ export function SectionPanel({ tooth, list, perio }: { tooth: number; list: Acti
           {failure && <p className="section-panel__hidden">{failure} Showing the diagram.</p>}
           {hidden && (
             <p className="section-panel__hidden">
-              Charted on the {[...hidden].map((l) => surfaceName(tooth, l).toLowerCase()).join(' and ')} surface, not visible in this section.{' '}
+              Charted on the {[...hidden].map((l) => known(surfaceName(tooth, l)).toLowerCase()).join(language() === 'ar' ? ' و' : ' and ')} surface, not visible in this section.{' '}
               <Button variant="link" size="sm" onClick={() => setPlane(planeFor(tooth, hidden, plane))}>
                 Show it
               </Button>

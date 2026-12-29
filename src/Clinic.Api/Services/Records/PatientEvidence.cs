@@ -123,9 +123,9 @@ public static partial class PatientEvidence
                 new(topic, kind, text, draft ? "Draft" : date, source, link) { Teeth = teeth ?? [], At = at, VisitId = v.Id, Draft = draft };
 
             // One line for the whole visit, and one fact per entry for precise questions.
-            var performed = v.TreatmentSteps.Where(t => t.Status == TreatmentStatus.Completed).Select(t => Proc(t.Procedure, t.Tooth))
+            var performed = v.TreatmentSteps.OrderBy(t => t.CreatedAt).Where(t => t.Status == TreatmentStatus.Completed).Select(t => Proc(t.Procedure, t.Tooth))
                 .Concat(v.Completions.Select(c => steps.GetValueOrDefault(c.StepId) is { Procedure: not null } s ? Proc(s.Procedure, s.Tooth) : null).OfType<string>()).ToList();
-            var planned = v.TreatmentSteps.Where(t => t.Status == TreatmentStatus.Planned).Select(t => Proc(t.Procedure, t.Tooth)).ToList();
+            var planned = v.TreatmentSteps.OrderBy(t => t.CreatedAt).Where(t => t.Status == TreatmentStatus.Planned).Select(t => Proc(t.Procedure, t.Tooth)).ToList();
             var assessment = string.Join(", ", new[] { v.Category, v.Severity, v.Tooth is { } at1 ? $"tooth {at1}" : null }.Where(x => !string.IsNullOrWhiteSpace(x)));
             var parts = new List<string>();
             if (v.Complaints.Length > 0) parts.Add($"complaint: {string.Join(", ", v.Complaints)}");
@@ -153,7 +153,7 @@ public static partial class PatientEvidence
                 items.Add(V(topic, $"{def.Label}, {Specialties.Title(e.Case.Kind, e.Case.Teeth)}, {e.Stage.ToLowerInvariant()}{(lines.Count == 0 ? "" : $": {string.Join("; ", lines)}")}", e.Case.Teeth));
             }
             if (!string.IsNullOrWhiteSpace(v.Notes)) items.Add(V(Topics.Note, $"Dentist's notes: {v.Notes.Trim()}", TeethIn(v.Notes)));
-            foreach (var t in v.TreatmentSteps.Where(t => t.Status == TreatmentStatus.Completed)) items.Add(V(Topics.Done, $"Performed: {Proc(t.Procedure, t.Tooth)}", Tooth(t.Tooth)) with { Term = t.Procedure });
+            foreach (var t in v.TreatmentSteps.OrderBy(t => t.CreatedAt).Where(t => t.Status == TreatmentStatus.Completed)) items.Add(V(Topics.Done, $"Performed: {Proc(t.Procedure, t.Tooth)}", Tooth(t.Tooth)) with { Term = t.Procedure });
             foreach (var c in v.Completions)
                 if (steps.GetValueOrDefault(c.StepId) is { Procedure: not null } s) items.Add(V(Topics.Done, $"Performed (planned earlier): {Proc(s.Procedure, s.Tooth)}", Tooth(s.Tooth)) with { Term = s.Procedure });
             foreach (var p in v.Prescriptions) items.Add(V(Topics.Prescription, $"Prescribed: {p.Medication}{(string.IsNullOrWhiteSpace(p.Instructions) ? "" : $", {p.Instructions.Trim()}")}"));
@@ -226,7 +226,7 @@ public static partial class PatientEvidence
                 AppointmentStatus.Completed => (EvidenceKind.Past, "Completed appointment"),
                 _ => a.StartsAt >= time.UtcNow.AddHours(-12) ? (EvidenceKind.Planned, "Booked appointment") : (EvidenceKind.Past, "Earlier appointment"),
             };
-            items.Add(new(Topics.Appointment, kind, $"{text}: {a.Service.Name} with {a.Doctor.User.FullName} at {time.Time(a.StartsAt)}", D(a.StartsAt), "Appointments", $"{record}#appointments") { At = a.StartsAt });
+            items.Add(new(Topics.Appointment, kind, $"{text}: {a.Service.Name} with {a.Doctor.User.FullName} at {time.ClockWords(a.StartsAt)}", D(a.StartsAt), "Appointments", $"{record}#appointments") { At = a.StartsAt });
         }
 
         Gaps(items, visits, record, D);

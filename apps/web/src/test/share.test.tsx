@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SYNTAX } from '../features/imaging/dicom';
 import { applyHint, wordingHints } from '../features/imaging/ImageShare';
 import type { ImageShareRecord } from '../features/imaging/imagingApi';
@@ -11,6 +11,8 @@ import { radiograph } from './imageFixture';
 import { mockApi } from './mockApi';
 import { fakeSession, renderApp } from './renderApp';
 
+// The app loads the viewers when an image is opened; here they are ready before the first test.
+beforeAll(() => Promise.all([import('../features/imaging/ImageViewer'), import('../features/imaging/PortalImageViewer')]), 60_000);
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });

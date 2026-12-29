@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from 'react';
+import { AuthFrame } from '../components/layout/AuthFrame';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from '../components/ui/Button';
 import { Alert, Card, PageHeader } from '../components/ui/Display';
 import { TextField } from '../components/ui/Field';
-import { Logo } from '../components/ui/Logo';
-import { DevMailboxHint } from '../components/ui/DevMailboxHint';
+import { useEmailEnabled } from '../data/clinicClock';
 import { accountApi } from '../data/endpoints';
 import { ApiError, errorMessage } from '../lib/api';
 import { isEmail } from '../lib/validation';
+import { TwoStepCard } from '../features/account/TwoStep';
+import { MyWorkCard } from '../features/business/TeamPages';
 
 /** Same rule as the server (Passwords.Validate); the server remains the authority. */
 export function passwordProblem(pw: string): string | undefined {
@@ -88,32 +90,28 @@ export function ForcedPasswordChange() {
   const { session, signOut } = useAuth();
   const navigate = useNavigate();
   return (
-    <div className="auth">
-      <main id="main" className="auth__panel stack">
-        <div className="auth__head">
-          <Logo />
-          <h1 style={{ fontSize: 'var(--fs-2xl)' }}>Choose your own password</h1>
-          <p className="muted">
-            {session?.user.displayName}, you signed in with a temporary password. Choose a private password before you continue.
-          </p>
-        </div>
-        <Card>
-          <ChangePasswordForm />
-        </Card>
-        <p className="muted" style={{ textAlign: 'center', fontSize: 'var(--fs-sm)' }}>
-          <Button
-            variant="link"
-            size="sm"
-            onClick={() => {
-              void signOut('user');
-              navigate('/sign-in', { replace: true });
-            }}
-          >
-            Sign out
-          </Button>
-        </p>
-      </main>
-    </div>
+    <AuthFrame
+      title="Choose your own password"
+      lead={
+        <>
+          {session?.user.displayName}, you signed in with a temporary password. Choose a private password before you continue.
+        </>
+      }
+      foot={
+        <Button
+          variant="link"
+          size="sm"
+          onClick={() => {
+            void signOut('user');
+            navigate('/sign-in', { replace: true });
+          }}
+        >
+          Sign out
+        </Button>
+      }
+    >
+      <ChangePasswordForm />
+    </AuthFrame>
   );
 }
 
@@ -121,21 +119,26 @@ export function AccountPage() {
   const { session } = useAuth();
   return (
     <>
-      <PageHeader eyebrow="My account" title="Account and password" subtitle={`Signed in as ${session?.user.displayName ?? ''}.`} />
+      <PageHeader title="Account and password" subtitle={`Signed in as ${session?.user.displayName ?? ''}.`} />
       <div className="grid-main">
         <Card title="Change password" subtitle="Changing your password signs you out on every other device.">
           <ChangePasswordForm />
         </Card>
-        <Alert tone="info" icon="shield" title="Forgot your password?">
-          Use “Forgot password” on the sign-in page to receive a one-time code by email, or ask the clinical lead to reset it.
-        </Alert>
+        <div className="stack">
+          <TwoStepCard />
+          <Alert tone="info" icon="shield" title="Forgot your password?">
+            Use “Forgot password” on the sign-in page to receive a one-time code by email, or ask the clinical lead to reset it.
+          </Alert>
+        </div>
       </div>
+      <MyWorkCard />
     </>
   );
 }
 
 /** Staff password recovery by emailed one-time code (sign-in page). */
 export function StaffPasswordReset({ onBack }: { onBack: () => void }) {
+  const emailEnabled = useEmailEnabled();
   const [step, setStep] = useState<'email' | 'code' | 'done'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -197,6 +200,18 @@ export function StaffPasswordReset({ onBack }: { onBack: () => void }) {
       </div>
     );
 
+  if (step === 'email' && emailEnabled === false)
+    return (
+      <div className="stack">
+        <Alert tone="info" icon="info" title="Reset by email is not available">
+          Email is not set up on this server. Ask the clinical lead to set a temporary password for you.
+        </Alert>
+        <Button variant="link" size="sm" onClick={onBack}>
+          Back to sign in
+        </Button>
+      </div>
+    );
+
   return step === 'email' ? (
     <form className="stack" onSubmit={request} noValidate>
       <TextField label="Work email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} hint="We email a one-time code to active staff accounts." />
@@ -218,7 +233,6 @@ export function StaffPasswordReset({ onBack }: { onBack: () => void }) {
       <TextField label="6-digit code" className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
       <TextField label="New password" type="password" autoComplete="new-password" hint="At least 10 characters, with letters and a number." value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <Alert tone="error">{error}</Alert>}
-      <DevMailboxHint />
       <Button type="submit" block loading={busy} loadingLabel="Resetting password">
         Set new password
       </Button>

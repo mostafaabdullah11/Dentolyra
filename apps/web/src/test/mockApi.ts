@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type { DraftPayload, VisitDetail } from '../data/endpoints';
 import type { Appointment } from '../data/model';
 import { jsonResponse } from './renderApp';
+import { businessDefault } from './businessFixtures';
 
 /** Fixtures shaped exactly like API responses (synthetic). */
 export const doctors = [
@@ -86,13 +87,18 @@ export function mockApi(routes: Record<string, Handler | unknown> = {}) {
 }
 
 function defaults(method: string, path: string): unknown {
+  if (path === '/api/doctor/drugs/check') return { medicines: [], patient: null, alerts: [], taken: [], labelsUpdated: '2026-12-25' };
   if (method !== 'GET') return {};
+  const business = businessDefault(path);
+  if (business !== undefined) return business;
   if (path === '/api/public/doctors') return doctors;
   if (path === '/api/public/services') return services;
   if (path === '/api/catalog') return catalogFixture;
   if (path === '/api/public/clinic') return { today: '2026-12-02', now: new Date().toISOString(), timeZone: 'Africa/Cairo', slotMinutes: 30 };
   if (path === '/api/public/slots') return { date: '2026-12-03', times: ['09:00', '09:30', '10:00'] };
   if (path === '/api/doctor/queue') return { date: '2026-12-02', appointments: [], safety: {} };
+  if (path === '/api/doctor/alerts') return { patients: [], unsigned: [], forms: [] };
+  if (path === '/api/doctor/drugs') return { labelsUpdated: '2026-12-25', total: 200, close: false, drugs: [] };
   if (path === '/api/doctor/availability') return { workDays: 127, workStart: '09:00', workEnd: '17:00', breakStart: '13:00', breakEnd: '13:30', room: 'Room 1', needMoving: 0 };
   if (path === '/api/doctor/follow-ups') return { drafts: [], plannedTreatments: [] };
   if (path === '/api/reception/follow-ups') return { unlinkedBookings: [], rebook: [], referrals: [], schedule: { needsMoving: [], nextVisits: [], notClosed: [], waitlist: [] } };
@@ -101,6 +107,15 @@ function defaults(method: string, path: string): unknown {
   if (path === '/api/portal/profile') return { id: 'p1', code: 'P-1001', fullName: 'Maya Hassan', dateOfBirth: '1997-06-14', phone: '01000000101', email: 'maya@example.test' };
   if (path.startsWith('/api/doctor/patients/') && path.endsWith('/timeline')) return { events: [], truncated: false, counts: {} };
   if (path.startsWith('/api/doctor/patients/') && path.endsWith('/perio')) return { exams: [] };
+  if (/^\/api\/patients\/[^/]+\/forms$/.test(path)) return { hasPortal: true, emailsOn: true, forms: [] };
+  if (path === '/api/messages/count') return { waiting: 0 };
+  if (path === '/api/portal/messages') return { doctors: [], threads: [] };
+  if (path === '/api/portal/waiting') return { messages: 0, forms: 0 };
+  if (path === '/api/portal/forms') return { toDo: [], done: [] };
+  if (path === '/api/chairs') return { chairs: [], doctors: [] };
+  if (path === '/api/services') return services.map((s, i) => ({ ...s, active: true, sortOrder: i }));
+  if (path === '/api/auth/staff/two-step') return { available: true, enabled: false, enabledAt: null, required: false, recoveryCodesLeft: 0 };
+  if (path === '/api/ops/status') return { version: null, environment: 'Development', databaseMegabytes: 10, lastBackup: null, emailsWaiting: 0, emailsFailed: 0, checks: [] };
   if (path.startsWith('/api/staff')) return [];
   if (path.startsWith('/api/visits/') && path.endsWith('/assistant')) return { available: false, model: 'Local model', notes: [] };
   return [];

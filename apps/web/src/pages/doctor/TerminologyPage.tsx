@@ -115,7 +115,6 @@ export function DoctorTerminologyPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Clinical content"
         title="Clinical terminology"
         subtitle="The lists doctors choose from while documenting. Signed records keep the wording they were written with; terms are hidden, never deleted."
       />

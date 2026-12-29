@@ -59,12 +59,15 @@ function defaultDentition(age: number | undefined, teeth: number[]): Dentition {
   return 'permanent';
 }
 
+/** Stands in for the visit of work that is still open. */
+const OPEN_WORK = 'open-work';
+
 /** Open planned work from earlier visits and accepted plans, drawn as planned (it is not part of this visit's record). */
-export function openWorkEvents(work: { tooth: number | null; procedure: string; source: string }[], date: string): ChartEvent[] {
+export function openWorkEvents(work: { tooth: number | null; procedure: string; source: 'visit' | 'plan' }[], date: string): ChartEvent[] {
   return work.flatMap((w) => {
     const condition = conditionForProcedure(w.procedure);
     if (!condition || w.tooth == null) return [];
-    return [{ tooth: w.tooth, condition, surfaces: '', status: 'planned' as const, label: `${w.procedure} (${w.source})`, date, visitId: w.source }];
+    return [{ tooth: w.tooth, condition, surfaces: '', status: 'planned' as const, label: `${w.procedure} (${w.source === 'plan' ? 'treatment plan' : 'earlier visit'})`, date, visitId: OPEN_WORK }];
   });
 }
 
@@ -95,8 +98,8 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
     () =>
       openWorkEvents(
         [
-          ...visit.openPlannedSteps.map((s) => ({ tooth: s.tooth, procedure: s.procedure, source: 'earlier visit' })),
-          ...(visit.openPlanItems ?? []).map((i) => ({ tooth: i.tooth, procedure: i.procedure, source: 'treatment plan' })),
+          ...visit.openPlannedSteps.map((s) => ({ tooth: s.tooth, procedure: s.procedure, source: 'visit' as const })),
+          ...(visit.openPlanItems ?? []).map((i) => ({ tooth: i.tooth, procedure: i.procedure, source: 'plan' as const })),
         ],
         date,
       ),
@@ -136,27 +139,27 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
             { value: 'primary', label: 'Primary' },
           ]}
         />
-        <Segmented
-          label="Chart view"
-          value={view}
-          onChange={(v) => {
-            if (v === '3d' && !has3d) return;
-            setFailure(undefined);
-            setView(v);
-          }}
-          options={[
-            { value: '3d', label: '3D model' },
-            { value: '2d', label: '2D chart' },
-          ]}
-        />
-      </div>
-      {!readOnly && !voice && (
-        <div>
-          <Button variant="soft" size="sm" icon={<Icon name="mic" size={16} />} onClick={() => setVoice(true)}>
-            Chart by voice
-          </Button>
+        <div className="row">
+          {!readOnly && !voice && (
+            <Button variant="soft" size="sm" icon={<Icon name="mic" size={16} />} onClick={() => setVoice(true)}>
+              Chart by voice
+            </Button>
+          )}
+          <Segmented
+            label="Chart view"
+            value={view}
+            onChange={(v) => {
+              if (v === '3d' && !has3d) return;
+              setFailure(undefined);
+              setView(v);
+            }}
+            options={[
+              { value: '3d', label: '3D model' },
+              { value: '2d', label: '2D chart' },
+            ]}
+          />
         </div>
-      )}
+      </div>
       {!readOnly && voice && (
         <VoiceCharting
           visitId={visit.id}
@@ -188,16 +191,23 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
             {show3d && 'Click a surface to pick it for the entry. '}FDI numbering. Simplified anatomy for documentation, not a diagnostic image.
           </p>
         </div>
-        <div className="stack">
-          <section className="subcard" aria-live="polite">
-            <SelectField
-              label="Selected tooth"
-              value={String(selected)}
-              onChange={(e) => setSelected(Number(e.target.value))}
-              options={dentition === 'primary' ? PRIMARY_OPTIONS : dentition === 'mixed' ? [...PERMANENT_OPTIONS, ...PRIMARY_OPTIONS] : PERMANENT_OPTIONS}
-            />
-            <OnThisTooth tooth={selected} list={state.get(selected) ?? []} />
-            <ToothImages patientId={visit.patient.id} tooth={selected} newTab />
+        <div className="chart-below">
+          <section className="subcard chart-panel" aria-live="polite">
+            <div>
+              <SelectField
+                label="Selected tooth"
+                value={String(selected)}
+                onChange={(e) => setSelected(Number(e.target.value))}
+                options={dentition === 'primary' ? PRIMARY_OPTIONS : dentition === 'mixed' ? [...PERMANENT_OPTIONS, ...PRIMARY_OPTIONS] : PERMANENT_OPTIONS}
+              />
+              <OnThisTooth tooth={selected} list={state.get(selected) ?? []} />
+              <ToothImages patientId={visit.patient.id} tooth={selected} newTab />
+              {!readOnly && (
+                <Button block variant="secondary" disabled={draft.tooth === String(selected)} onClick={() => dispatch({ type: 'set', patch: { tooth: String(selected) } })} style={{ marginTop: 'var(--sp-4)' }}>
+                  {draft.tooth === String(selected) ? 'Used in Diagnosis' : 'Use this tooth in Diagnosis'}
+                </Button>
+              )}
+            </div>
             {!readOnly && (
               <EntryEditor
                 key={selected}
@@ -207,11 +217,6 @@ export function ChartStep({ draft, dispatch, visit, catalog, readOnly }: StepPro
                 surfaceHint={surfaceHint?.tooth === selected ? surfaceHint : undefined}
                 onHintUsed={() => setSurfaceHint(null)}
               />
-            )}
-            {!readOnly && (
-              <Button block variant="secondary" disabled={draft.tooth === String(selected)} onClick={() => dispatch({ type: 'set', patch: { tooth: String(selected) } })} style={{ marginTop: 'var(--sp-2)' }}>
-                {draft.tooth === String(selected) ? 'Used in Diagnosis' : 'Use this tooth in Diagnosis'}
-              </Button>
             )}
           </section>
           <TodayList draft={draft} dispatch={dispatch} readOnly={readOnly} procedures={labels(catalog.procedure)} onPick={setSelected} />
@@ -232,7 +237,7 @@ function OnThisTooth({ tooth, list }: { tooth: number; list: ActiveCondition[] }
             <li key={i}>
               <span className={cx('chart-chip', `chart-chip--${a.status}`, `chart-chip--${conditionDef(a.condition)?.mark ?? 'note'}`)} aria-hidden="true" />
               <span className="chart-now__text">{activeText(tooth, a)}</span>
-              <span className="chart-now__meta">{a.draft ? <Badge tone="info">Today</Badge> : a.visitId === 'earlier visit' || a.visitId === 'treatment plan' ? 'open work' : `since ${formatDate(a.since)}`}</span>
+              <span className="chart-now__meta">{a.draft ? <Badge tone="info">Today</Badge> : a.visitId === OPEN_WORK ? 'open work' : `since ${formatDate(a.since)}`}</span>
             </li>
           ))}
         </ul>
@@ -403,7 +408,7 @@ function TodayList({
 }: Pick<StepProps, 'draft' | 'dispatch' | 'readOnly'> & { procedures: string[]; onPick: (tooth: number) => void }) {
   const procedureFor = (condition?: string) => procedures.find((p) => conditionForProcedure(p) === condition);
   return (
-    <section className="subcard">
+    <section className="subcard chart-today">
       <h3>Recorded this visit ({draft.toothFindings.length})</h3>
       {draft.toothFindings.length ? (
         <ul className="list list--boxed">

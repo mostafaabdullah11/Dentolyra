@@ -40,6 +40,10 @@ public sealed class Notices(IServiceScopeFactory scopes, IConfiguration config, 
     public static void Queue(ClinicDbContext db, Appointment a, string kind, DateTimeOffset now) =>
         db.AppointmentNotices.Add(new AppointmentNotice { AppointmentId = a.Id, Kind = kind, StartsAt = a.StartsAt, DueAt = now });
 
+    /// <summary>"Something is waiting for you in the portal", added to the caller's transaction.</summary>
+    public static void QueuePortal(ClinicDbContext db, Guid patientId, string kind, Guid targetId, DateTimeOffset now) =>
+        db.PortalNotices.Add(new PortalNotice { PatientId = patientId, Kind = kind, TargetId = targetId, DueAt = now });
+
     /// <summary>Queues what has become due and sends it. Returns how many emails were sent.</summary>
     public static async Task<int> RunOnceAsync(ClinicDbContext db, ClinicTime time, IEmailSender email, CancellationToken ct = default)
     {
@@ -76,8 +80,47 @@ public sealed class Notices(IServiceScopeFactory scopes, IConfiguration config, 
         }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        return sent + await SendPortalAsync(db, now, email, ct);
+    }
+
+    /// <summary>Only to accounts that switched clinic updates on. Nothing is sent when the person has already seen it.</summary>
+    private static async Task<int> SendPortalAsync(ClinicDbContext db, DateTimeOffset now, IEmailSender email, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var due = await db.PortalNotices.FromSqlInterpolated($"""
+            SELECT * FROM clinic."PortalNotices"
+            WHERE "SentAt" IS NULL AND "SkippedReason" IS NULL AND "Attempts" < {MaxAttempts} AND "DueAt" <= {now}
+            ORDER BY "DueAt", "Id" LIMIT 50 FOR UPDATE SKIP LOCKED
+            """).ToListAsync(ct);
+        var sent = 0;
+        foreach (var n in due)
+        {
+            var open = n.Kind == PortalNoticeKind.Message
+                ? await db.MessageThreads.AnyAsync(t => t.Id == n.TargetId && (t.PatientReadAt == null || t.PatientReadAt < t.LastMessageAt), ct)
+                : await db.PatientForms.AnyAsync(f => f.PatientId == n.PatientId && f.SubmittedAt == null && f.CancelledAt == null, ct);
+            if (!open) { n.SkippedReason = "Already seen"; continue; }
+            var to = await db.PortalAccounts.Where(p => p.ClinicUpdates
+                && db.PortalLinks.Any(l => l.PortalAccountId == p.Id && l.PatientId == n.PatientId && l.RevokedAt == null && (l.EndsAt == null || l.EndsAt > now))).Select(p => p.Email).ToListAsync(ct);
+            if (to.Count == 0) { n.SkippedReason = "No recipient who agreed"; continue; }
+            try
+            {
+                foreach (var address in to) await email.SendAsync(address, PortalSubject, PortalBody);
+                n.SentAt = now;
+                sent++;
+            }
+            catch (EmailDeliveryException)
+            {
+                n.Attempts++;
+                n.DueAt = now.AddMinutes(Math.Pow(4, n.Attempts));
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return sent;
     }
+
+    public const string PortalSubject = "Something is waiting for you in the Dental Clinic portal";
+    public const string PortalBody = "There is a new message or a form for you.\n\nSign in to the patient portal with this email address to see it. For your privacy, this email does not say what it is about.\n\nYou receive this because clinic updates are on in your portal profile. You can switch them off there.";
 
     private static async Task QueueDueAsync(ClinicDbContext db, DateTimeOffset now, CancellationToken ct)
     {
@@ -110,13 +153,13 @@ public sealed class Notices(IServiceScopeFactory scopes, IConfiguration config, 
     };
 
     /// <summary>
-    /// Verified portal accounts linked to the patient that agreed to reminders, plus the address the person verified when
-    /// booking online. An account that switched reminders off gets no reminder or recall at all.
+    /// Verified portal accounts linked to the patient that agreed to reminders, plus the email given with the booking
+    /// (online: optional and not verified). An account that switched reminders off gets no reminder or recall at all.
     /// </summary>
     private static async Task<List<string>> RecipientsAsync(ClinicDbContext db, string kind, Appointment a, CancellationToken ct)
     {
         var to = a.PatientId is null ? [] : await db.PortalAccounts
-            .Where(p => p.AppointmentReminders && db.PortalLinks.Any(l => l.PortalAccountId == p.Id && l.PatientId == a.PatientId && l.RevokedAt == null))
+            .Where(p => p.AppointmentReminders && db.PortalLinks.Any(l => l.PortalAccountId == p.Id && l.PatientId == a.PatientId && l.RevokedAt == null && (l.EndsAt == null || l.EndsAt > DateTimeOffset.UtcNow)))
             .Select(p => p.Email).ToListAsync(ct);
         if (kind != NoticeKind.Recall && a.ContactEmail is { Length: > 0 } contact && !to.Contains(contact))
         {

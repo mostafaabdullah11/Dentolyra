@@ -10,12 +10,13 @@ import { Dialog } from '../../components/ui/Dialog';
 import { CheckboxField, SelectField, TextField } from '../../components/ui/Field';
 import { Async } from '../../components/ui/States';
 import { useToast } from '../../components/ui/Toast';
+import { comma } from '../../i18n/language';
 
 const CLINIC = 'clinic';
 
 export function timeOffLabel(o: TimeOff) {
   const days = o.from === o.to ? formatDay(o.from) : `${formatDay(o.from)} – ${formatDay(o.to)}`;
-  return o.fromTime && o.toTime ? `${days}, ${formatTime(o.fromTime)} – ${formatTime(o.toTime)}` : days;
+  return o.fromTime && o.toTime ? `${days}${comma()}${formatTime(o.fromTime)} – ${formatTime(o.toTime)}` : days;
 }
 
 /** Time off that covers (part of) a day for a doctor; clinic closures count for everyone. */

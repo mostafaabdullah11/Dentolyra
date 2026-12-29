@@ -2,17 +2,19 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { recordQuestionApi, type RecordAnswer, type RecordFact } from '../../data/endpoints';
 import { errorMessage } from '../../lib/api';
+import { EntrySource } from '../../components/domain/EntrySource';
 import { Button } from '../../components/ui/Button';
 import { Alert, Badge, Card, type Tone } from '../../components/ui/Display';
 import { TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { useAuth } from '../../auth/AuthContext';
+import { known } from '../../i18n/text';
 
 const EXAMPLES = ['What allergies does this patient have?', 'What happened during the previous visits?', 'Which teeth have been treated?', 'What treatments are planned?', 'What has changed since the last appointment?', 'What information is missing?'];
 
 const KIND: Record<RecordFact['kind'], { label: string; tone: Tone }> = {
   current: { label: 'Current', tone: 'success' },
-  past: { label: 'Past', tone: 'neutral' },
+  past: { label: 'In the past', tone: 'neutral' },
   planned: { label: 'Planned', tone: 'sky' },
   missing: { label: 'Not documented', tone: 'warning' },
   conflict: { label: 'Entries disagree', tone: 'danger' },
@@ -121,7 +123,7 @@ export function AskRecord({ patientId }: { patientId: string }) {
               <p>
                 {answer.answer.map((s) => (
                   <span key={s.text}>
-                    {s.text}
+                    {known(s.text)}
                     {s.sources.map((n) => (
                       <Citation key={n} fact={answer.facts[n - 1]} />
                     ))}{' '}
@@ -141,10 +143,10 @@ export function AskRecord({ patientId }: { patientId: string }) {
               </Button>
             </div>
           )}
-          {answer.problem && <p className="field__hint">{answer.problem}</p>}
+          {answer.problem && <p className="field__hint">{known(answer.problem)}</p>}
           {!searching && answer.notes.map((n) => (
             <Alert key={n} tone={n.startsWith('These answers') || n.startsWith('This only') ? 'warning' : 'info'}>
-              <span dir="auto">{n}</span>
+              <span dir="auto">{known(n)}</span>
             </Alert>
           ))}
           {answer.suggested && (
@@ -158,15 +160,9 @@ export function AskRecord({ patientId }: { patientId: string }) {
                 <li key={f.number} className={`ask__fact ask__fact--${f.kind}`}>
                   <span className="ask__number">{f.number}</span>
                   <div>
-                    <span dir="auto">{f.text}</span>
+                    <span dir="auto">{known(f.text)}</span>
                     <p className="field__hint">
-                      {[f.date, f.link ? null : f.source].filter(Boolean).join(' · ')}
-                      {f.link && (
-                        <>
-                          {f.date && ' · '}
-                          <Link to={f.link}>{f.source}</Link>
-                        </>
-                      )}
+                      <EntrySource date={f.date} source={f.source} link={f.link} />
                     </p>
                   </div>
                   <Badge tone={KIND[f.kind].tone} dot={false}>
@@ -187,7 +183,7 @@ const covered = (a: RecordAnswer) => new Set(a.answer.flatMap((s) => s.sources))
 
 function Citation({ fact }: { fact: RecordFact | undefined }) {
   if (!fact) return null;
-  const label = `Source ${fact.number}: ${fact.source}`;
+  const label = `Source ${fact.number}: ${known(fact.source)}`;
   return fact.link ? (
     <Link className="ask__cite" to={fact.link} title={label} aria-label={label}>
       {fact.number}
