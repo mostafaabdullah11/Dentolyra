@@ -1,3 +1,4 @@
+import { ScrollRegion } from '../../components/ui/ScrollRegion';
 import { Fragment, useId, useRef, type KeyboardEvent } from 'react';
 import { known } from '../../i18n/text';
 import { cx } from '../ui/Button';
@@ -158,7 +159,8 @@ export function ToothChart({
         <span>Patient's right</span>
         <span>Patient's left</span>
       </div>
-      <div
+      <ScrollRegion
+        guide={<>Scroll sideways to see all teeth.</>}
         className={cx('odo__grid', dentition === 'primary' && 'odo__grid--primary')}
         role="grid"
         aria-label={`${label ? `${label}: ` : ''}${name} dental chart, FDI numbering. Use arrow keys to move between teeth.`}
@@ -169,7 +171,7 @@ export function ToothChart({
             {renderRow(row, i)}
           </Fragment>
         ))}
-      </div>
+      </ScrollRegion>
       {showKey && <ChartKey hatchId={hatchId} />}
     </div>
   );

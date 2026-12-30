@@ -83,7 +83,7 @@ export function ChartOverTime({ data, patientId }: { data: PatientChart; patient
     return <EmptyState compact bare icon="file" title="No charted teeth yet" body="Chart entries appear here once a visit with a dental chart is signed." />;
 
   const dateLabel = (i: number) => `Visit ${i + 1} · ${formatDate(dates[i]!.date)}${dates[i]!.doctor ? ` · ${dates[i]!.doctor}` : ''}`;
-  const options = dates.map((_, i) => ({ value: String(i), label: dateLabel(i) }));
+  const options = dates.map((d, i) => ({ value: String(i), label: `Visit ${i + 1} · ${formatDate(d.date)}` }));
 
   return (
     <div className="stack">

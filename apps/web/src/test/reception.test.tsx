@@ -42,8 +42,10 @@ describe('waiting queue rules', () => {
     expect(waitLine(w, [w], now)).toBe('Next · waiting 45 min · came 15 min late');
     const fresh = a('y', '10:00', { status: 'CheckedIn', checkedInAt: at('10:00') });
     expect(waitLine(fresh, [fresh], now)).toBe('Next · waiting under 1 min'); // not "waiting 0 min"
-    expect(waitLine(a('z', '10:00', { status: 'WithDoctor', checkedInAt: at('09:55'), withDoctorAt: at('10:00') }), [], now)).toBe('Just started');
-    expect(waitLine(a('z', '09:30', { status: 'WithDoctor', checkedInAt: at('09:25'), withDoctorAt: at('09:35') }), [], now)).toBe('For 25 min');
+    expect(waitLine(a('z', '10:00', { status: 'WithDoctor', checkedInAt: at('09:55'), withDoctorAt: at('10:00') }), [], now)).toBe('Just sent to doctor');
+    const sent = a('z', '09:30', { status: 'WithDoctor', checkedInAt: at('09:25'), withDoctorAt: at('09:35') });
+    expect(waitLine(sent, [], now)).toBe('Sent to doctor 25 min ago');
+    expect(waitLine({ ...sent, visitStatus: 'Draft' }, [], now)).toBe('For 25 min');
     expect(waitLine(appt({ date: '2026-12-01', startsAt: '2026-12-01T07:00:00Z' }), [], now)).toBe('');
   });
 
@@ -151,6 +153,37 @@ describe('booking and time off', () => {
     expect(await within(dialog).findByRole('radio', { name: /11:00/ })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm appointment' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ doctorId: 'd1', serviceId: 's2', date: day, time: '11:00' }));
+  });
+
+  it('always shows whom the visit is for, also in a clinic with more patients than the list holds', async () => {
+    const person = (id: string, fullName: string) => ({ patient: { id, code: `P-${id}`, fullName, dateOfBirth: null, phone: '01000000101', email: null }, lastBooking: null });
+    const all = [...Array.from({ length: 60 }, (_, i) => person(`a${i}`, `Aya Number ${i}`)), person('z1', 'Zeinab Last')];
+    const { calls } = mockApi({
+      // Like the server: the first fifty names, or one patient by id.
+      'GET /api/patients': (url: URL) => {
+        const q = (url.searchParams.get('q') ?? '').toLowerCase();
+        return all.filter((r) => r.patient.id === q || r.patient.fullName.toLowerCase().includes(q)).slice(0, 50);
+      },
+      'GET /api/public/slots': (url: URL) => ({ date: url.searchParams.get('date'), times: ['11:00'], next: [] }),
+      'POST /api/appointments': () => jsonResponse(appt(), 201),
+    });
+    renderApp('/reception/patients', fakeSession('Reception'));
+    await userEvent.type(await screen.findByLabelText('Search patients'), 'zein');
+    await userEvent.click(await screen.findByRole('button', { name: 'Book for Zeinab Last' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Book an appointment' });
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Patient/)).toHaveDisplayValue(/Zeinab Last/));
+    // Looking for somebody else does not hide the chosen one.
+    await userEvent.type(within(dialog).getByLabelText('Find patient'), 'Number 57');
+    await within(dialog).findByRole('option', { name: /Aya Number 57/ });
+    expect(within(dialog).getByLabelText(/^Patient/)).toHaveDisplayValue(/Zeinab Last/);
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Patient/), 'a57');
+    await userEvent.clear(within(dialog).getByLabelText('Find patient'));
+    await within(dialog).findByRole('option', { name: /Aya Number 1 / });
+    expect(within(dialog).getByLabelText(/^Patient/)).toHaveDisplayValue(/Aya Number 57/);
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Doctor/), 'd1');
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /11:00/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm appointment' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ patientId: 'a57', doctorId: 'd1' }));
   });
 
   it('Reception closes the clinic for a day and is told how many bookings need a new time', async () => {
@@ -272,5 +305,23 @@ describe('patient portal', () => {
     expect(await screen.findByText(/Reception knows you are here\. Please take a seat/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'I’m here' })).not.toBeInTheDocument();
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('greets a parent by their own name and says which child each thing is about', async () => {
+    const child = (patientId: string, fullName: string) => ({ patientId, fullName, code: 'P-1001', relationship: 'Parent', personName: 'Heba Samir Nassar' });
+    const next = { id: 'a1', reference: 'A-TEST01', date: addDays(todayIso(), 3), time: '16:00', status: 'Confirmed', doctorId: 'd1', doctorName: 'Dr. Mariam Nabil', serviceId: 's1', serviceName: 'Paediatric dentistry', patientId: 'p2', patientName: 'Yassin Tarek Nassar', linked: true, durationMinutes: 30, arrivalReported: false, canReportArrival: false };
+    mockApi({
+      'GET /api/portal/me': { email: 'heba@example.test', links: [child('p1', 'Jana Tarek Nassar'), child('p2', 'Yassin Tarek Nassar')], preferences: { appointmentReminders: true, clinicUpdates: true, consentUpdatedAt: null } },
+      'GET /api/portal/appointments': [next],
+    });
+    const { unmount } = renderApp('/patient', fakeSession('Patient'));
+    expect(await screen.findByRole('heading', { level: 1, name: /^Good \w+, Heba$/ })).toBeInTheDocument();
+    expect(await screen.findByText(/Paediatric dentistry\s*· for Yassin Tarek Nassar/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Care progress · Jana Tarek Nassar' })).toBeInTheDocument();
+    unmount();
+    // The choice of the record names the children only: "Jana (parent)" would call the child the parent.
+    renderApp('/patient/bills', fakeSession('Patient'));
+    const choice = await screen.findByLabelText('Viewing records for');
+    expect(within(choice).getAllByRole('option').map((o) => o.textContent)).toEqual(['Jana Tarek Nassar', 'Yassin Tarek Nassar']);
   });
 });

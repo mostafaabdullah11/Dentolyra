@@ -29,7 +29,7 @@ export function ForbiddenPage() {
       <EmptyState
         icon="lock"
         title="This area is not available to your role"
-        body="Each Dental Clinic role only sees what it needs. If you believe this is a mistake, contact the clinic."
+        body="Each Dentolyra role only sees what it needs. If you believe this is a mistake, contact the clinic."
         action={
           <Link className={buttonClass('primary')} to={session ? homeFor(session.user.role) : '/sign-in'}>
             {session ? 'Back to my workspace' : 'Sign in'}

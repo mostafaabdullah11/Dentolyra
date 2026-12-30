@@ -39,7 +39,7 @@ function Records({ patientId, records, forms }: { patientId: string; records: Sp
   const shown = records.filter((r) => filter === 'all' || r.specialty === filter);
   // A link from the follow-up list points at one record.
   useEffect(() => {
-    if (target) document.getElementById(`record-${target}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    if (target) document.getElementById(`record-${target}`)?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }, [target]);
   return (
     <div className="stack">

@@ -13,6 +13,7 @@ public sealed partial class ClinicDbContext
     public DbSet<ThreadMessage> ThreadMessages => Set<ThreadMessage>();
     public DbSet<PortalNotice> PortalNotices => Set<PortalNotice>();
     public DbSet<StaffTwoStep> StaffTwoStep => Set<StaffTwoStep>();
+    public DbSet<MailAccount> MailAccounts => Set<MailAccount>();
     public DbSet<StaffRecoveryCode> StaffRecoveryCodes => Set<StaffRecoveryCode>();
 
     private static void ConfigurePatientServices(ModelBuilder b)
@@ -108,6 +109,13 @@ public sealed partial class ClinicDbContext
         {
             e.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.StaffId).OnDelete(keep);
             e.Property(x => x.CodeHash).HasMaxLength(64);
+        });
+        b.Entity<MailAccount>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Address).HasMaxLength(200);
+            e.Property(x => x.SealedPassword).HasMaxLength(300);
+            e.ToTable("MailAccounts", t => t.HasCheckConstraint("ck_mail_accounts_one_row", $"\"Id\" = '{MailAccount.SingleId}'"));
         });
     }
 }

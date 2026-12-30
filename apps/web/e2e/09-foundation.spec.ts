@@ -98,6 +98,11 @@ test('reception corrects a misspelt name with a documented reason', async ({ pag
   await page.getByLabel('Search patients').fill(patient.code);
   await page.getByRole('button', { name: `View ${patient.fullName}` }).click();
   const dialog = page.getByRole('dialog', { name: 'Patient profile' });
+  // Who this is stands at the top in full, however long the window is (it was once squashed to a line on a short screen).
+  await page.setViewportSize({ width: 1366, height: 640 });
+  await expect(dialog.getByRole('button', { name: 'Correct name or date of birth' })).toBeVisible();
+  expect((await dialog.locator('.summary').first().boundingBox())!.height).toBeGreaterThan(100);
+  await page.setViewportSize({ width: 1366, height: 900 });
   await dialog.getByRole('button', { name: 'Correct name or date of birth' }).click();
   await dialog.getByLabel('Full name').fill(corrected);
   await dialog.getByLabel('Reason for correction').fill('Spelling checked against national ID card');

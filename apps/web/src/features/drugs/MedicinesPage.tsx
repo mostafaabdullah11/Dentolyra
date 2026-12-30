@@ -39,6 +39,7 @@ export function MedicinesPage() {
   const drug = params.get('drug');
   const patientId = params.get('patient');
   const [medicines, setMedicines] = useState<string[]>([]);
+  const [addError, setAddError] = useState<string>();
   const go = (change: Record<string, string | null>) =>
     setParams((p) => {
       const next = new URLSearchParams(p);
@@ -49,8 +50,15 @@ export function MedicinesPage() {
       return next;
     });
   const add = (typed: string) => {
-    const name = typed.trim().slice(0, 160).trim();
-    if (name) setMedicines((list) => unique([...list, name]).slice(0, MAX));
+    const name = typed.trim();
+    if (!name) return false;
+    if (name.length > 160 || medicines.length >= MAX) {
+      setAddError(name.length > 160 ? known('Name too long. Enter up to 160 characters per medicine.') : known('Remove a medicine before adding another.'));
+      return false;
+    }
+    setAddError(undefined);
+    setMedicines((list) => unique([...list, name]));
+    return true;
   };
 
   return (
@@ -71,7 +79,7 @@ export function MedicinesPage() {
         }
       />
       {tab === 'check' ? (
-        <CheckTab medicines={medicines} setMedicines={setMedicines} add={add} patientId={patientId} setPatient={(id) => go({ patient: id })} openDrug={(id) => go({ tab: 'lookup', drug: id })} />
+        <CheckTab medicines={medicines} setMedicines={setMedicines} add={add} addError={addError} clearError={() => setAddError(undefined)} patientId={patientId} setPatient={(id) => go({ patient: id })} openDrug={(id) => go({ tab: 'lookup', drug: id })} />
       ) : (
         <LookupTab
           id={drug}
@@ -91,25 +99,30 @@ function CheckTab({
   medicines,
   setMedicines,
   add,
+  addError,
+  clearError,
   patientId,
   setPatient,
   openDrug,
 }: {
   medicines: string[];
   setMedicines: (update: (list: string[]) => string[]) => void;
-  add: (name: string) => void;
+  add: (name: string) => boolean;
+  addError?: string;
+  clearError: () => void;
   patientId: string | null;
   setPatient: (id: string | null) => void;
   openDrug: (id: string) => void;
 }) {
   const [text, setText] = useState('');
-  const enough = medicines.length > 1 || !!patientId;
   const asked = JSON.stringify([medicines, patientId]);
   const check = useAsync(async () => ({ asked, answer: medicines.length || patientId ? await drugApi.check(medicines, patientId ?? undefined) : null }), [asked], { keepPrevious: true });
   // The previous answer may stay on the screen while the next one loads, but never the answer about another patient.
   const answer = check.data?.answer;
   const data = answer && (answer.patient?.id ?? null) === patientId ? answer : null;
   const current = check.data?.asked === asked;
+  // One line can name separate products. Always surface the current server findings.
+  const enough = medicines.length > 1 || !!patientId || (current && !!data?.alerts.length);
   const drugOf = (name: string) => data?.medicines.find((m) => m.name === name);
 
   return (
@@ -120,10 +133,13 @@ function CheckTab({
             label="Add a medicine"
             hint="Generic or brand name, for example Augmentin or warfarin. Press Enter to add it."
             value={text}
-            onChange={setText}
+            error={addError}
+            onChange={(value) => {
+              clearError();
+              setText(value);
+            }}
             onPick={(name) => {
-              add(name);
-              setText('');
+              if (add(name)) setText('');
             }}
           />
           {medicines.length > 0 && (
@@ -145,7 +161,7 @@ function CheckTab({
                         {hit.byGroup ? 'Details' : 'Label'}
                       </Button>
                     )}
-                    <button type="button" className="icon-btn icon-btn--sm" aria-label={`Remove ${m}`} onClick={() => setMedicines((list) => list.filter((x) => x !== m))}>
+                    <button type="button" className="icon-btn icon-btn--sm" aria-label={`Remove ${m}`} onClick={() => { clearError(); setMedicines((list) => list.filter((x) => x !== m)); }}>
                       <Icon name="close" size={16} />
                     </button>
                   </li>
@@ -199,8 +215,9 @@ function CheckResult({ data }: { data: DrugCheck }) {
   const byGroup = all.filter((m) => m.byGroup).map((m) => m.name);
   // Never a green answer for a medicine that nobody compared.
   const unread = !high && !caution && unknown.length > 0;
-  const compared = all.length - unknown.length > 1 || (!!data.patient && data.medicines.some((m) => m.drug));
-  const tone = high ? 'high' : caution || unread ? 'caution' : 'clear';
+  const compared = all.length - unknown.length > 1 || data.alerts.some((a) => a.code.startsWith('interaction:'));
+  const limited = !compared || byGroup.length > 0;
+  const tone = high ? 'high' : caution || unread || limited ? 'caution' : 'clear';
   return (
     <>
       <div className={`verdict verdict--${tone}`} role="status">
@@ -217,7 +234,7 @@ function CheckResult({ data }: { data: DrugCheck }) {
                   ? 'One point to consider'
                   : caution
                     ? `${caution} points to consider`
-                    : unread
+                    : unread || limited
                       ? 'Not everything was checked'
                       : 'No serious interaction found'}
           </strong>
@@ -229,11 +246,11 @@ function CheckResult({ data }: { data: DrugCheck }) {
                 : 'Between medicines that the patient already takes: speak to the doctor who prescribed them.'
               : caution
                 ? 'Usually manageable: read what to watch for.'
-                : unread
-                  ? compared
+                : !compared
+                  ? 'Nothing could be compared yet.'
+                  : unread
                     ? 'For the rest, nothing serious was found. This is not proof of safety.'
-                    : 'Nothing could be compared yet.'
-                  : 'This is not proof that the combination is safe. Doses, kidney and liver function are not checked.'}
+                    : 'This is not proof that the combination is safe. Doses, kidney and liver function are not checked.'}
           </p>
         </div>
       </div>
@@ -255,19 +272,20 @@ function CheckResult({ data }: { data: DrugCheck }) {
 
 function PatientChoice({ patient, patientId, onChange }: { patient: DrugCheck['patient']; patientId: string | null; onChange: (id: string | null) => void }) {
   const [term, setTerm] = useState('');
-  const [found, setFound] = useState<PatientSummary[]>();
+  const [results, setResults] = useState<{ term: string; patients: PatientSummary[] }>();
   const [error, setError] = useState<string>();
   const text = term.trim();
+  const found = results?.term === text ? results.patients : undefined;
   useEffect(() => {
     if (text.length < 2) {
-      setFound(undefined);
+      setResults(undefined);
       setError(undefined);
       return;
     }
     let current = true;
     const timer = window.setTimeout(() => {
       clinicalApi.patients(text).then(
-        (r) => current && (setFound(r.slice(0, 6).map((x) => x.patient)), setError(undefined)),
+        (r) => current && (setResults({ term: text, patients: r.slice(0, 6).map((x) => x.patient) }), setError(undefined)),
         (e) => current && setError(errorMessage(e)),
       );
     }, 200);
@@ -346,14 +364,15 @@ function LookupTab({ id, open, check }: { id: string | null; open: (id: string |
     const timer = window.setTimeout(() => setQuery(term.trim()), 160);
     return () => window.clearTimeout(timer);
   }, [term]);
-  const list = useAsync(() => drugApi.search(query.length < 2 ? '' : query), [query.length < 2 ? '' : query], { keepPrevious: true });
+  const search = query.length < 2 ? '' : query;
+  const list = useAsync(() => drugApi.search(search), [search]);
   return (
     <div className="medicines medicines--lookup" data-open={id ? 'true' : undefined}>
       <Card className="medicines__list" padded={false}>
         <div className="medicines__search">
           <SearchField label="Medicine" value={term} onChange={setTerm} placeholder="Generic or brand name" />
         </div>
-        <Async state={list} loadingLabel="Loading medicines" rows={4}>
+        <Async state={query !== term.trim() ? { status: 'loading', reload: list.reload } : list} loadingLabel="Loading medicines" rows={4}>
           {(r) =>
             r.drugs.length ? (
               <>

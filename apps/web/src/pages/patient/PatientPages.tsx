@@ -1,4 +1,4 @@
-import { known, listOf, t } from '../../i18n/text';
+import { listOf, t } from '../../i18n/text';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { addDays, formatDate, formatLongDate, formatTime, greeting, todayIso } from '../../data/dates';
@@ -10,6 +10,7 @@ import { saveCalendarFile } from '../../lib/calendarFile';
 import { useAsync } from '../../lib/useAsync';
 import { Avatar } from '../../components/ui/Avatar';
 import { LogoMark } from '../../components/ui/Logo';
+import { ClinicContacts } from '../../components/domain/ClinicContacts';
 import { StatusBadge } from '../../components/domain/StatusBadge';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { RadioChips, Segmented } from '../../components/ui/Choice';
@@ -92,7 +93,7 @@ export function PatientSwitcher({ me, value, onChange }: { me: Me; value?: strin
       label="Viewing records for"
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value)}
-      options={me.links.map((l) => ({ value: l.patientId, label: `${l.fullName}${l.relationship === 'Self' ? '' : ` (${known(l.relationship).toLowerCase()})`}` }))}
+      options={me.links.map((l) => ({ value: l.patientId, label: l.relationship === 'Self' ? t('{0} (you)', l.fullName) : l.fullName }))}
     />
   );
 }
@@ -117,17 +118,20 @@ export function PatientOverviewPage() {
   const appts = useAsync(() => portalApi.appointments(), [], { keepPrevious: true });
   const { link } = useLinkedPatient(me.data);
   const care = useAsync(() => (link ? portalApi.care(link.patientId) : Promise.resolve(null)), [link?.patientId]);
-  const waiting = useWaiting('Patient');
+  const { counts: waiting } = useWaiting('Patient');
   const forms = waiting['/patient/forms'] ?? 0;
   const messages = waiting['/patient/messages'] ?? 0;
 
   return (
     <Async state={me} rows={4}>
       {(account) => {
-        const name = link?.fullName.split(' ')[0];
+        // A parent is greeted by their own name, as checked at the desk, not by the child's.
+        const person = account.links.find((l) => l.relationship === 'Self')?.fullName ?? account.links.find((l) => l.personName)?.personName;
+        const name = person?.split(' ')[0];
+        const several = account.links.length > 1;
         return (
           <>
-            <PageHeader title={greeting() + (name ? comma() + name : '')} subtitle="Here is what is coming up in your dental care." actions={<BookButton />} />
+            <PageHeader title={greeting() + (name ? comma() + name : '')} subtitle="Here is what is coming up in your dental care." actions={appts.status === 'error' ? <BookButton /> : undefined} />
             {!account.links.length && (
               <div className="preview-notice">
                 <Alert tone="info" icon="shield" title="Account not linked to a patient record">
@@ -153,11 +157,6 @@ export function PatientOverviewPage() {
                 const done = steps.filter((s) => s.status === 'Completed').length;
                 return (
                   <>
-                    <div className="stats">
-                      <StatCard label="Upcoming appointments" value={upcoming.length} hint="Your next visits" icon="calendar" />
-                      <StatCard label="Completed visits" value={list.filter((a) => a.status === 'Completed').length} hint="Visit history" icon="check" />
-                      <StatCard label="Care plan" value={account.links.length ? t('{0} of {1}', done, steps.length) : '—'} hint="Steps your dentist shared" icon="clipboard" />
-                    </div>
                     <div className="grid-main">
                       <div className="stack">
                         {next ? (
@@ -177,6 +176,7 @@ export function PatientOverviewPage() {
                               <span>
                                 <strong>{next.doctorName}</strong>
                                 {next.serviceName}
+                                {several && next.patientName ? ` · for ${next.patientName}` : ''}
                               </span>
                             </p>
                             <div className="next-visit__foot">
@@ -186,6 +186,9 @@ export function PatientOverviewPage() {
                               </Link>
                               <span>Ref {next.reference}</span>
                               <Arrived a={next} />
+                              <Link className="btn btn--on-night btn--sm book-later" to="/patient/book">
+                                <Icon name="plus" size={16} /> Book a visit
+                              </Link>
                             </div>
                           </section>
                         ) : (
@@ -193,9 +196,14 @@ export function PatientOverviewPage() {
                             <EmptyState compact bare icon="calendar" title="No upcoming appointments" body="Book a visit when you are ready." action={<BookButton />} />
                           </Card>
                         )}
+                        <div className="stats">
+                          <StatCard label="Upcoming appointments" value={upcoming.length} hint="Your next visits" icon="calendar" />
+                          <StatCard label="Completed visits" value={list.filter((a) => a.status === 'Completed').length} hint="Visit history" icon="check" />
+                          <StatCard label="Care plan" value={account.links.length ? t('{0} of {1}', done, steps.length) : '—'} hint="Steps your dentist shared" icon="clipboard" />
+                        </div>
                         {account.links.length > 0 && (
                           <Card
-                            title="Care progress"
+                            title={several && link ? `Care progress · ${link.fullName}` : 'Care progress'}
                             subtitle="Treatment information your dentist has shared."
                             actions={
                               <Link className="btn btn--link btn--sm" to="/patient/care-plan">
@@ -332,6 +340,7 @@ export function PatientAppointmentsPage() {
       <p className="field__hint" style={{ marginTop: 'var(--sp-3)' }}>
         Online changes are possible until the appointment starts. For anything else, please call the clinic.
       </p>
+      <ClinicContacts />
       {dialog?.kind === 'reschedule' && <RescheduleDialog appointment={dialog.appointment} onClose={() => setDialog(null)} onDone={changed} />}
       {dialog?.kind === 'cancel' && <CancelDialog appointment={dialog.appointment} onClose={() => setDialog(null)} onDone={changed} />}
     </>
@@ -585,7 +594,7 @@ export function PatientPrescriptionsPage() {
       {open && (
         <Dialog open onClose={() => setOpen(null)} title={open.medication} description={`${formatDate(open.date)} · ${open.doctorName}`} footer={<Button variant="secondary" onClick={() => setOpen(null)}>Close</Button>}>
           <Summary items={[{ label: 'Instructions', value: open.instructions }]} />
-          <Alert tone="info">Follow your dentist’s instructions. Contact the clinic if anything is unclear. Synthetic demo content.</Alert>
+          <Alert tone="info">Follow your dentist’s instructions. Contact the clinic if anything is unclear.</Alert>
         </Dialog>
       )}
     </>

@@ -80,7 +80,7 @@ public static class Totp
 
     /// <summary>What an authenticator app reads from the QR code.</summary>
     public static string Uri(byte[] secret, string account) =>
-        $"otpauth://totp/Dental%20Clinic:{System.Uri.EscapeDataString(account)}?secret={ToBase32(secret)}&issuer=Dental%20Clinic";
+        $"otpauth://totp/Dentolyra:{System.Uri.EscapeDataString(account)}?secret={ToBase32(secret)}&issuer=Dentolyra";
 }
 
 public static class Codes

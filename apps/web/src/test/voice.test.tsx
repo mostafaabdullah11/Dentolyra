@@ -173,6 +173,54 @@ describe('voice: charting', () => {
     expect(saved()!.tooth ?? null).toBeNull();
   });
 
+  it('ignores a preview that arrives after the clinician corrects the tooth number', async () => {
+    let finish!: (value: unknown) => void;
+    const delayed = new Promise((resolve) => { finish = resolve; });
+    const result = (tooth: number) => ({
+      commands: [{ tooth, condition: 'caries', surfaces: 'O', status: 'existing', material: null, statusAssumed: false }],
+      notUnderstood: [],
+    });
+    mockApi({
+      'GET /api/visits/v1': visitDetail(),
+      'GET /api/visits/v1/speech': SPEECH,
+      'POST /api/visits/v1/speech/chart-commands': vi.fn().mockReturnValueOnce(delayed).mockReturnValueOnce(result(36)),
+    });
+    renderApp('/doctor/visits/v1/chart', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Chart by voice' }));
+    const panel = within(screen.getByRole('region', { name: 'Voice charting' }));
+    const commands = panel.getByLabelText('Charting commands');
+    const preview = () => userEvent.click(panel.getByRole('button', { name: 'Preview chart entries' }));
+    await userEvent.type(commands, '46 O caries');
+    await preview();
+    await userEvent.clear(commands);
+    await userEvent.type(commands, '36 O caries');
+    await preview();
+    expect(await panel.findByRole('checkbox', { name: /Tooth 36/ })).toBeChecked();
+    await act(async () => { finish(result(46)); });
+    expect(panel.getByRole('checkbox', { name: /Tooth 36/ })).toBeChecked();
+    expect(panel.queryByRole('checkbox', { name: /Tooth 46/ })).toBeNull();
+  });
+
+  it('flags a repeated FDI number for review without adding or changing the proposed teeth', async () => {
+    const entry = { tooth: 46, condition: 'caries', surfaces: 'O', status: 'existing', material: null, statusAssumed: false };
+    const { calls } = mockApi({
+      'GET /api/visits/v1': visitDetail(),
+      'GET /api/visits/v1/speech': SPEECH,
+      'POST /api/visits/v1/speech/chart-commands': { commands: [entry, { ...entry, surfaces: 'M' }], notUnderstood: [] },
+    });
+    renderApp('/doctor/visits/v1/chart', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Chart by voice' }));
+    const panel = within(screen.getByRole('region', { name: 'Voice charting' }));
+    await userEvent.type(panel.getByLabelText('Charting commands'), '46 O caries. 46 M caries.');
+    await userEvent.click(panel.getByRole('button', { name: 'Preview chart entries' }));
+    expect(await panel.findByText(/Multiple entries for the same tooth.*46/)).toBeVisible();
+    const choices = panel.getAllByRole('checkbox', { name: /Tooth 46/ });
+    expect(choices).toHaveLength(2);
+    await userEvent.click(choices[0]!);
+    expect(panel.queryByText(/Multiple entries for the same tooth/)).toBeNull();
+    expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/draft'))).toBe(false);
+  });
+
   it('works without a microphone by typing, and editing the text withdraws an old preview', async () => {
     mockApi({
       'GET /api/visits/v1': visitDetail(),

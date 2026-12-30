@@ -31,7 +31,7 @@ export function VerifyPage() {
   return (
     <div className="public-container section section--tight stack verify" style={{ maxWidth: 760 }}>
       <h1 className="page-header__title">Check a printed document</h1>
-      <p className="muted">Scan the QR code on a Dental Clinic prescription, visit summary, treatment plan or periodontal chart, or type the code printed under it.</p>
+      <p className="muted">Scan the QR code on a Dentolyra prescription, visit summary, treatment plan or periodontal chart, or type the code printed under it.</p>
       <form
         className="row"
         style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}

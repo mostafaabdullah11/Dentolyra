@@ -13,7 +13,7 @@ import { CheckboxField, SelectField, TextField } from '../../components/ui/Field
 import { Async, EmptyState } from '../../components/ui/States';
 import { DataTable } from '../../components/ui/Table';
 import { useToast } from '../../components/ui/Toast';
-import { opsApi, twoStepApi } from '../../data/care';
+import { twoStepApi } from '../../data/care';
 import { passwordProblem } from '../AccountPages';
 import { formatInstant } from '../../data/clinicClock';
 import { locale } from '../../i18n/language';
@@ -363,7 +363,7 @@ function DeactivateDialog({ account, onClose, onSaved }: { account: StaffAccount
 
 /* ---------------- Audit log (clinical lead) ---------------- */
 export function DoctorAuditPage() {
-  const [tab, setTab] = useState<'log' | 'emergency' | 'performance' | 'ai' | 'system'>('log');
+  const [tab, setTab] = useState<'log' | 'emergency' | 'performance' | 'ai'>('log');
   return (
     <>
       <PageHeader
@@ -379,12 +379,11 @@ export function DoctorAuditPage() {
               { value: 'emergency', label: 'Emergency access' },
               { value: 'performance', label: 'Performance' },
               { value: 'ai', label: 'AI' },
-              { value: 'system', label: 'System' },
             ]}
           />
         }
       />
-      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : tab === 'ai' ? <AiProviderCard /> : tab === 'system' ? <SystemCard /> : <PerformanceCard />}
+      {tab === 'log' ? <AuditLogCard /> : tab === 'emergency' ? <EmergencyAccessCard /> : tab === 'ai' ? <AiProviderCard /> : <PerformanceCard />}
     </>
   );
 }
@@ -523,48 +522,6 @@ function AiProviderCard() {
                 {ai.server ? 'A separate AI server on this computer is used.' : 'The model runs inside the clinic’s own server.'}
               </Alert>
             )}
-          </div>
-        </Card>
-      )}
-    </Async>
-  );
-}
-
-/** Is everything the clinic depends on set up and working? */
-function SystemCard() {
-  const state = useAsync(() => opsApi.status(), []);
-  return (
-    <Async state={state}>
-      {(s) => (
-        <Card
-          title="System status"
-          subtitle={`Version ${s.version ?? '—'} · ${s.environment}`}
-          actions={
-            <Button variant="secondary" size="sm" onClick={state.reload}>
-              Check again
-            </Button>
-          }
-        >
-          <div className="stack">
-            <ul className="list list--boxed">
-              {s.checks.map((c) => (
-                <li key={c.name} className="list__item">
-                  <div>
-                    <div className="list__title">{c.name}</div>
-                    <div className="list__meta">{c.detail}</div>
-                  </div>
-                  <Badge tone={c.ok ? 'success' : 'warning'}>{c.ok ? 'Fine' : 'Needs attention'}</Badge>
-                </li>
-              ))}
-            </ul>
-            <Summary
-              items={[
-                { label: 'Last verified backup', value: s.lastBackup ? formatInstant(s.lastBackup) : 'Never' },
-                { label: 'Database size', value: `${s.databaseMegabytes} MB` },
-                { label: 'Emails waiting', value: s.emailsWaiting },
-                { label: 'Emails given up', value: s.emailsFailed },
-              ]}
-            />
           </div>
         </Card>
       )}

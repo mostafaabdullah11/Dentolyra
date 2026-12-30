@@ -3,6 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Clinic.Domain\Clinic.Domain.csproj" />
     <ProjectReference Include="..\Clinic.Infrastructure\Clinic.Infrastructure.csproj" />
+    <!-- Backups run inside the API too, and clinic-ops lands next to it for a restore. -->
+    <ProjectReference Include="..\Clinic.Ops\Clinic.Ops.csproj" />
   </ItemGroup>
 
   <ItemGroup>

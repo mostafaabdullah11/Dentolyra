@@ -245,6 +245,15 @@ export default function Odontogram3D({
           </div>
         )}
       </div>
+      {!isFull && (
+        <div className="odo3d__selection">
+          <bdi className="odo3d__number">{selected}</bdi>
+          <div>
+            <strong>{toothName(selected)}</strong>
+            <p>{conditionText(state.get(selected) ?? []) || 'No findings recorded.'}</p>
+          </div>
+        </div>
+      )}
       <div className="odo3d__tools">
         <div className="odo3d__toggles">
           <Button variant="secondary" size="sm" aria-pressed={xray} onClick={() => setXray((x) => !x)}>

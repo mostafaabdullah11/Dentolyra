@@ -151,14 +151,24 @@ public static class PatientTimeline
             {
                 "Created" => ($"Appointment booked for {Slot(e.ToStart, time) ?? slot}", what, (string?)null),
                 "Rescheduled" => ($"Appointment moved to {Slot(e.ToStart, time) ?? slot}", $"From {Slot(e.FromStart, time) ?? "—"} · {what}{Reason(e.Reason)}", null),
+                // The same words as in the history that the desk sees.
+                "ArrivalReported" => ("Patient said they have arrived", $"{slot} · {what}", null),
+                "IdentityConfirmed" => ("Identity confirmed, patient record attached", $"{slot} · {what}", null),
+                "IdentityCleared" => ("Patient record detached again", $"{slot} · {what}", null),
+                "MovedToFront" => ("Moved to the front of the line", $"{slot} · {what}", null),
+                "MovedBack" => ("Back in the normal order", $"{slot} · {what}", null),
+                "ChairChanged" => ("Moved to another chair", $"{e.Reason} · {slot} · {what}", null),
+                "CheckedOut" => ("Visit closed at reception", $"{slot} · {what}", null),
                 _ => e.ToStatus switch
                 {
+                    nameof(AppointmentStatus.Confirmed) => ("Check-in undone", $"{slot} · {what}", null),
+                    nameof(AppointmentStatus.CheckedIn) when e.FromStatus == nameof(AppointmentStatus.WithDoctor) => ("Back in the waiting room", $"{slot} · {what}", null),
                     nameof(AppointmentStatus.CheckedIn) => ("Checked in", $"{slot} · {what}", null),
                     nameof(AppointmentStatus.WithDoctor) => ("Called in by the doctor", $"{slot} · {what}", null),
                     nameof(AppointmentStatus.Completed) => ("Appointment completed", $"{slot} · {what}", "success"),
                     nameof(AppointmentStatus.Cancelled) => ($"Appointment of {slot} cancelled", $"{what}{Reason(e.Reason)}", "warning"),
                     nameof(AppointmentStatus.NoShow) => ($"Missed appointment of {slot}", what, "warning"),
-                    _ => ($"Appointment status: {e.ToStatus}", $"{slot} · {what}", null),
+                    _ => ("Appointment changed", $"{slot} · {what}", null),
                 },
             };
             events.Add(E($"appt-{e.Id}", e.At, TimelineTypes.Appointment, title, detail, actor, null, tone, rank: 6));

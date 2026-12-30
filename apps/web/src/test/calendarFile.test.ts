@@ -20,7 +20,7 @@ describe('calendar file for a patient appointment', () => {
     expect(lines).toContain('DTEND:20261230T091500Z');
     expect(lines).toContain('DTSTAMP:20261223T120000Z');
     expect(lines).toContain('UID:a1@dental-clinic.invalid');
-    expect(lines).toContain('SUMMARY:Dental Clinic appointment');
+    expect(lines).toContain('SUMMARY:Dentolyra appointment');
     expect(lines).toContain('TRIGGER:-PT2H');
     // RFC 5545: commas escaped, long lines folded at 75 bytes with a leading space.
     const description = file.slice(file.indexOf('DESCRIPTION:'), file.indexOf('\r\nBEGIN:VALARM')).replace(/\r\n /g, '');

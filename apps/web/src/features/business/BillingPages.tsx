@@ -112,6 +112,9 @@ function ToBill({ base, canInvoice }: { base: string; canInvoice: boolean }) {
                 { key: 'w', header: 'Work', render: (r) => `${r.work.length} item${r.work.length === 1 ? '' : 's'}${r.work.some((w) => w.price === null) ? ' · price missing' : ''}` },
                 { key: 'd', header: 'Last done', render: (r) => formatDate(r.lastDoneOn) },
                 { key: 't', header: 'At list price', render: (r) => <Money value={r.total} /> },
+                { key: 'open', header: 'Actions', kind: 'actions', render: (r) => (
+                  <Link className="btn btn--secondary btn--sm" to={`${base}/billing/patients/${r.patient.id}`}>Open account</Link>
+                ) },
               ]}
             />
           )

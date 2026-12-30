@@ -301,6 +301,14 @@ public sealed class PracticeTests(ClinicApiFactory f)
         {
             Assert.Equal(HttpStatusCode.NoContent, (await manager.Put($"/api/manage/staff/{doctorId}", new { branchId = branch })).StatusCode);
             Assert.Equal(1, (await Row()).GetProperty("staff").GetInt32());
+
+            // Patients see where to come and whom to call, by the name of the branch because there is a choice. Nothing is shown for a branch without either.
+            async Task<JsonElement[]> Contacts() => [.. (await f.Client().Json("/api/public/clinic")).GetProperty("contacts").Items()];
+            var row = await Row();
+            Assert.DoesNotContain(await Contacts(), c => c.Str("name") == row.Str("name"));
+            Assert.Equal(HttpStatusCode.OK, (await manager.Put($"/api/manage/branches/{branch}", new { name = row.Str("name"), address = " 3 Synthetic Square ", phone = "0225550199", active = true, version = row.Version() })).StatusCode);
+            var shown = (await Contacts()).Single(c => c.Str("name") == row.Str("name"));
+            Assert.Equal(("3 Synthetic Square", "0225550199"), (shown.Str("address"), shown.Str("phone")));
             var name = await _b.Db(db => db.StaffUsers.Where(u => u.Id == doctorId).Select(u => u.FullName).FirstAsync());
             var booking = await _b.Flow.Book(await _b.Flow.NewPatient("Branch"), name, 2);
             Assert.Equal(branch, await _b.Db(db => db.Appointments.Where(a => a.Id == booking.Id()).Select(a => a.BranchId).FirstAsync()));

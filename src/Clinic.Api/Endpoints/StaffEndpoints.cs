@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Clinic.Api.Endpoints;
 
-public sealed record RegisterPatientRequest(string? FullName, string? Phone, string? Email, string? DateOfBirth, bool ConfirmDistinct);
+/// <summary>AppointmentEmails: the patient agreed to appointment emails at this address.</summary>
+public sealed record RegisterPatientRequest(string? FullName, string? Phone, string? Email, string? DateOfBirth, bool ConfirmDistinct, bool AppointmentEmails = false);
 public sealed record IdentityCorrectionRequest(string? FullName, string? DateOfBirth, string? Reason);
 public sealed record PortalLinkRequest(string? Email, string? Relationship, bool IdentityConfirmed, string? PersonName = null, string? Until = null, bool AdultConfirmed = false);
 public sealed record CreateAppointmentRequest(Guid PatientId, Guid DoctorId, Guid ServiceId, string? Date, string? Time, string? Reason);
@@ -30,7 +31,8 @@ public static class PatientEndpoints
             var term = (q ?? "").Trim().ToLower();
             var digits = Codes.NormalizePhone(term);
             var query = db.Patients.AsNoTracking();
-            if (term.Length > 0)
+            if (Guid.TryParse(term, out var one)) query = query.Where(p => p.Id == one); // the patient that a form already shows
+            else if (term.Length > 0)
                 query = query.Where(p => p.FullName.ToLower().Contains(term) || p.Code.ToLower().Contains(term)
                     || (digits.Length >= 4 && p.Phone.Contains(digits)) || (p.Email != null && p.Email.Contains(term)));
             var patients = await query.OrderBy(p => p.FullName).Take(50).ToListAsync();
@@ -86,7 +88,7 @@ public static class PatientEndpoints
             if (samePhone.Count > 0 && !body.ConfirmDistinct)
                 return Results.Json(new { title = "Possible existing patient", detail = "Someone is already registered with this phone. Confirm this is a different person.", requiresConfirmation = true, candidates = samePhone.Select(p => p.ToDto(true)) }, statusCode: 409);
 
-            var patient = new Patient { Code = await db.NextPatientCodeAsync(), FullName = name, Phone = phone, Email = email, DateOfBirth = dob, CreatedBy = http.User.SubjectId() };
+            var patient = new Patient { Code = await db.NextPatientCodeAsync(), FullName = name, Phone = phone, Email = email, AppointmentEmails = email is not null && body.AppointmentEmails, DateOfBirth = dob, CreatedBy = http.User.SubjectId() };
             db.Patients.Add(patient);
             AuditLog.Add(db, http.User, samePhone.Count > 0 ? "PatientRegisteredSharedPhone" : "PatientRegistered", "Patient", patient.Id);
             await db.SaveChangesAsync();
@@ -105,6 +107,7 @@ public static class PatientEndpoints
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             p.Phone = phone;
             p.Email = email;
+            p.AppointmentEmails = email is not null && body.AppointmentEmails;
             AuditLog.Add(db, http.User, "PatientContactUpdated", "Patient", p.Id);
             await db.SaveChangesAsync();
             return Results.Ok(p.ToDto(true));

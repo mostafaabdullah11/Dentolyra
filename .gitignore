@@ -37,7 +37,8 @@ test-results*/
 playwright-report/
 blob-report/
 
-# Demo launcher state
+# The installed copy of the program and its logs (start-clinic.ps1)
+.clinic/
 .demo/
 dist-e2e*/
 

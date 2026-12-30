@@ -117,3 +117,12 @@ Owner request: the look of `design/Dentolyra-Enhanced` on the whole real app wit
 - The labels are American and the guide is French, of 2023: names, strengths and advice can differ in Egypt. Doses, kidney and liver function, pregnancy and children's doses are not checked (the label text is shown to read).
 - 200 medicines are the common ones, not all; everything else is reported as not checked. The 13 without a US label (etoricoxib, lornoxicam, tenoxicam, aceclofenac, nimesulide, flucloxacillin, cefradine, spiramycin, acenocoumarol, gliclazide, vildagliptin, bromazepam, zinc) are compared by their group, the other labels and the guide, and the screen says so.
 - The pictures of dentists and the smiling patient come from the supplied design and are examples, not staff; the public page says so. `public/tooth-3d.webp` is no longer used and was left in place.
+
+## Prescribing without typing (2026-12-30)
+
+- **Usual prescriptions as cards:** what the doctor signed for at least two patients in the last year fills in medicine and instructions with one press. A doctor with fewer than three such lines sees what the clinic writes for three patients or more. Typing a medicine narrows the cards to it.
+- **Instructions with buttons:** strength, amount, times, food or sleep, days. The text appears at once and stays open to change; words added behind it are kept, and a text typed by hand is never overwritten. Enter adds the line. The record stays English, the buttons are translated.
+- **Safety:** only lines from patients of the same age group (under 12, 12–17, adults), and none with a body weight in them. A usual medicine that would raise a serious alert for this patient is named as "Not offered". The check before adding and at signing is unchanged. Nothing is suggested that no doctor of the clinic signed before.
+- **Files:** `Prescribing.tsx`, `directions.ts`, `VisitSteps.tsx`, `GET /api/doctor/prescriptions/usual` in `DrugEndpoints.cs`.
+- **Tests:** `UsualPrescriptionTests.cs`, `medicines.test.tsx`, E2E 33. Backend 1004 passed, 4 skipped; web 533 passed; the browser tests that prescribe (01, 10, 14, 31, 33) passed.
+- **Limits:** a dentist still has to review doses; the reference does not check them. The Arabic words of the buttons need a native reader.

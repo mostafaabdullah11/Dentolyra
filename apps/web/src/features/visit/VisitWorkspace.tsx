@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, useBeforeUnload, useBlocker, useNavigate, useParams } from 'react-router';
 import { formatDate, formatTime } from '../../data/dates';
 import { clinicalApi, type Catalog, type SafetyAlert, type VisitDetail } from '../../data/endpoints';
@@ -80,12 +80,12 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
   const [chosenVisit, setNextVisit] = useState<string | null>(null);
   const nextVisit = chosenVisit ?? soonestReview(draft.specialty ?? []);
   const version = useRef(visit.version);
-  const savedJson = useRef(JSON.stringify(draft));
+  const json = useMemo(() => JSON.stringify(draft), [draft]);
+  const savedJson = useRef(json);
   const inFlight = useRef<Promise<boolean> | null>(null);
   const base = `/doctor/visits/${visit.id}`;
   const stepHref = useCallback((s: StepId) => `${base}/${s}`, [base]);
   const index = STEPS.findIndex((s) => s.id === step);
-  const json = JSON.stringify(draft);
   const dirty = !readOnly && json !== savedJson.current;
   const userId = session?.user.id ?? '';
   /** Unsaved changes left in this tab by an earlier attempt (reload, lost connection, conflict), offered back to the doctor. */
@@ -116,7 +116,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
     if (readOnly) return true;
     // Edits made during a slow save wait here together; they go out one by one, each with the version the last one returned.
     while (inFlight.current) await inFlight.current;
-    const body = JSON.stringify(draft);
+    const body = json;
     if (body === savedJson.current) return true;
     // Never send a half-typed value; the step shows what to fix.
     if (Object.keys(examErrors(draft.examination)).length > 0 || draftErrors(draft.specialty ?? [], forms).length > 0) {
@@ -144,7 +144,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
     })();
     inFlight.current = run;
     return run;
-  }, [draft, forms, readOnly, visit.id]);
+  }, [draft, forms, json, readOnly, visit.id]);
 
   // Debounced autosave: a draft is never more than a moment from the server. After a failure it retries
   // less often, and at once when the browser reports the connection is back.
@@ -175,7 +175,7 @@ function Visit({ visit, catalog, step, reload }: { visit: VisitDetail; catalog: 
       if (!(await save())) throw new Error(refused ? `The draft was not saved, so it was not signed: ${refused}` : Object.keys(examErrors(draft.examination)).length ? 'Fix the examination values before signing.' : draftErrors(draft.specialty ?? [], forms).length ? 'Fix the values in Specialist care before signing.' : 'The draft could not be saved, so it was not signed. Your changes are kept in this tab and saving is retried automatically; sign again once it shows “Draft saved”.');
       const required = alerts.filter((a) => a.requiresAcknowledgement);
       await clinicalApi.sign(visit.id, version.current, required.map((a) => ({ code: a.code, reason: (acks[a.code] ?? '').trim() })), nextVisit ? Number(nextVisit) : undefined);
-      savedJson.current = JSON.stringify(draft);
+      savedJson.current = json;
       if (userId) draftBackup.clear(userId, visit.id);
       toast(`Visit signed for ${visit.patient.fullName}`);
       reload();

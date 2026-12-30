@@ -1,3 +1,4 @@
+import { ScrollRegion } from '../../components/ui/ScrollRegion';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
@@ -132,7 +133,7 @@ export function ReceptionTodayPage() {
               </div>
               <div className="grid-main grid-main--desk">
                 <Card title="Today's appointments" subtitle="Check in arriving patients and hand them to their doctor." padded={false}>
-                  <AppointmentTable caption="Today's appointments" rows={appointments} open={frame.open} changed={frame.changed} />
+                  <AppointmentTable caption="Today's appointments" rows={[...deskOrder(appointments), ...appointments.filter((a) => a.status === 'Completed' || a.status === 'Cancelled')]} all={appointments} open={frame.open} changed={frame.changed} />
                 </Card>
                 <div className="stack">
                   <Card title="Next arrivals" padded={false}>
@@ -254,7 +255,7 @@ export function ReceptionCalendarPage() {
                 const times = [...new Set([...freeTimes, ...appointments.map((a) => a.time)])].sort();
                 if (!times.length) return <EmptyState compact bare icon="calendar" title="No bookings or free times" body="No doctor works on this day, or every time has passed." />;
                 return (
-                  <div className="board" role="region" aria-label="Day schedule by doctor" tabIndex={0}>
+                  <ScrollRegion guide={<>Scroll sideways for other doctors or choose one doctor above.</>} className="board" role="region" aria-label="Day schedule by doctor" tabIndex={0}>
                     <table className="board__table">
                       <caption className="visually-hidden">Appointments on {formatLongDate(date)}</caption>
                       <thead>
@@ -301,7 +302,7 @@ export function ReceptionCalendarPage() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </ScrollRegion>
                 );
               }}
             </Async>
@@ -420,15 +421,16 @@ export function ReceptionCheckInPage() {
           const rows = q ? flow.filter((a) => [who(a), a.patientCode, a.reference, a.contactPhone, a.contactEmail].join(' ').toLowerCase().includes(q)) : flow;
           return (
             <>
-              <div className="stats">
-                <StatCard label="Not arrived" value={flow.filter((a) => a.status === 'Confirmed').length} hint="Expected today" icon="clock" />
-                <StatCard label="Waiting" value={flow.filter((a) => a.status === 'CheckedIn').length} hint="Checked in" icon="users" />
-                <StatCard label="With doctor" value={flow.filter((a) => a.status === 'WithDoctor').length} hint="In consultation" icon="stethoscope" />
-                <StatCard label="Completed" value={appointments.filter((a) => a.status === 'Completed').length} hint="Finished today" icon="check" />
-              </div>
               <Card title="Today's patient flow" subtitle="The waiting room is listed in the order patients should be seen." padded={false}>
                 <div className="card__body toolbar">
-                  <SearchField label="Find a booking" placeholder="Name, patient ID, phone or booking reference" value={query} onChange={setQuery} />
+                  <SearchField label="Find a booking" placeholder="Find a booking" value={query} onChange={setQuery} />
+                  <span className="field__hint">Name, patient ID, phone or booking reference</span>
+                </div>
+                <div className="stats desk-counts">
+                  <StatCard label="Not arrived" value={flow.filter((a) => a.status === 'Confirmed').length} hint="Expected today" icon="clock" />
+                  <StatCard label="Waiting" value={flow.filter((a) => a.status === 'CheckedIn').length} hint="Checked in" icon="users" />
+                  <StatCard label="With doctor" value={flow.filter((a) => a.status === 'WithDoctor').length} hint="In consultation" icon="stethoscope" />
+                  <StatCard label="Completed" value={appointments.filter((a) => a.status === 'Completed').length} hint="Finished today" icon="check" />
                 </div>
                 <AppointmentTable
                   caption="Today's patient flow"
@@ -541,7 +543,7 @@ export function ReceptionFollowUpsPage() {
                           {a.contactName} · {formatLongDate(a.date)} {formatTime(a.time)}
                         </div>
                         <div className="list__meta">
-                          {a.doctorName} · {a.contactPhone} · {a.contactEmail}
+                          {[a.doctorName, a.contactPhone, a.contactEmail].filter(Boolean).join(' · ')}
                         </div>
                       </div>
                       <Button variant="secondary" size="sm" onClick={() => frame.open({ kind: 'details', appointment: a })}>

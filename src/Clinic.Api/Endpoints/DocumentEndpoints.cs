@@ -159,7 +159,7 @@ public static class DocumentEndpoints
                 status = content is not null && Hash(content.Canonical) == doc.ContentHash ? "valid" : "changed",
                 issuedOn = time.Date(doc.IssuedAt),
                 issuedBy = names.GetValueOrDefault(doc.IssuedBy),
-                clinic = "Dental Clinic",
+                clinic = "Dentolyra",
                 title = content?.Title,
                 documentDate = content?.Date,
                 doctor = content?.Doctor,

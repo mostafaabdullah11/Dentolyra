@@ -10,13 +10,13 @@ export function LogoMark({ className = 'logo__mark' }: { className?: string }) {
   );
 }
 
-/** "Dental Clinic" wordmark. Exact product name: no prefix or alternate brand. */
-export function Logo({ to = '/', subtitle }: { to?: string; subtitle?: string }) {
+/** Shared Dentolyra wordmark, linked to the current workspace home. */
+export function Logo({ to = '/', subtitle, markOnly = false }: { to?: string; subtitle?: string; markOnly?: boolean }) {
   return (
     <Link to={to} className="logo">
-      <LogoMark />
-      <span className="logo__text">
-        <span className="logo__name">Dental Clinic</span>
+      <img className="logo__mark" src="/favicon.svg" width={44} height={44} alt="" />
+      <span className={markOnly ? 'visually-hidden' : 'logo__text'}>
+        <span className="logo__name">Dentolyra</span>
         {subtitle && <span className="logo__sub">{subtitle}</span>}
         <span className="visually-hidden"> home page</span>
       </span>

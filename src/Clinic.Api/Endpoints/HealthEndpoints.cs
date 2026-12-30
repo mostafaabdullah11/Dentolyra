@@ -7,7 +7,7 @@ public static class HealthEndpoints
 {
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "Dental Clinic API" }))
+        app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "Dentolyra API" }))
             .AllowAnonymous();
 
         // Readiness: PostgreSQL reachable and migrations applied. Returns no connection details.

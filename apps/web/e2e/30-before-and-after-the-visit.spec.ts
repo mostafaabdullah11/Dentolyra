@@ -329,8 +329,7 @@ test('two-step sign-in: set up, sign in with the app, a code works once, a recov
   await page.getByRole('dialog').getByRole('button', { name: /Remove/ }).click();
   await expect(page.getByRole('button', { name: `Remove two-step sign-in of Tarek Twostep ${id}` })).toHaveCount(0);
   // The system page of the lead.
-  await page.goto('/doctor/audit');
-  await page.getByRole('button', { name: 'System', exact: true }).click();
+  await page.goto('/doctor/system');
   await expect(page.getByRole('heading', { name: 'System status' })).toBeVisible();
   await signOut(page);
   await staffSignIn(page, email);

@@ -8,6 +8,7 @@ export { SuppliesPage } from '../features/business/SuppliesPage';
 export { TeamPayPage } from '../features/business/TeamPages';
 export { StaffMessagesPage } from '../features/messages/Messages';
 export { AccountPage } from './AccountPages';
+export { SetupPage } from './SetupPage';
 export {
   ReceptionCalendarPage,
   ReceptionCheckInPage,

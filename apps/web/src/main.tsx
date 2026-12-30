@@ -23,5 +23,23 @@ startTheme();
 
 // The dictionary comes before the screens: many of their texts are constants that are read only once, on loading.
 // The clinic calendar is synchronised meanwhile (it falls back to the device clock if the API is unreachable).
-await Promise.all([language() === 'ar' && import('./i18n/ar').then(loadDictionary), initClinicClock()]);
-(await import('./start')).start();
+const clock = initClinicClock();
+const root = document.getElementById('root')!;
+const pending = window.setTimeout(() => {
+  const message = document.createElement('p');
+  message.setAttribute('role', 'status');
+  message.className = 'boot-status';
+  message.textContent = language() === 'ar' ? 'جارٍ تحضير العيادة…' : 'Preparing your workspace…';
+  root.replaceChildren(message);
+}, 250);
+
+try {
+  if (language() === 'ar') await import('./i18n/ar').then(loadDictionary);
+  const [app] = await Promise.all([import('./start'), clock]);
+  app.start();
+} catch (error) {
+  root.textContent = language() === 'ar' ? 'تعذّر تحميل الصفحة. أعد المحاولة.' : 'Unable to load the page. Please reload to try again.';
+  throw error;
+} finally {
+  window.clearTimeout(pending);
+}

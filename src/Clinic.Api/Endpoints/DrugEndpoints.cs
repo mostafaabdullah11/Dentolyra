@@ -48,6 +48,9 @@ public static class DrugEndpoints
         // A free check of a list of medicines, with or without one of the doctor's patients.
         g.MapPost("/drugs/check", async (DrugCheckRequest body, HttpContext http, ClinicDbContext db, ClinicTime time) =>
         {
+            // A truncated line might drop a second medicine. Require an explicit correction.
+            if (body.Medicines?.Any(m => m?.Trim().Length > 160) == true)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["medicines"] = ["Name too long. Enter up to 160 characters per medicine."] });
             var typed = (body.Medicines ?? []).Select(m => PublicEndpoints.Trim(m, 160)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (typed.Count > MaxMedicines) return Results.ValidationProblem(new Dictionary<string, string[]> { ["medicines"] = [$"Check at most {MaxMedicines} medicines at a time."] });
             MedicalHistoryEntry? history = null;
@@ -83,8 +86,57 @@ public static class DrugEndpoints
             });
         }).RequireRateLimiting("search");
 
+        // What this doctor signs most often, to be chosen instead of typed. Only from patients of the same age group, and never a
+        // line with a body weight: it was worked out for one child. A doctor with little of their own yet sees what the clinic writes.
+        g.MapGet("/prescriptions/usual", async (Guid patientId, HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        {
+            if (!await Clinical.CanAccessPatient(db, http.User, patientId, time.UtcNow)) return Results.Forbid();
+            var doctorId = http.User.DoctorId();
+            var since = time.UtcNow.AddYears(-1);
+            var born = await db.Patients.Where(p => p.Id == patientId).Select(p => p.DateOfBirth).FirstAsync();
+            // The others belonged to the group during the whole year, so also on the day the medicine was written.
+            var today = time.Today;
+            var (age, after, until) = born is null ? ("unknown", DateOnly.MinValue, today.AddYears(-19))
+                : born <= today.AddYears(-18) ? ("adult", DateOnly.MinValue, today.AddYears(-19))
+                : born <= today.AddYears(-12) ? ("teen", today.AddYears(-18), today.AddYears(-13))
+                : ("child", today.AddYears(-12), today);
+            var lines = await db.Prescriptions.AsNoTracking().Where(r => r.SignedAt > since)
+                .Join(db.Patients.Where(p => p.DateOfBirth > after && p.DateOfBirth <= until), r => r.PatientId, p => p.Id, (r, p) => r)
+                .Where(r => !EF.Functions.ILike(r.Instructions, "%kg%") && !EF.Functions.ILike(r.Instructions, "%kilo%") && !r.Instructions.Contains("كجم") && !r.Instructions.Contains("كيلو"))
+                .GroupBy(r => new { r.Medication, r.Instructions })
+                .Select(x => new
+                {
+                    x.Key.Medication, x.Key.Instructions,
+                    Mine = x.Where(r => r.DoctorId == doctorId).Select(r => r.PatientId).Distinct().Count(),
+                    All = x.Select(r => r.PatientId).Distinct().Count(),
+                })
+                // Written for one patient only is not a habit, and may say something about that patient.
+                .Where(x => x.Mine >= 2 || x.All >= 3)
+                .OrderByDescending(x => x.Mine).ThenByDescending(x => x.All).ThenBy(x => x.Medication).ThenBy(x => x.Instructions)
+                .Take(60).ToListAsync();
+            var mine = lines.Where(x => x.Mine >= 2).ToList();
+            var scope = mine.Count >= 3 ? "mine" : "clinic";
+            var chosen = (scope == "mine" ? mine : lines).Take(30).ToList();
+
+            // A medicine that would raise a new serious alert for this patient is named, not offered.
+            var history = await Clinical.CurrentHistory(db, patientId);
+            var catalog = await ClinicalSafety.LoadCatalog(db);
+            var alreadySerious = ClinicalSafety.Evaluate(history, catalog, SafetyContext.None).Where(a => a.Level == ClinicalSafety.High).Select(a => a.Code).ToHashSet();
+            alreadySerious.Add("allergy_unknown"); // asked before any medicine, so it says nothing about this one
+            var leftOut = chosen.Select(x => x.Medication).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(m => ClinicalSafety.Evaluate(history, catalog, new SafetyContext([], [m])).Any(a => a.Level == ClinicalSafety.High && !alreadySerious.Contains(a.Code)))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return Results.Ok(new
+            {
+                scope, age,
+                usual = chosen.Where(x => !leftOut.Contains(x.Medication)).Select(x => new { x.Medication, x.Instructions }),
+                leftOut = leftOut.Select(m => new { medication = m }),
+            });
+        });
+
         // What needs the doctor's eye: safety prompts of today's patients who are still to be seen, visits left unsigned, health answers to read.
-        g.MapGet("/alerts", async (HttpContext http, ClinicDbContext db, ClinicTime time) =>
+        // For the clinical lead also what does not work in the clinic itself (email, backups).
+        g.MapGet("/alerts", async (HttpContext http, ClinicDbContext db, ClinicTime time, IEmailSender email, ClinicBackups backups, CancellationToken ct) =>
         {
             var doctorId = http.User.DoctorId();
             var (start, end) = time.DayRange(time.Today);
@@ -110,7 +162,8 @@ public static class DrugEndpoints
             var mine = Clinical.AccessiblePatients(db, doctorId, time.UtcNow).Select(p => p.Id);
             var forms = await db.PatientForms.AsNoTracking().Where(f => f.Kind == FormKind.Health && f.SubmittedAt != null && f.ReviewedAt == null && mine.Contains(f.PatientId))
                 .OrderBy(f => f.SubmittedAt).Take(20).Select(f => new { f.Id, f.PatientId, name = f.Patient.FullName, sentAt = f.SubmittedAt }).ToListAsync();
-            return Results.Ok(new { patients, unsigned, forms });
+            var clinic = http.User.HasClaim(ClinicClaims.CanProvision, "true") ? await OperationsEndpoints.ProblemsAsync(db, time, email, backups, ct) : [];
+            return Results.Ok(new { patients, unsigned, forms, clinic });
         });
 
         return app;

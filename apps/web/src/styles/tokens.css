@@ -1,8 +1,19 @@
-/* Dental Clinic design tokens, version 3 (2026-12): violet actions on quiet neutral surfaces, after design/Dentolyra-Enhanced.
-   Two themes. Components use the meaning of a colour (surface, ink, accent, success…), never a raw value, so the dark
-   theme only changes the values below. Every text colour reaches WCAG AA (4.5:1) on the surfaces it is used on, in both.
-   The dark theme is neutral graphite: violet is kept for what can be pressed or is selected, so a page of clinical data
-   stays calm and the status colours stay readable. */
+/* Dentolyra · Shared surfaces, violet actions and semantic status colours.
+   Keep printed documents and clinical diagrams on their own light palette. */
+/* Reference hues are stable. The semantic tokens below switch with the theme. */
+:root {
+  --violet-500: #7254F4;
+  --violet-600: #6045E9;
+  --violet-650: #563BE2;
+  --violet-700: #4930C7;
+  --navy-950: #0D1018;
+  --navy-900: #111520;
+  --navy-850: #161B27;
+  --navy-800: #1D2332;
+  --clinical-gold: #9A6A10;
+  --clinical-orange: #C24E0C;
+}
+
 :root,
 .theme-light,
 .print-doc,
@@ -14,61 +25,81 @@
   --c-night-deep: #141229;
   --c-night-line: rgba(255, 255, 255, 0.13);
   --c-night-text: #c9c6de;
-  --c-primary: #5b41e0;
-  --c-primary-hover: #4a31c9;
-  --c-on-primary: #ffffff;
+  --c-primary: var(--violet-600);
+  --c-primary-hover: var(--violet-700);
+  --c-on-primary: #FFFFFF;
+  --c-sidebar: var(--c-surface);
+  --c-header: var(--c-surface);
+  --c-input: var(--c-surface);
+  --c-input-line: var(--c-border-strong);
+  --c-selected: var(--c-soft);
+  --c-hero-copy: #4F506E;
+  --c-accent-surface: #F0EDFF;
+  --grad-action: linear-gradient(115deg, var(--violet-500), var(--violet-650));
+  --grad-hero: linear-gradient(107deg, #F9F9FF 0%, #F2EFFF 32%, #E7DFFE 71%, #C7C5FA 100%);
+  --grad-title: linear-gradient(102deg, #5942E7, #8054F5);
+  --grad-feature: radial-gradient(ellipse at 92% 114%, #8759EC 0%, transparent 62%), linear-gradient(130deg, #221C55, #42328F);
+  --service-lavender: #EEE9FF;
+  --service-blue: #E4F4FF;
+  --service-pink: #FFEBF3;
+  --service-mint: #E0F8F2;
+  --service-periwinkle: #E7EDFF;
+  --service-peach: #FFECDF;
+  --shadow-action: 0 6px 14px #5330CF22;
+  --shadow-action-hover: 0 10px 22px #492AD437;
+  --shadow-finder: 0 17px 45px -16px #382C7238, 0 3px 10px #57469408;
 
   /* Surfaces, from the page behind everything to the raised card. */
-  --c-canvas: #f6f6fa;
+  --c-canvas: #F6F7FC;
   --c-surface: #ffffff;
-  --c-surface-2: #fafafc; /* card footers, quiet panels */
-  --c-surface-3: #f2f2f7; /* table heads, hover */
+  --c-surface-2: #F8F8FC; /* card footers, quiet panels */
+  --c-surface-3: #F1F2FA; /* table heads, hover */
   --c-track: #ebebf3; /* behind the choices of a switch */
   /* Notes that float on a picture or a model, and the ground a 3D model stands on. */
   --c-veil: rgba(255, 255, 255, 0.92);
-  --c-stage: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #f3f2f9 62%, #e6e4f1 100%);
-  --c-border: #e6e6ef;
-  --c-border-strong: #cfcfdd;
-  --c-divider: #eeeef4;
+  --c-stage: radial-gradient(ellipse at 50% 38%, #fafbff 0%, #e8eefa 62%, #d8def0 100%);
+  --c-border: #E5E6F1;
+  --c-border-strong: #8689A1;
+  --c-divider: #E5E5F1;
   --c-glass: rgba(255, 255, 255, 0.92); /* sticky bars over scrolling content */
   --c-scrim: rgba(20, 18, 41, 0.42);
 
   /* Text */
   --c-ink: #191a3c; /* headings, names, values */
   --c-text: #33344f;
-  --c-text-2: #474965; /* secondary sentences */
-  --c-muted: #5f6179;
+  --c-text-2: #555773; /* secondary sentences */
+  --c-muted: #5C5D78;
   --c-faint: #9a9bb0; /* lines and ornaments only, never text */
 
   /* Accent for text, icons and outlines (links, selected borders, focus). */
-  --c-accent: #5b41e0;
-  --c-accent-hover: #4a31c9;
-  --c-focus: #5b41e0;
+  --c-accent: var(--violet-600);
+  --c-accent-hover: var(--violet-700);
+  --c-focus: #836AFF;
 
   /* Tints: soft background, the ink that reads on it, and its outline. */
-  --c-soft: #efecfe;
-  --c-soft-ink: #4a31c9;
+  --c-soft: #EFECFF;
+  --c-soft-ink: var(--violet-700);
   --c-soft-line: #cfc7f8;
   --c-soft-faint: #f8f7ff;
   --c-sky: #e8f0fb;
   --c-sky-ink: #23588f;
   --c-sky-line: #cddff3;
   --c-sky-faint: #f4f8fd;
-  --c-success: #117a56;
-  --c-success-soft: #e4f5ee;
+  --c-success: #107455;
+  --c-success-soft: #E2F5EE;
   --c-success-ink: #0f6749;
   --c-success-line: #bfe5d5;
-  --c-warning: #8f5700;
-  --c-warning-soft: #fdf1dd;
+  --c-warning: #8A5300;
+  --c-warning-soft: #FFF2DC;
   --c-warning-ink: #6b4100;
   --c-warning-line: #f1dbb0;
   --c-warning-faint: #fffbf3;
   --c-error: #b93249;
-  --c-error-soft: #fdecef;
+  --c-error-soft: #FDEAEE;
   --c-error-ink: #8c2136;
   --c-error-line: #f3c9d1;
   --c-on-error: #ffffff;
-  --c-info: #2f64a3;
+  --c-info: #1F6FC9;
   --c-info-soft: #e9f1fb;
   --c-info-ink: #275489;
   --c-info-line: #cddff3;
@@ -78,79 +109,96 @@
   /* Elevation: a hairline does the work; shadows only say "this floats". */
   --shadow-xs: 0 1px 2px rgba(25, 26, 60, 0.04);
   --shadow-card: 0 1px 2px rgba(25, 26, 60, 0.03), 0 6px 18px -8px rgba(25, 26, 60, 0.07);
-  --shadow-raised: 0 2px 4px rgba(25, 26, 60, 0.04), 0 14px 32px -12px rgba(25, 26, 60, 0.16);
+  --shadow-raised: 0 20px 60px -27px #32257040, 0 3px 12px #42337809;
   --shadow-pop: 0 2px 6px rgba(25, 26, 60, 0.06), 0 20px 48px -12px rgba(25, 26, 60, 0.26);
   --ring: 0 0 0 3px rgba(91, 65, 224, 0.18);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
+  --c-night: #1D2237;
+  --c-night-deep: #10141E;
+  --c-night-line: #ffffff30;
+  --c-night-text: #e0e2ff;
+  --c-primary: #7455E8;
+  --c-primary-hover: #6546DB;
+  --c-on-primary: #FFFFFF;
+  --c-sidebar: var(--navy-900);
+  --c-header: var(--navy-900);
+  --c-input: #131927;
+  --c-input-line: #697790;
+  --c-selected: #2A2748;
+  --c-accent-surface: var(--c-soft);
+  --c-hero-copy: #C4CCE0;
+  --grad-action: linear-gradient(115deg, #7656E8, #6045D8);
+  --grad-hero: linear-gradient(115deg, #0D1018 0%, #141827 45%, #211D3D 100%);
+  --grad-title: linear-gradient(102deg, #B6AAFF, #D6B9FF);
+  --grad-feature: radial-gradient(ellipse at 92% 114%, #443D77, transparent 66%), linear-gradient(130deg, #1B2437, #272640);
+  --service-lavender: #2A2641;
+  --service-blue: #192F44;
+  --service-pink: #382735;
+  --service-mint: #172F30;
+  --service-periwinkle: #222C46;
+  --service-peach: #382C29;
+  --shadow-action: 0 3px 9px #05071142;
+  --shadow-action-hover: 0 6px 16px #05071166;
+  --shadow-finder: 0 14px 34px -18px #030512B0;
 
-  --c-night: #211e33;
-  --c-night-deep: #141417;
-  --c-night-line: rgba(255, 255, 255, 0.1);
-  --c-night-text: #bdbad0;
-  --c-primary: #6a51e6;
-  --c-primary-hover: #5b43d6;
-  --c-on-primary: #ffffff;
+  --c-canvas: var(--navy-950);
+  --c-surface: var(--navy-850);
+  --c-surface-2: var(--navy-800);
+  --c-surface-3: #232B3C;
+  --c-track: #10141E;
+  --c-veil: rgb(22 27 39 / 96%);
+  --c-stage: radial-gradient(ellipse at center, #354156, #1C2433 70%, #141926);
+  --c-border: #2B3345;
+  --c-border-strong: #404B63;
+  --c-divider: #2B3345;
+  --c-glass: rgb(17 21 32 / 96%);
+  --c-scrim: rgb(3 7 22 / 68%);
 
-  --c-canvas: #101013;
-  --c-surface: #18181c;
-  --c-surface-2: #1d1d22;
-  --c-surface-3: #26262d;
-  --c-track: #26262d;
-  /* Notes that float on a picture or a model, and the ground a 3D model stands on. */
-  --c-veil: rgba(30, 30, 35, 0.92);
-  --c-stage: radial-gradient(ellipse at 50% 38%, #34343c 0%, #232329 58%, #18181c 100%);
-  --c-border: #2a2a32;
-  --c-border-strong: #41414d;
-  --c-divider: #232329;
-  --c-glass: rgba(20, 20, 24, 0.92);
-  --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-ink: #F3F5FC;
+  --c-text: #DDE3F2;
+  --c-text-2: #B6BFD3;
+  --c-muted: #99A5BD;
+  --c-faint: #7787aa;
+  --c-accent: #B5A4FF;
+  --c-accent-hover: #D1C8FF;
+  --c-focus: #A594FF;
 
-  --c-ink: #f5f4f7;
-  --c-text: #dad9df;
-  --c-text-2: #bdbbc6;
-  --c-muted: #9f9da9;
-  --c-faint: #6b6977;
+  --c-soft: #292443;
+  --c-soft-ink: #CFC6FF;
+  --c-soft-line: #56527A;
+  --c-soft-faint: #1C1D31;
+  --c-sky: #192D48;
+  --c-sky-ink: #B2D2FF;
+  --c-sky-line: #395e89;
+  --c-sky-faint: #192b44;
+  --c-success: #5EDCB0;
+  --c-success-soft: #15362F;
+  --c-success-ink: #97f2d3;
+  --c-success-line: #28685e;
+  --c-warning: #F4C56B;
+  --c-warning-soft: #382D1C;
+  --c-warning-ink: #ffe0a3;
+  --c-warning-line: #765735;
+  --c-warning-faint: #2d2726;
+  --c-error: #FF879D;
+  --c-error-soft: #3B202C;
+  --c-error-ink: #ffc2cf;
+  --c-error-line: #874258;
+  --c-on-error: #300b18;
+  --c-info: #80B5FF;
+  --c-info-soft: #192D48;
+  --c-info-ink: #b7dfff;
+  --c-info-line: #395e89;
+  --c-neutral-soft: #232B3C;
+  --c-neutral-ink: #ced8ef;
 
-  --c-accent: #b4a8ff;
-  --c-accent-hover: #cbc3ff;
-  --c-focus: #a497ff;
-
-  --c-soft: #28243c;
-  --c-soft-ink: #c6bdff;
-  --c-soft-line: #453d6b;
-  --c-soft-faint: #1e1c29;
-  --c-sky: #1c2633;
-  --c-sky-ink: #a3c7ee;
-  --c-sky-line: #2f435a;
-  --c-sky-faint: #191f28;
-  --c-success: #5cc99a;
-  --c-success-soft: #17291f;
-  --c-success-ink: #8edcb8;
-  --c-success-line: #2a4b3a;
-  --c-warning: #e5b25c;
-  --c-warning-soft: #2d2416;
-  --c-warning-ink: #f1cd8d;
-  --c-warning-line: #54431f;
-  --c-warning-faint: #1f1b14;
-  --c-error: #f08495;
-  --c-error-soft: #341c22;
-  --c-error-ink: #f8b0bb;
-  --c-error-line: #5e303b;
-  --c-on-error: #2a0b10;
-  --c-info: #8db7e8;
-  --c-info-soft: #1b2635;
-  --c-info-ink: #aeccf0;
-  --c-info-line: #2f435a;
-  --c-neutral-soft: #292930;
-  --c-neutral-ink: #b7b5c0;
-
-  --shadow-xs: none;
-  --shadow-card: none;
+  --shadow-xs: 0 2px 4px #05091826;
+  --shadow-card: 0 6px 16px -10px #03061399;
   --shadow-raised: 0 12px 28px -8px rgba(0, 0, 0, 0.5);
-  --shadow-pop: 0 2px 6px rgba(0, 0, 0, 0.3), 0 20px 48px -8px rgba(0, 0, 0, 0.65);
+  --shadow-pop: 0 14px 40px -12px #02040CC2;
   --ring: 0 0 0 3px rgba(164, 151, 255, 0.26);
 }
 
@@ -165,12 +213,12 @@
   --fs-lg: 1.125rem;
   --fs-xl: 1.4375rem;
   --fs-2xl: 1.875rem;
-  --fs-hero: clamp(2.35rem, 5vw, 3.85rem);
+  --fs-hero: clamp(3.5rem, 6.8vw, 6.5rem);
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-bold: 700;
 
-  /* 8px spacing rhythm */
+  /* 4px spacing rhythm */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -179,6 +227,10 @@
   --sp-6: 32px;
   --sp-7: 48px;
   --sp-8: 64px;
+  --sp-9: 80px;
+  --sp-10: 96px;
+  --sp-compact: 20px;
+  --sp-wide: 40px;
 
   /* Shape */
   --r-control: 12px;
@@ -187,17 +239,20 @@
   --r-pill: 999px;
 
   /* Layout */
-  --w-public: 1220px;
+  --w-public: 1250px;
   --w-workspace: 1400px;
   --h-control: 44px;
   --sidebar-w: 264px;
   --sidebar-rail: 80px;
-  --topbar-h: 72px;
+  --topbar-h: 76px;
+  --z-header: 30;
+  --z-sidebar: 40;
 
-  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --t-fast: 120ms;
+  --t-fast: 160ms;
   --t-med: 200ms;
+  --t-panel: 240ms;
 }
 
 /* A mouse is precise: controls can be a little tighter than on a touch screen, where 44px stays. */

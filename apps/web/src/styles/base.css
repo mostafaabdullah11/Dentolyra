@@ -51,4 +51,10 @@ time, .tabular, kbd { font-variant-numeric: tabular-nums; }
 .muted { color: var(--c-muted); }
 .stack { display: flex; flex-direction: column; gap: var(--sp-4); }
 .row { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
-
+::selection { color: var(--c-on-primary); background: var(--c-primary); }
+input, textarea { caret-color: var(--c-accent); }
+.boot-status { padding: 15vh var(--sp-5); text-align: center; color: var(--c-text-2); }
+:where(h1, h2, h3, [tabindex], input, select, button) { scroll-margin-block: calc(var(--topbar-h, 72px) + 12px) 16px; }
+@media (prefers-reduced-motion: reduce) {
+  html.theme-switching, html.theme-switching * { transition: none !important; }
+}

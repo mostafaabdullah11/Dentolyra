@@ -203,7 +203,7 @@ export function DoctorPatientRecordPage() {
   const { hash } = useLocation();
   const loaded = state.status === 'success';
   useEffect(() => {
-    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }, [hash, loaded]);
   const view = (RECORD_VIEWS.find((v) => v === params.get('view')) ?? 'timeline') as RecordView;
   const setView = (v: RecordView) => {
@@ -254,7 +254,10 @@ export function DoctorPatientRecordPage() {
             <div className="stack">
               <AllergyBanner history={history} />
               <SafetyAlerts alerts={alerts ?? []} title="Medical safety checks" />
-              <AskRecord patientId={patientId} />
+              <details className="record-questions" open={view === 'timeline'}>
+                <summary>Ask this record</summary>
+                <AskRecord patientId={patientId} />
+              </details>
               <Card
                 title={view === 'timeline' ? 'Patient timeline' : view === 'chart' ? 'Dental chart' : view === 'perio' ? 'Periodontal charts' : view === 'specialty' ? 'Specialist care' : view === 'plans' ? 'Treatment plans' : view === 'images' ? 'X-rays and photos' : view === 'scans' ? '3D scans' : 'Visit details'}
                 subtitle={
@@ -722,6 +725,18 @@ function AvailabilityCard() {
 }
 
 /* ---------------- Follow-ups ---------------- */
+/** The same step planned several times for one patient, such as two cleanings, is one line with its number. */
+function together<T extends { patientId: string; procedure: string; tooth: number | null }>(steps: T[]) {
+  const lines = new Map<string, T & { times: number }>();
+  for (const s of steps) {
+    const key = [s.patientId, s.procedure, s.tooth ?? ''].join('|');
+    const line = lines.get(key);
+    if (line) line.times += 1;
+    else lines.set(key, { ...s, times: 1 });
+  }
+  return [...lines.values()];
+}
+
 export function DoctorFollowUpsPage() {
   const state = useAsync(() => clinicalApi.followUps(), []);
   return (
@@ -757,12 +772,13 @@ export function DoctorFollowUpsPage() {
             <Card title="Planned treatment" subtitle="Steps you planned in signed visits. Check that a follow-up appointment exists." padded={false}>
               {plannedTreatments.length ? (
                 <ul className="list">
-                  {plannedTreatments.map((t) => (
+                  {together(plannedTreatments).map((t) => (
                     <li key={t.stepId} className="list__item">
                       <div>
                         <div className="list__title">
                           <Link to={`/doctor/patients/${t.patientId}`}>{t.patientName}</Link> · {t.procedure}
                           {t.tooth ? ` (tooth ${t.tooth})` : ''}
+                          {t.times > 1 ? ` ×${t.times}` : ''}
                         </div>
                         <div className="list__meta">
                           {t.nextAppointment ? `Next appointment ${formatInstant(t.nextAppointment)}` : 'No follow-up booked — ask Reception to call'}

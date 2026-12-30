@@ -9,6 +9,20 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
+    },
+    "preview": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Database__ResetOnStartup": "false",
+        "Clinic__PreviewInbox": "true",
+        "Email__Provider": "Folder",
+        "Email__Folder": "../../.demo/preview-mail",
+        "Notices__Enabled": "false"
+      }
     }
   }
 }

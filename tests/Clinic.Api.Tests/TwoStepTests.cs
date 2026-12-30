@@ -67,7 +67,7 @@ public sealed class TwoStepTests(ClinicApiFactory f)
     {
         var start = await Api.Body(await api.Post($"{Url}/start", new { password = Password }));
         var secret = FromBase32(start.Str("key"));
-        Assert.StartsWith("otpauth://totp/Dental%20Clinic:", start.Str("uri"));
+        Assert.StartsWith("otpauth://totp/Dentolyra:", start.Str("uri"));
         var on = await api.Post($"{Url}/enable", new { code = Code(secret) });
         Assert.True(on.IsSuccessStatusCode, await on.Problem());
         return (secret, [.. (await Api.Body(on)).GetProperty("recoveryCodes").Items().Select(c => c.GetString()!)]);

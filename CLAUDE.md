@@ -1,6 +1,6 @@
 # Dental Clinic — Claude Project Context
 
-**Product name (exact): Dental Clinic.** A university dental clinic system, being upgraded into a professional platform on branch `platform-upgrade` (`master` = the earlier complete demo, `e98a202`).
+**Product name: Dentolyra** (on screen, in emails and on prints since 2026-12-29). The project, its programs, folders, databases and older documents keep the earlier name *Dental Clinic*. A university dental clinic system, being upgraded into a professional platform on branch `platform-upgrade` (`master` = the earlier complete demo, `e98a202`).
 
 ## Hard boundaries
 - This project is fully separate from the **DAWOOD Clinic** production system. Never read, modify or mix with `D:\clinical project`, its database or its processes; never stop another project's processes (DAWOOD's dev server uses port 5173 — never kill anything by port).
@@ -41,8 +41,9 @@ The roadmap is the minimum, not the limit. Work as a product architect, innovato
 ## Stack and layout
 - `apps/web` React 19 + TypeScript (Vite, Vitest, Playwright on local Edge).
 - `src/Clinic.Api` ASP.NET Core 10 minimal APIs; `src/Clinic.Domain`; `src/Clinic.Infrastructure` EF Core 10 + PostgreSQL 18 (schema `clinic`, DB triggers protect signed records); `src/Clinic.Ops` encrypted backup / verified restore CLI.
-- Roles today: Doctor (the doctor with `CanProvisionStaff` is the clinical lead), Reception, Patient. Manager arrives in Phase 8.
-- Ports: web **5273**, API **5080**; E2E stack web 5373 / API 5180. Databases `dental_clinic_dev`, `dental_clinic_test`, `dental_clinic_e2e` (role `dental_clinic`).
+- Roles: Doctor (the doctor with `CanProvisionStaff` is the clinical lead), Reception, Manager, Patient.
+- **The owner's clinic:** http://localhost:5273, database `dental_clinic_dev`, started, updated and stopped only with `start-clinic.ps1` / `stop-clinic.ps1` (build and settings in `.clinic/`). On 2026-12-29 the owner had it filled with invented data to show it (stage *Demo*); only the owner's account, booking and connected mailbox are real. `demo-today.cmd` plays the days since the last time. *System → Start with real data* ends that, and only the owner presses it. Never reset, seed, test against or edit that database in any other way.
+- Development: web 5274, API 5080, database `dental_clinic_demo`. E2E stack web 5373 / API 5180, databases `*_e2e`; backend tests `*_test` (role `dental_clinic`).
 - Tests: `dotnet test` (backend, real PostgreSQL) · `npm test` + `npm run typecheck` in `apps/web` · `npx playwright test` in `apps/web` after `dotnet build`.
 
 Design references under `design/` are fictional mockups, not the app.

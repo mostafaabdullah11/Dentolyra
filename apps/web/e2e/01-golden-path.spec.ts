@@ -15,7 +15,7 @@ test('complete clinic lifecycle across all three roles', async ({ page, request 
 
   // ---- Public booking with email verification ------------------------------------------------
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: /better dental care/i })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /your smile/i })).toBeVisible();
   await page.getByRole('link', { name: 'Book Appointment' }).first().click();
   await page.getByRole('radio', { name: /Dr\. Layla Ahmed/ }).click();
   await page.getByRole('button', { name: 'Continue' }).click();

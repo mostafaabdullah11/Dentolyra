@@ -1,0 +1,26 @@
+Read AGENTS.md and PRODUCT.md. Use these four skills together for one
+UI/UX audit of Dental Clinic in apps/web.
+
+$impeccable — Review task flow, visual hierarchy and feedback.
+$ui-ux-pro-max — Suggest interaction patterns that fit our design system.
+$web-design-guidelines — Check keyboard access, forms, focus and layout.
+$vercel-react-best-practices — Review React rendering and data loading.
+
+Give all four workspaces equal attention. Test at least one complete
+workflow in each using synthetic data.
+
+- Doctor — Open a visit, check alerts, chart a finding and save a draft.
+- Reception — Find a booking, verify identity and check the patient in.
+- Patient — Book a visit and verify the confirmation.
+- Management — Find an invoice and verify its payment history.
+
+Trace the same booking from Patient through Reception to Doctor. Check
+English and Arabic, both themes, desktop and narrow screens. Preserve
+clinical safeguards, role permissions and dental image orientation.
+
+Write one UI_UX_AUDIT.md. Show coverage by workspace, merge duplicate
+findings and rank them by impact and frequency. Give evidence, a proposed
+fix and a verification step for each issue. Include screenshots where
+possible. Label untested flows and unmeasured performance concerns.
+Finish with the five highest-priority fixes, or fewer if warranted.
+Leave application code unchanged.

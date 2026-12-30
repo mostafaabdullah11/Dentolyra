@@ -126,8 +126,9 @@ export function ExamStep({ draft, dispatch, alerts, readOnly, visit }: StepProps
           )}
         </section>
         <section className="subcard stack stack--sm" aria-label="Basic periodontal examination">
-          <h3>BPE</h3>
-          <div className="bpe-grid" role="group" aria-label="BPE sextant codes">
+          <h3>Periodontal screening (BPE)</h3>
+          {/* Clinical view in both languages. The patient's right stays on the viewer's left. */}
+          <div className="bpe-grid" dir="ltr" role="group" aria-label="BPE sextant codes">
             {[0, 1, 2, 5, 4, 3].map((i) => (
               <SelectField
                 key={i}

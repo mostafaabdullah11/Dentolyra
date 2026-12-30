@@ -66,7 +66,8 @@ public class ClinicApiFactory : WebApplicationFactory<Program>
 {
     /// <summary>TEST ONLY: a fixed vault master key (base64 of 32 bytes).</summary>
     public const string TestVaultKey = "hAJflQSR/ZNYnMDjKfBTpC+5zkQQ6xK+v0/GuMyl3p4=";
-    public const string TestConnection = "Host=localhost;Port=5432;Database=dental_clinic_test;Username=dental_clinic;Password=dental_clinic_dev_only;Include Error Detail=true";
+    /// <summary>With CLINIC_TEST_DATABASE (a name ending in _test) parts of the suite can run side by side, each on a database of its own.</summary>
+    public static readonly string TestConnection = $"Host=localhost;Port=5432;Database={System.Environment.GetEnvironmentVariable("CLINIC_TEST_DATABASE") ?? "dental_clinic_test"};Username=dental_clinic;Password=dental_clinic_dev_only;Include Error Detail=true";
     public CapturingEmailSender Email { get; } = new();
     /// <summary>TEST DOUBLE ONLY: the product itself uses the real local model or reports "not available".</summary>
     public FakeAssistantModel Assistant { get; } = new();

@@ -4,7 +4,7 @@ import { recordQuestionApi, type RecordAnswer, type RecordFact } from '../../dat
 import { errorMessage } from '../../lib/api';
 import { EntrySource } from '../../components/domain/EntrySource';
 import { Button } from '../../components/ui/Button';
-import { Alert, Badge, Card, type Tone } from '../../components/ui/Display';
+import { Alert, Badge, type Tone } from '../../components/ui/Display';
 import { TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { useAuth } from '../../auth/AuthContext';
@@ -89,7 +89,8 @@ export function AskRecord({ patientId }: { patientId: string }) {
 
   const searching = busy === 'ai' && answer !== undefined && !answer.understood;
   return (
-    <Card title="Ask this record" subtitle="Answers come only from what is documented for this patient, with the source of each fact." className="ask">
+    <section aria-label="Ask this record" className="ask card__body">
+      <p className="card__subtitle">Answers come only from what is documented for this patient, with the source of each fact.</p>
       <form className="ask__form" onSubmit={submit}>
         <TextField label="Question" dir="auto" maxLength={300} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="e.g. Which teeth have been treated? · عنده حساسية من ايه؟" />
         <Button type="submit" icon={<Icon name="search" size={16} />} loading={busy === 'entries'} disabled={question.trim().length < 3}>
@@ -175,7 +176,7 @@ export function AskRecord({ patientId }: { patientId: string }) {
           {answer.more > 0 && <p className="field__hint">{answer.more} more {answer.more === 1 ? 'entry is' : 'entries are'} not listed. Ask about a tooth or a word, or use the timeline.</p>}
         </section>
       )}
-    </Card>
+    </section>
   );
 }
 

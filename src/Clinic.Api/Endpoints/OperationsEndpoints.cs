@@ -13,9 +13,6 @@ namespace Clinic.Api.Endpoints;
 /// <summary>Record export (FHIR), metrics for a monitoring system, and the state of the installation for the clinical lead.</summary>
 public static class OperationsEndpoints
 {
-    /// <summary>Written by <c>clinic-ops nightly</c> after a backup was restored and compared.</summary>
-    public const string BackupAction = "BackupVerified";
-
     public static IEndpointRouteBuilder MapOperationsEndpoints(this IEndpointRouteBuilder app)
     {
         // The treating dentist exports the whole record (for a transfer, for example). Audited.
@@ -48,25 +45,60 @@ public static class OperationsEndpoints
             return Results.Text(await MetricsAsync(db, time, timings, ct), "text/plain; version=0.0.4; charset=utf-8");
         }).AllowAnonymous().RequireRateLimiting("public");
 
-        app.MapGet("/api/ops/status", async (HttpContext http, ClinicDbContext db, ClinicTime time, IEmailSender email, IConfiguration config, FileVault vault, IHostEnvironment env, CancellationToken ct) =>
+        app.MapGet("/api/ops/status", async (HttpContext http, IConfiguration config, ClinicDbContext db, ClinicTime time, IEmailSender email, FileVault vault, ClinicBackups backups, IHostEnvironment env, CancellationToken ct) =>
         {
             var facts = await FactsAsync(db, time, ct);
+            var stage = await GoLive.StageAsync(db, ct);
+            var demo = stage == ClinicStage.Demo;
+            var publishedKey = vault.CurrentKeyId == "dev-only-1"; // in appsettings.Development.json, which everyone can read
             return Results.Ok(new
             {
                 version = typeof(OperationsEndpoints).Assembly.GetName().Version?.ToString(3), environment = env.EnvironmentName, databaseMegabytes = facts.Bytes / 1024 / 1024,
-                lastBackup = facts.LastBackup, emailsWaiting = facts.Waiting, emailsFailed = facts.Failed,
+                lastBackup = facts.LastBackup, backupFolder = backups.Configured ? backups.Folder : null,
+                // null: this server's keys are looked after by whoever runs it, not here.
+                recoveryKeysSaved = backups.Configured && SystemEndpoints.SetupHere(http, config) ? await KeysSavedAsync(db, ct) : (bool?)null, emailsWaiting = facts.Waiting, emailsFailed = facts.Failed,
+                // What only the clinic itself can decide, shown until its first patient is registered.
+                firstSteps = stage != ClinicStage.Live || await db.Patients.AnyAsync(ct) ? null
+                    : new { contact = !await db.Branches.AnyAsync(b => b.Active && (b.Address == null || b.Phone == null), ct), prices = await db.Prices.AnyAsync(p => p.Active, ct), forms = await db.ConsentForms.AnyAsync(c => c.Active, ct), team = await db.StaffUsers.CountAsync(u => u.Active, ct) > 1 },
                 checks = new[]
                 {
-                    new { name = "Email", ok = email.IsConfigured, detail = email.IsConfigured ? "Codes, reminders and notices can be sent." : "Not set up: patients cannot sign in and nobody gets reminders." },
-                    new { name = "Encryption key", ok = vault.Configured, detail = vault.Configured ? $"Files are encrypted (key {vault.CurrentKeyId})." : "Not set up: images and two-step sign-in are switched off." },
-                    new { name = "Backup", ok = facts.LastBackup is { } b && time.UtcNow - b < TimeSpan.FromHours(36), detail = facts.LastBackup is null ? "No verified backup was recorded yet." : "The last backup was restored and compared." },
+                    new { name = "Email", ok = EmailProblem(email) is null, detail = EmailProblem(email) ?? "Codes, reminders and notices can be sent." },
+                    new { name = "Encryption key", ok = vault.Configured && !publishedKey, detail = !vault.Configured ? "Not set up: images and two-step sign-in are switched off." : publishedKey ? "This is the published development key. Real use needs its own: start the clinic with start-clinic." : $"Files are encrypted (key {vault.CurrentKeyId})." },
+                    new { name = "Backup", ok = facts.LastBackup is { } b && time.UtcNow - b < ClinicBackups.TooOld && !backups.Failing, detail = backups.Failing ? BackupFailed : facts.LastBackup is null ? "No verified backup was recorded yet." : "The last backup was restored and compared." },
                     new { name = "Two-step sign-in", ok = facts.WithoutTwoStep == 0, detail = facts.WithoutTwoStep == 0 ? "Every staff account uses it." : $"{facts.WithoutTwoStep} staff account(s) sign in with a password only." },
-                    new { name = "Demo data", ok = !config.GetValue<bool>("Database:SeedDemoData"), detail = config.GetValue<bool>("Database:SeedDemoData") ? "Demo data is on: never use this server for real patients." : "Off." },
+                    new { name = "Demo data", ok = !demo, detail = demo ? "The invented demo clinic is still in this database, with accounts whose password is published. Not for real patients yet." : "None." },
                 },
             });
         }).RequireAuthorization(Policies.StaffProvisioning);
 
         return app;
+    }
+
+    private const string BackupFailed = "The last backup did not work. Earlier ones are still there; the reason is in the server's log.";
+
+    private static string? EmailProblem(IEmailSender email) => (email as ClinicMail)?.Problem ?? (email.IsConfigured ? null : "Not connected: patients cannot sign in and nobody gets reminders.");
+
+    private static Task<bool> KeysSavedAsync(ClinicDbContext db, CancellationToken ct) => db.Audit.AnyAsync(a => a.Action == SystemEndpoints.KeysSavedAction, ct);
+
+    public sealed record ClinicProblem(string Title, string Detail);
+
+    /// <summary>
+    /// What would stop a clinic in real use without anyone noticing, for the alerts of the clinical lead: email that does not go
+    /// out, and backups that are not made. Nothing while the clinic is still a demo.
+    /// </summary>
+    public static async Task<List<ClinicProblem>> ProblemsAsync(ClinicDbContext db, ClinicTime time, IEmailSender email, ClinicBackups backups, CancellationToken ct)
+    {
+        var problems = new List<ClinicProblem>();
+        if (await GoLive.StageAsync(db, ct) != ClinicStage.Live) return problems;
+        if (EmailProblem(email) is { } reason) problems.Add(new("Clinic email", reason));
+        // The API's own daily backup catches up by itself after the computer was off; a job outside it can only be judged by its last result.
+        if (backups.Configured)
+        {
+            if (backups.Failing) problems.Add(new("Backup", BackupFailed));
+            if (!await KeysSavedAsync(db, ct)) problems.Add(new("Recovery keys", "Not saved yet: if this computer is lost, nobody can open the backups."));
+        }
+        else if (await ClinicBackups.LastVerifiedAsync(db, ct) is not { } last || time.UtcNow - last > ClinicBackups.TooOld) problems.Add(new("Backup", "No verified backup was made in the last day and a half."));
+        return problems;
     }
 
     private sealed record Facts(long Bytes, DateTimeOffset? LastBackup, int Waiting, int Failed, int Sessions, int WithoutTwoStep, DateTimeOffset? Oldest);
@@ -75,7 +107,7 @@ public static class OperationsEndpoints
     {
         var now = time.UtcNow;
         var bytes = (await db.Database.SqlQuery<long>($"SELECT pg_database_size(current_database()) AS \"Value\"").ToListAsync(ct)).Single();
-        var backup = await db.Audit.Where(a => a.Action == BackupAction).MaxAsync(a => (DateTimeOffset?)a.At, ct);
+        var backup = await ClinicBackups.LastVerifiedAsync(db, ct);
         var waiting = await db.AppointmentNotices.CountAsync(n => n.SentAt == null && n.SkippedReason == null && n.Attempts < Notices.MaxAttempts, ct)
             + await db.PortalNotices.CountAsync(n => n.SentAt == null && n.SkippedReason == null && n.Attempts < Notices.MaxAttempts, ct);
         var failed = await db.AppointmentNotices.CountAsync(n => n.SentAt == null && n.Attempts >= Notices.MaxAttempts, ct) + await db.PortalNotices.CountAsync(n => n.SentAt == null && n.Attempts >= Notices.MaxAttempts, ct);

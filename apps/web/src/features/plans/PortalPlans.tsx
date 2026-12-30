@@ -8,6 +8,8 @@ const STATUS: Record<PortalPlan['status'], { label: string; tone: Tone }> = {
   Accepted: { label: 'In progress', tone: 'success' },
   ConsentWithdrawn: { label: 'Stopped at your request', tone: 'neutral' },
 };
+/** An accepted plan with nothing left to do. */
+const FINISHED = { label: 'Completed', tone: 'success' as Tone };
 
 function subtitle(p: PortalPlan) {
   const on = (d: string | null) => (d ? ` on ${formatDate(d)}` : '');
@@ -23,12 +25,13 @@ export function PortalPlans({ plans }: { plans: PortalPlan[] }) {
     <>
       {plans.map((p) => {
         const items = p.options.flatMap((o) => o.items);
-        const status = STATUS[p.status];
+        const done = items.filter((i) => i.done).length;
+        const status = p.status === 'Accepted' && items.length > 0 && done === items.length ? FINISHED : STATUS[p.status];
         return (
           <Card key={p.id} title={p.title} subtitle={subtitle(p)} actions={<Badge tone={status.tone}>{status.label}</Badge>}>
             <div className="stack" aria-label={`Treatment plan: ${p.title}`} role="group">
               {p.notes && <p>{p.notes}</p>}
-              {p.status !== 'Presented' && <PlanProgress done={items.filter((i) => i.done).length} total={items.length} />}
+              {p.status !== 'Presented' && <PlanProgress done={done} total={items.length} />}
               {p.options.map((o) => (
                 <section key={o.id} className="stack stack--sm" aria-label={o.title}>
                   {p.options.length > 1 && (

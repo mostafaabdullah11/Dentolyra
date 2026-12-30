@@ -13,31 +13,49 @@ let offsetMs = 0;
 let timeZone: string | undefined;
 let started: Promise<void> | null = null;
 let emailEnabled: boolean | undefined;
+let previewInbox = false;
 let demoMode = false;
+let needsSetup = false;
+let contacts: ClinicContact[] = [];
 
-/** True when the server says it runs with synthetic demo data (never assumed). */
+/** Where one branch is and its number; the name only when the clinic has several branches. */
+export interface ClinicContact {
+  name: string | null;
+  address: string | null;
+  phone: string | null;
+}
+
+/** True when the server says that the invented demo clinic is in its database (never assumed). */
 export function isDemoMode() {
   return demoMode;
 }
 
 export function initClinicClock(): Promise<void> {
-  started ??= publicApi
-    .clinic()
-    .then((c) => {
-      offsetMs = Date.parse(c.now) - Date.now();
-      emailEnabled = c.emailEnabled;
-      demoMode = c.demo === true;
-      try {
-        new Intl.DateTimeFormat('en-CA', { timeZone: c.timeZone }).format(new Date());
-        timeZone = c.timeZone;
-      } catch {
-        timeZone = undefined; // non-IANA zone id: fall back to the device's zone
-      }
-    })
-    .catch(() => {
+  started ??= refreshClinicInfo().then(
+    () => undefined,
+    () => {
       started = null; // keep the device clock; retry on next call
-    });
+    },
+  );
   return started;
+}
+
+/** Asks again after something changed that the answer tells about: the clinic's email, its first account, or its address. */
+export async function refreshClinicInfo() {
+  const c = await publicApi.clinic();
+  offsetMs = Date.parse(c.now) - Date.now();
+  emailEnabled = c.emailEnabled;
+  demoMode = c.demo === true;
+  previewInbox = demoMode && c.previewInbox === true && emailEnabled === true;
+  needsSetup = c.setup === true;
+  contacts = c.contacts ?? [];
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: c.timeZone }).format(new Date());
+    timeZone = c.timeZone;
+  } catch {
+    timeZone = undefined; // non-IANA zone id: fall back to the device's zone
+  }
+  return c;
 }
 
 /** Current instant on the clinic clock. */
@@ -100,28 +118,32 @@ export function clinicTimePassed(date: string, time: string): boolean {
   return `${date}T${time}` < localNow;
 }
 
-/** React hook: the server's demo flag (false until the clinic info has loaded). */
-export function useDemoMode() {
-  const [demo, setDemo] = useState(demoMode);
+/** A value of the clinic info: what is known now, and what the server says once it has answered. */
+function useClinicInfo<T>(read: () => T): T {
+  const [value, setValue] = useState(read);
   useEffect(() => {
     let active = true;
-    void initClinicClock().then(() => active && setDemo(demoMode));
+    void initClinicClock().then(() => active && setValue(read));
     return () => {
       active = false;
     };
+    // `read` only looks at a variable of this module.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return demo;
+  return value;
 }
 
+/** React hook: the server's demo flag (false until the clinic info has loaded). */
+export const useDemoMode = () => useClinicInfo(() => demoMode);
+
 /** React hook: whether the server can send email (one-time codes, appointment emails); undefined until the clinic info has loaded. */
-export function useEmailEnabled() {
-  const [enabled, setEnabled] = useState(emailEnabled);
-  useEffect(() => {
-    let active = true;
-    void initClinicClock().then(() => active && setEnabled(emailEnabled));
-    return () => {
-      active = false;
-    };
-  }, []);
-  return enabled;
-}
+export const useEmailEnabled = () => useClinicInfo(() => emailEnabled);
+
+/** Only the opt-in local preview saves the sign-in message on this computer. */
+export const usePreviewInbox = () => useClinicInfo(() => previewInbox);
+
+/** React hook: the address and phone of the clinic's branches (empty until the clinic info has loaded, or while none is recorded). */
+export const useClinicContacts = () => useClinicInfo(() => contacts);
+
+/** React hook: an empty clinic on its own computer, whose first account has to be created (false until the clinic info has loaded). */
+export const useNeedsSetup = () => useClinicInfo(() => needsSetup);

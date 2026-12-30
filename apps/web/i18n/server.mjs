@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 const root = resolve(import.meta.dirname, '../../../src');
 // Not shown in the interface: prompts and what the AI reads or writes in English, letters to the patient that have their own
 // Arabic, exports, emails, demo data, migrations, SQL.
-const SKIP = /[\\/](Migrations|SeedData|bin|obj)[\\/]|Triggers\.cs|Seed\w*\.cs|Fhir|Notices\.cs|Email\.cs|SpokenFacts|RecordAnswer|LocalSpeech|PlainLanguage|PatientExplanation|RequestTiming|QueryWarmup|DesignTime|Security\.cs|DbContext|Housekeeping|MessageMail/;
+const SKIP = /[\\/](Migrations|SeedData|bin|obj)[\\/]|Triggers\.cs|Seed\w*\.cs|Fhir|Notices\.cs|Letters\.cs|Email\.cs|SpokenFacts|RecordAnswer|LocalSpeech|PlainLanguage|PatientExplanation|RequestTiming|QueryWarmup|DesignTime|Security\.cs|DbContext|Housekeeping|MessageMail/;
 const sources = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (/^(bin|obj|Migrations)$/.test(f) ? [] : sources(p)) : f.endsWith('.cs') ? [p] : []; });
 const files = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : f.endsWith('.cs') && !SKIP.test(p) ? [p] : []; });
 
@@ -47,6 +47,8 @@ export function auditActions() {
   for (const m of code.matchAll(/(?:AuditLog\.Add\((?:[^,;]+,){2}|PostAsync\((?:[^,;{]|\{[^}]*\})+,[^,;]+,|new AuditEntry \{[^}]*?\bAction = |\bChange\(db,(?:[^,;]+,){4})([^,;]+)/g)) {
     for (const [, dynamic, name] of m[1].matchAll(/(\$?)"([A-Z][A-Za-z]+)(?:\{to\})?"/g)) (dynamic ? states.map((s) => name + s) : [name]).forEach((a) => found.add(a));
   }
+  // Names that are also read back (when was the last backup, were the recovery keys saved) are constants.
+  for (const m of code.matchAll(/const string \w*Action = "(\w+)"/g)) found.add(m[1]);
   // The backup tool writes its rows with SQL.
   for (const m of code.matchAll(/INTO clinic\."Audit" [^;]*? VALUES \(now\(\), '\w+', '(\w+)'/g)) found.add(m[1]);
   return found;

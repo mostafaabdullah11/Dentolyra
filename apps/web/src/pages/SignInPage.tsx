@@ -3,12 +3,13 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { homeFor, pathAllowedFor, type Role } from '../auth/roles';
 import { AuthFrame } from '../components/layout/AuthFrame';
-import { Button } from '../components/ui/Button';
+import { Button, buttonClass } from '../components/ui/Button';
 import { Segmented } from '../components/ui/Choice';
 import { Alert } from '../components/ui/Display';
 import { TextField } from '../components/ui/Field';
 import { Icon } from '../components/ui/Icon';
-import { useEmailEnabled } from '../data/clinicClock';
+import { ClinicContacts } from '../components/domain/ClinicContacts';
+import { useEmailEnabled, useNeedsSetup, usePreviewInbox } from '../data/clinicClock';
 import { ApiError, errorMessage } from '../lib/api';
 import { isEmail } from '../lib/validation';
 import { SecondStepForm } from '../features/account/TwoStep';
@@ -22,12 +23,14 @@ export function SignInPage() {
   const [params] = useSearchParams();
   const [mode, setMode] = useState<Mode>(params.get('as') === 'patient' ? 'patient' : 'staff');
   const [resetting, setResetting] = useState(false);
+  const needsSetup = useNeedsSetup();
 
   const from = params.get('from');
   const destination = (role: Role) => (from && from.startsWith('/') && pathAllowedFor(role, from) ? from : homeFor(role));
   const done = (role: Role) => navigate(destination(role), { replace: true });
 
   if (session) return <Navigate to={destination(session.user.role)} replace />;
+  if (needsSetup) return <Navigate to="/setup" replace />;
 
   return (
     <AuthFrame
@@ -121,6 +124,7 @@ function StaffForm({ onDone, onForgot }: { onDone: (role: Role) => void; onForgo
 function PatientForm({ onDone }: { onDone: () => void }) {
   const { requestPatientCode, verifyPatientCode } = useAuth();
   const emailEnabled = useEmailEnabled();
+  const previewInbox = usePreviewInbox();
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -175,17 +179,29 @@ function PatientForm({ onDone }: { onDone: () => void }) {
   // Sign-in codes travel by email; without it there is nothing to fill in.
   if (step === 'email' && emailEnabled === false) {
     return (
-      <Alert tone="info" icon="info" title="Patient sign-in is not available yet">
-        It sends a one-time code by email, and email is not set up on this server. You can still book a visit online without
-        signing in. For anything else, please contact the clinic.
-      </Alert>
+      <div className="stack">
+        <Alert tone="info" icon="info" title="Patient sign-in is not available yet">
+          The clinic has not set up sign-in emails. You can book without signing in or contact the clinic for help.
+          <ClinicContacts phoneOnly />
+        </Alert>
+        <Link className={buttonClass('primary', 'md', true)} to="/book">
+          <Icon name="calendar" size={18} /> Book an Appointment
+        </Link>
+      </div>
     );
   }
 
   if (step === 'email') {
     return (
       <form className="stack" onSubmit={send} noValidate>
-        <TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} hint="We email you a one-time code. No password needed." />
+        <TextField
+          label="Email address"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          hint={previewInbox ? 'Use a test address. This preview saves the code on this computer.' : 'We email you a one-time code. No password needed.'}
+        />
         {error && <Alert tone="error">{error}</Alert>}
         <Button type="submit" block loading={busy} loadingLabel="Sending code">
           Send code
@@ -200,7 +216,12 @@ function PatientForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form className="stack" onSubmit={verify} noValidate>
-      {info && (
+      {previewInbox ? (
+        <Alert tone="info" live>
+          Open the newest message for your test address in the local preview folder.
+          <div><bdi dir="ltr">.demo/preview-mail</bdi></div>
+        </Alert>
+      ) : info && (
         <Alert tone="success" live>
           {info}
         </Alert>
@@ -213,7 +234,7 @@ function PatientForm({ onDone }: { onDone: () => void }) {
         maxLength={6}
         value={code}
         onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-        hint={`Sent to ${email}. The code expires in 10 minutes.`}
+        hint={previewInbox ? 'The preview code expires in 10 minutes.' : `Sent to ${email}. The code expires in 10 minutes.`}
         autoFocus
       />
       {error && <Alert tone="error">{error}</Alert>}

@@ -17,16 +17,24 @@ public static class PublicEndpoints
         var pub = app.MapGroup("/api/public").AllowAnonymous().RequireRateLimiting("public");
 
         // emailEnabled tells the web app whether email features (sign-in codes, appointment emails) work on this server.
-        // demo is true only where synthetic demo data is seeded (Clinic:DemoMode, or demo seeding enabled); the web app
-        // shows its "demonstration environment" notice only then.
-        pub.MapGet("/clinic", (ClinicTime time, IConfiguration config, IWebHostEnvironment env, IEmailSender mail) =>
-            Results.Ok(new
+        // demo is true while the database holds the invented demo clinic; the web app shows its "demonstration environment" notice
+        // only then. setup is true on the clinic's own computer while there is no account at all: the web app opens the first page.
+        // contacts: where patients come and call, with the branch's name only when there is a choice.
+        pub.MapGet("/clinic", async (HttpContext http, ClinicDbContext db, ClinicTime time, IConfiguration config, IWebHostEnvironment env, IEmailSender mail) =>
+        {
+            var branches = await db.Branches.AsNoTracking().Where(b => b.Active).OrderBy(b => b.Name).ToListAsync();
+            var demo = await GoLive.StageAsync(db) == ClinicStage.Demo;
+            return Results.Ok(new
             {
                 today = time.Today.ToString("yyyy-MM-dd"), now = time.UtcNow, timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes,
-                demo = config.GetValue<bool?>("Clinic:DemoMode") ?? config.GetValue<bool>("Database:SeedDemoData"),
+                demo,
+                previewInbox = demo && env.IsDevelopment() && mail is FolderEmailSender && config.GetValue<bool>("Clinic:PreviewInbox"),
+                setup = SystemEndpoints.SetupHere(http, config) && !await db.StaffUsers.AnyAsync(),
                 environment = env.EnvironmentName,
                 emailEnabled = mail.IsConfigured,
-            }));
+                contacts = branches.Where(b => b.Address is not null || b.Phone is not null).Select(b => new { name = branches.Count > 1 ? b.Name : null, b.Address, b.Phone }),
+            });
+        });
 
         pub.MapGet("/doctors", async (ClinicDbContext db) =>
         {

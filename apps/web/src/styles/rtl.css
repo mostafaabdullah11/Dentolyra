@@ -16,6 +16,7 @@
 [dir='rtl'] :is(svg, canvas, .odo__grid, .odo__row, .odo__sides, .odo3d__stage, .surface-picker, .surface-picker__buttons, .perio__sheet, .perio__switch, .perio-graph, .tsec, .cutaway,
   .image-stage, .compare-panes, .image-scale, .mount__films, .mount__sides, .mount__board, .portal-image__pair, .scan-stage, .scan-profile, .chart__scroll, .spec-trend) { direction: ltr; }
 /* …but Arabic sentences on top of them still read from the right. */
+[dir='rtl'] .bpe-grid > .field { direction: rtl; }
 [dir='rtl'] :is(.odo3d__views, .odo3d__hint, .odo3d__info, .image-stage__hint, .image-stage__status, .scan-stage__hint, .scan-stage__status, .scan-legend, .cutaway__legend, .cutaway__hint, .chart__tip, .perio-tip, .mount__head, .mount__summary, .tsec__caption) { direction: rtl; }
 
 [dir='rtl'] .icon--directed { transform: scaleX(-1); }

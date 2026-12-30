@@ -92,10 +92,12 @@ public sealed class FoundationTests(ClinicApiFactory f)
         await flow.Book(patientId, Flow.OmarName, minDays: 20);
         Assert.Equal(HttpStatusCode.Forbidden, (await omar.Get($"/api/doctor/patients/{patientId}/record")).StatusCode);
         Assert.DoesNotContain((await omar.Json("/api/doctor/patients")).Items(), p => p.GetProperty("patient").Id() == patientId);
+        Assert.Empty((await omar.Json($"/api/doctor/patients?q={patientId}")).Items()); // knowing the id opens nothing
 
         await flow.Book(patientId, Flow.OmarName, minDays: 1, maxDays: 7);
         Assert.Equal(HttpStatusCode.OK, (await omar.Get($"/api/doctor/patients/{patientId}/record")).StatusCode);
         Assert.Contains((await omar.Json("/api/doctor/patients")).Items(), p => p.GetProperty("patient").Id() == patientId);
+        Assert.Equal(patientId, Assert.Single((await omar.Json($"/api/doctor/patients?q={patientId}")).Items()).GetProperty("patient").Id());
     }
 
     [Fact]
@@ -493,7 +495,7 @@ public sealed class FoundationTests(ClinicApiFactory f)
     }
 }
 
-/// <summary>Host where no email provider is configured (the production default).</summary>
+/// <summary>Host where the clinic has not connected its email address yet (the first day).</summary>
 public sealed class NoEmailFactory : ClinicApiFactory
 {
     protected override bool Reset => false;
@@ -503,7 +505,7 @@ public sealed class NoEmailFactory : ClinicApiFactory
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IEmailSender>();
-            s.AddSingleton<IEmailSender, UnconfiguredEmailSender>();
+            s.AddSingleton<IEmailSender, ClinicMail>();
         });
     }
 }

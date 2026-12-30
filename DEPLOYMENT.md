@@ -1,23 +1,52 @@
 # Deployment
 
+## Private Dentolyra release
+
+Follow [the VPN deployment guide](deploy/private/README.md) for an empty clinic. The production overlay requires staff two-step authentication and refuses demo data. Its only published application port is on the Docker host's loopback address. The gateway must sit behind private HTTPS. Do not forward the Windows clinic, development, or test ports.
+
 ## Status
-- **Not deployed anywhere.** The system runs as a local demo (`start-demo.ps1`).
+- **In use on one Windows computer** with `start-clinic.ps1` (see *One computer* below). Since 2026-12-29 the owner shows it with invented data (`demo-today.ps1`, see `README.md`). It opens only on that computer. Nothing is deployed on a server or reachable from the internet.
 - A **staging stack** (synthetic data only) is prepared in `Dockerfile` and `deploy/staging/`.
 - The pieces of that stack have been verified separately on the development machine:
   - Release publish of the API.
   - The API serving the built web app in Production mode.
   - The strict CSP, checked in Edge with no violations.
   - Encrypted backup with a verified restore.
-- The first production day is rehearsed end to end by `node deploy/rehearse.mjs` (21 checks; see *Rehearsal* below).
-- **The container images themselves have not been built or run on this machine**, because Docker is not installed here. The `containers` job in `.github/workflows/ci.yml` builds them and validates the compose file and Caddyfile as soon as the project has a private repository.
+- The first production day is rehearsed by `node deploy/rehearse.mjs` (27 checks, including an empty patient list, packaged medicine data, an interaction warning and rejection of an existing demo volume).
+- **The container images themselves have not been built or run on this machine**, because Docker is not installed here. The `containers` job in `.github/workflows/ci.yml` builds them and validates the compose file and Caddyfile; its result on GitHub has not been checked here.
 
 Nothing is deployed publicly, and no service is purchased, without the project owner's approval. Staging uses synthetic data only.
 
-## Local demo
-See `README.md`:
-- `start-demo.cmd` starts the demo; `start-demo.ps1 -Fresh` starts it with fresh synthetic data.
-- `stop-demo.ps1` stops it.
-- Ports: web 5273, API 5080.
+## One computer (`start-clinic`)
+`start-clinic.ps1` runs the clinic on one Windows computer without a technician: Release build, Production settings, one program that serves the website as well. `README.md` has the commands and the first days.
+
+| What | Where |
+|---|---|
+| App | http://localhost:5273 (this computer only) |
+| Database | PostgreSQL on this computer, `dental_clinic_dev`. The name is from the start of the project; it is the clinic's own database |
+| Program and logs | `.clinic/` in the project folder (not in git) |
+| Keys | `%LOCALAPPDATA%\Dental Clinic\keys.dat`, made once and sealed for the Windows account (DPAPI). They are never overwritten: an earlier file is kept under another name |
+| Backups | `%LOCALAPPDATA%\Dental Clinic\Backups`, or the folder given with `-BackupFolder` |
+
+**What it takes care of**
+- **Backups.** Two minutes after a start and then every 24 hours while it runs, before an update that changes the database, and with *System → Back up now*. Each is encrypted, restored into a scratch copy and compared, table by table. The last 14 days and 12 months are kept. The clinical lead is warned when the last good one is older than 36 hours.
+- **Updates.** `-Update` builds next to the running program. A version that does not start is replaced by the previous one.
+- **Email.** The Gmail address is connected in the app. Its app password is stored encrypted with the clinic's key. When Google refuses it, the clinical lead sees why; appointment emails wait, and nothing is lost.
+
+**When the computer is lost or replaced.** You need the newest backup file and the recovery keys file.
+1. Install PostgreSQL 18, .NET SDK 10 and Node 24, and copy the project folder.
+2. Run `.\start-clinic.ps1 -UseRecoveryKeys <keys file> -Restore <backup file>`.
+3. Sign in and save the recovery keys again.
+
+A restore is refused when the computer already holds a clinic, so it can never replace newer data. If only the keys can no longer be opened (another Windows account, or Windows was reinstalled), `-UseRecoveryKeys` alone repairs them.
+
+**Limits**
+- **Only this computer.** Patients at home cannot open the website, and a second computer or a tablet cannot sign in. Both need HTTPS and a certificate, so a server or hosting (staging stack below) and the owner's decision.
+- **Backups must leave the computer.** The default folder is on the same disk. Choose another disk, or a folder that is synchronised elsewhere (the files are encrypted).
+- The clinic runs only while this Windows account is signed in and the program was started. It does not start with Windows by itself.
+- The password of the local database is the published development one. PostgreSQL accepts connections only from this computer (`pg_hba.conf`: 127.0.0.1 and ::1), so the Windows account is the protection. Lock the screen, and encrypt the disk (BitLocker).
+- **Gmail:** app passwords need 2-Step Verification, are often switched off for work and school accounts, and stop working when the Google password changes. Google limits a personal account to about 500 messages a day.
+- Whoever signs in to that mailbox can read the sign-in codes sent from it. Protect it like the clinic itself.
 
 ## Single deployable unit
 `dotnet publish src/Clinic.Api -c Release` produces the API. Copy the built web app (`apps/web/dist`) into its `wwwroot/`.
@@ -33,7 +62,7 @@ No separate web server is needed behind the TLS proxy. The Dockerfile `api` targ
 
 | Service | Image | Role |
 |---|---|---|
-| `caddy` | `caddy:2` | The only service with published ports (80/443). Terminates TLS automatically and proxies to the API |
+| `caddy` | `caddy:2` | The only web gateway. Ports 80 and 443 are bound to host loopback for staging. Terminates TLS and proxies to the API |
 | `api` | Dockerfile target `api` | ASP.NET Core API and web app; runs as a non-root user; health check on `/api/health/db` |
 | `db` | `postgres:18-bookworm` | PostgreSQL; stays on the private network |
 | `nightly` | Dockerfile target `ops` (profile `nightly`) | Verified backup every night at 02:00 UTC, with retention |
@@ -48,10 +77,10 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 
 ### TLS
 - `CADDY_TLS=internal` uses Caddy's own certificate authority. Use this on a private staging host; browsers will ask you to trust its root.
-- For a public DNS name, set `CADDY_TLS` to an ACME contact email to get Let's Encrypt certificates. A public deployment needs the owner's approval.
+- The checked-in gateway is loopback-only. Changing the certificate setting alone does not make a public site. A public patient portal requires a separately reviewed access plan and hostname.
 
 ### Proxy trust
-`Proxy__TrustForwardedHeaders=true` makes the API trust `X-Forwarded-For`/`-Proto` from any peer. This is safe only because the API port is not published. **Never expose port 8080 directly** with this setting on.
+`Proxy__TrustForwardedHeaders=true` makes the API trust `X-Forwarded-For`/`-Proto` from any peer. Only trusted services should share this network. **Never publish port 8080 or join untrusted containers to the network.**
 
 ## First production day
 1. Set `SEED_SYNTHETIC_DATA=false`, `REQUIRE_TWO_STEP=true` and every secret. In Production the API **refuses to start** with demo data unless `Clinic__DemoMode=true` is set as well (a staging or demo server without real patients).
@@ -87,9 +116,12 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 | `Database__SeedDemoData` / `Clinic__DemoMode` | Synthetic demo data and demo notices. **Must be false wherever real records are kept** |
 | `Proxy__TrustForwardedHeaders` | See *Proxy trust* above |
 | `Sessions__CookieSecure` | `Always` behind TLS (default) |
-| `Email__Provider` | `None` or `Smtp`. With `None`, features that need email (patient sign-in codes, staff password recovery) answer 503 with a clear message and the pages say email is not set up; online booking works without email. (`Folder` saves messages as files for the automated tests and is refused in Production) |
+| `Clinic__SetupInBrowser` | `true` only on the clinic's own computer: an empty clinic opens the page for the first account, and the recovery keys can be saved in the app. Both answer only requests from that computer itself |
+| `Clinic__PublicUrl` | The full address patients open at home, for example `https://clinic.example`. Emails then link to the patient portal; without it they only say to call the clinic |
+| `Backup__Folder`, `Backup__Passphrase`, `Backup__KeepDaily`, `Backup__KeepMonthly` | The API makes the daily verified backup itself. Leave them empty where `clinic-ops nightly` runs instead |
+| `Email__Provider` | `None` or `Smtp`. With `None` the clinical lead connects a Gmail address in the app (*System → Clinic email*). Until then features that need email (patient sign-in codes, staff password recovery) answer 503 with a clear message and the pages say email is not set up; online booking works without email. (`Folder` saves messages as files for the automated tests and is refused in Production) |
 | `Email__FromAddress`, `Email__Smtp__Host/Port/Security/Username/Password` | Any SMTP relay. Invalid settings stop startup |
-| `Notices__Enabled`, `Notices__IntervalSeconds` | Appointment emails: confirmed, moved, cancelled, reminder, next visit due (enabled by default, every 30 s). Nothing is sent while `Email__Provider` is `None` |
+| `Notices__Enabled`, `Notices__IntervalSeconds` | Appointment emails: confirmed, moved, cancelled, reminder, next visit due (enabled by default, every 30 s), in Arabic and English. They go to patients who booked online with an email, who agreed at the clinic, or who switched reminders on in the portal. They wait while no email is connected |
 | `Housekeeping__Enabled`, `Housekeeping__IntervalMinutes` | Background cleanup of expired OTP challenges, unconfirmed booking requests and old sessions (enabled by default) |
 | `Auth__RequireTwoStep` | `true`: staff cannot work until two-step sign-in is set up. Every staff member can turn it on themselves in any case |
 | `Ops__MetricsToken` | Turns on `/metrics` (32 or more random characters) |

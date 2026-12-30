@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../auth/AuthContext';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { RadioChips, Segmented } from '../../components/ui/Choice';
@@ -101,8 +101,16 @@ const count = (text: string, min = 1) => (/^\d{1,5}$/.test(text.trim()) && Numbe
 function StockSection() {
   const can = useCan();
   const options = useBusinessOptions();
-  const [branchId, setBranchId] = useState<string>();
-  const state = useAsync(() => stockApi.items(branchId), [branchId], { keepPrevious: true });
+  const [params, setParams] = useSearchParams();
+  const branchId = params.get('branch') || undefined;
+  const filter = params.get('stock') ?? '';
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next);
+  };
+  const state = useAsync(() => stockApi.items(branchId), [branchId]);
   const [use, setUse] = useState<StockItem | null>(null);
   const [receive, setReceive] = useState<StockItem | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -118,7 +126,7 @@ function StockSection() {
         actions={
           <div className="row">
             {branches.length > 1 && (
-              <select className="input" aria-label="Branch" value={branchId ?? state.data?.branchId ?? ''} onChange={(e) => setBranchId(e.target.value)}>
+              <select className="input" aria-label="Branch" value={branchId ?? state.data?.branchId ?? ''} onChange={(e) => setParam('branch', e.target.value)}>
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -142,13 +150,29 @@ function StockSection() {
           </div>
         }
       >
+        <Segmented
+          label="Stock filter"
+          value={filter}
+          onChange={(v) => setParam('stock', v)}
+          options={[
+            { value: '', label: 'All' },
+            { value: 'low', label: 'Low stock' },
+            { value: 'expiring', label: 'Expiring stock' },
+            { value: 'expired', label: 'Expired stock' },
+          ]}
+        />
         <Async state={state} loadingLabel="Loading stock">
           {(data) => (
             <DataTable
               caption="Stock items"
-              rows={data.items.filter((i) => i.active || i.left > 0)}
+              rows={data.items.filter((i) => {
+                if (filter === 'low') return i.low;
+                if (filter === 'expiring') return i.expiresSoon;
+                if (filter === 'expired') return i.expired > 0;
+                return i.active || i.left > 0 || i.expired > 0;
+              })}
               rowKey={(i) => i.id}
-              empty={<EmptyState title="No stock items yet" compact />}
+              empty={<EmptyState title={filter ? "No matching stock items" : "No stock items yet"} compact />}
               columns={[
                 {
                   key: 'n',

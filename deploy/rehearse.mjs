@@ -78,8 +78,11 @@ try {
   check('the server refuses to start with demo data', !refused.started && refused.log.includes('DemoMode'));
 
   step('First day: empty database in Production mode');
-  const first = await start(names.first);
+  const first = await start(names.first, { Clinic__RejectDemoData: 'true' });
   check('the server starts and creates its tables', first.started, first.log.slice(-2000));
+  const info = await (await fetch(URL_ + '/api/public/clinic')).json();
+  check('production is not a demo or a browser setup page', info.demo === false && info.setup === false);
+  check('no pending migrations', (await (await fetch(URL_ + '/api/health/db')).json()).pendingMigrations === 0);
   const email = 'rehearsal@example.test';
   const output = ops(['first-account', '--name', 'Rehearsal Lead', '--email', email, '--specialty', 'General Dentistry'], names.first);
   const temporary = output.match(/: (\S+)\s*$/)[1];
@@ -92,6 +95,13 @@ try {
   const changed = await post('/api/auth/staff/change-password', { currentPassword: temporary, newPassword: password }, cookie);
   check('the password is changed', changed.ok, String(changed.status));
   cookie = cookieOf(changed) || cookie;
+  const patients = await fetch(URL_ + '/api/doctor/patients', { headers: { Cookie: cookie } });
+  const rows = await patients.json();
+  check('no sample patients are present', patients.ok && Array.isArray(rows) && rows.length === 0);
+  const ref = await fetch(URL_ + '/api/doctor/drugs?q=ibuprofen', { headers: { Cookie: cookie } });
+  check('the packaged medicine reference works in an empty clinic', ref.ok && (await ref.json()).drugs.some(d => d.id === 'ibuprofen'));
+  const warning = await post('/api/doctor/drugs/check', { medicines: ['Ibuprofen and warfarin'] }, cookie);
+  check('the packaged interaction rules return the expected alert', warning.ok && (await warning.json()).alerts.some(a => a.level === 'high' && a.quotes?.length));
   check('the first visit type is created', (await post('/api/services', { name: 'Check-up', description: '', durationMinutes: 30 }, cookie)).ok);
   check('the public site offers it', (await (await fetch(`${URL_}/api/public/services`)).json()).length === 1);
 
@@ -127,6 +137,9 @@ try {
   check('the demo copy starts', demo.started, demo.log.slice(-2000));
   const load = await new Promise((r) => { const p = spawn(process.execPath, [join(root, 'deploy/load.mjs'), URL_, '40', '30'], { stdio: 'inherit' }); p.once('exit', r); });
   check('40 people at once stay within the limits', load === 0);
+  await stop();
+  const mismatch = await start(names.demo, { Clinic__RejectDemoData: 'true', Database__SeedDemoData: 'false' });
+  check('a private release refuses a previously seeded database', !mismatch.started && mismatch.log.includes('Clinic:RejectDemoData'));
   console.log(`\nREHEARSAL PASSED: ${passed} checks.`);
 } catch (e) {
   console.error(`\n${e.message}`);

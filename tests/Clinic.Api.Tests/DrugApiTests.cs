@@ -106,6 +106,9 @@ public sealed class DrugApiTests(ClinicApiFactory f)
         Assert.Equal(HttpStatusCode.BadRequest, (await doctor.Post("/api/doctor/drugs/check", new { medicines = Array.Empty<string>() })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await doctor.Post("/api/doctor/drugs/check", new { medicines = Enumerable.Range(0, 16).Select(i => $"Medicine {i}") })).StatusCode);
 
+        var tooLong = "Ibuprofen" + new string(' ', 155) + "warfarin";
+        Assert.Equal(HttpStatusCode.BadRequest, (await doctor.Post("/api/doctor/drugs/check", new { medicines = new[] { tooLong } })).StatusCode);
+
         var res = await Api.Body(await doctor.Post("/api/doctor/drugs/check", new { medicines = new[] { "Brufen 400", "Marevan", "Herbal tea extract" } }));
         var found = Assert.Single(res.GetProperty("alerts").Items());
         Assert.Equal(("high", "Brufen 400 + Marevan: serious bleeding"), (found.Str("level"), found.Str("title")));

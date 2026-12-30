@@ -2,12 +2,15 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import smile from '../../assets/images/smile.webp';
 import { DoctorCard } from '../../components/domain/DoctorCard';
-import { Orbit } from '../../components/layout/AuthFrame';
+import harmony from '../../assets/images/dentolyra-harmony.webp';
+import orbitNight from '../../assets/images/dentolyra-orbit-dark.webp';
+import { useTheme } from '../../lib/theme';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button, buttonClass } from '../../components/ui/Button';
 import { SelectField, TextField } from '../../components/ui/Field';
 import { Icon, type IconName } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
+import { useDemoMode } from '../../data/clinicClock';
 import { addDays, todayIso } from '../../data/dates';
 import { useReference, type Reference } from '../../data/useReference';
 import { serviceArt } from '../../lib/serviceArt';
@@ -22,6 +25,7 @@ const WORKSPACES: { icon: IconName; title: string; body: string; to: string }[] 
   { icon: 'user', title: 'Patient portal', body: 'Your appointments, and the care details your dentist chooses to share.', to: '/sign-in?as=patient' },
   { icon: 'stethoscope', title: 'Doctor workspace', body: 'History, dental chart, X-rays, plans and prescriptions of the patient in the chair.', to: '/sign-in' },
   { icon: 'desk', title: 'Reception desk', body: 'Register patients, book visits, check people in and keep the queue moving.', to: '/sign-in' },
+  { icon: 'chart', title: 'Practice management', body: 'Review payments, stock and work that needs attention across the clinic.', to: '/sign-in' },
 ];
 
 const FAQ = [
@@ -33,7 +37,10 @@ const FAQ = [
 
 export function LandingPage() {
   const ref = useReference();
+  const demo = useDemoMode();
+  const { shown } = useTheme();
   const [specialty, setSpecialty] = useState('');
+  const specialties = [...new Set(ref.data?.doctors.map((d) => d.specialty))];
 
   return (
     <div className="landing">
@@ -41,14 +48,14 @@ export function LandingPage() {
         <div className="public-container hero__inner">
           <div className="hero__copy">
             <h1 id="hero-title" className="hero__title">
-              Better dental care.
+              Your smile,
               <br />
-              <span>A simpler experience.</span>
+              <span>in harmony.</span>
             </h1>
-            <p className="hero__lead">Meet your dentist, find a time that works for you, and feel looked after at every visit.</p>
+            <p className="hero__lead">Find the right dentist, choose a time, and book your visit in one place.</p>
             <div className="hero__actions">
               <Link className={buttonClass('primary')} to="/book">
-                Book an Appointment
+                <Icon name="calendar" size={20} /> Book an Appointment
               </Link>
               <Link className="hero__team" to="/#dentists">
                 {ref.data && (
@@ -63,7 +70,7 @@ export function LandingPage() {
             </div>
           </div>
           <div className="hero__art" aria-hidden="true">
-            <Orbit eager />
+            <img src={shown === 'dark' ? orbitNight : harmony} alt="" fetchPriority="high" decoding="async" />
           </div>
         </div>
       </section>
@@ -103,16 +110,16 @@ export function LandingPage() {
             <h2 id="dentists-title" className="section__title">
               Meet our dentists
             </h2>
-            <p className="section__lead">Profiles are illustrative examples.</p>
+            {demo && <p className="section__lead">Profiles are illustrative examples.</p>}
           </div>
-          {ref.data && (
+          {specialties.length > 1 && (
             <SelectField
               className="field--narrow"
               label="Specialty"
               value={specialty}
               onChange={(e) => setSpecialty(e.target.value)}
               placeholder="All specialties"
-              options={[...new Set(ref.data.doctors.map((d) => d.specialty))].map((s) => ({ value: s, label: s }))}
+              options={specialties.map((s) => ({ value: s, label: s }))}
             />
           )}
         </div>
@@ -191,7 +198,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="public-container section faq" aria-labelledby="faq-title">
+      <section id="faq" className="public-container section faq" aria-labelledby="faq-title">
         <h2 id="faq-title" className="section__title">
           Common questions
         </h2>
@@ -221,9 +228,18 @@ function Finder({ reference }: { reference: Reference }) {
   }
   return (
     <form className="finder" onSubmit={find} aria-label="Find a time">
-      <SelectField label="Service" placeholder="Choose a service" value={service} onChange={(e) => setService(e.target.value)} options={reference.services.map((s) => ({ value: s.id, label: s.name }))} />
-      <SelectField label="Dentist" placeholder="Choose a dentist" value={doctor} onChange={(e) => setDoctor(e.target.value)} options={reference.doctors.map((d) => ({ value: d.id, label: d.name }))} />
-      <TextField label="Date" type="date" min={todayIso()} max={addDays(todayIso(), 90)} value={date} onChange={(e) => setDate(e.target.value)} />
+      <div className="finder__item">
+        <span className="finder__symbol"><Icon name="tooth" size={23} /></span>
+        <SelectField label="Service" placeholder="Choose a service" value={service} onChange={(e) => setService(e.target.value)} options={reference.services.map((s) => ({ value: s.id, label: s.name }))} />
+      </div>
+      <div className="finder__item">
+        <span className="finder__symbol"><Icon name="stethoscope" size={23} /></span>
+        <SelectField label="Dentist" placeholder="Choose a dentist" value={doctor} onChange={(e) => setDoctor(e.target.value)} options={reference.doctors.map((d) => ({ value: d.id, label: d.name }))} />
+      </div>
+      <div className="finder__item">
+        <span className="finder__symbol"><Icon name="calendar" size={23} /></span>
+        <TextField label="Date" type="date" min={todayIso()} max={addDays(todayIso(), 90)} value={date} onChange={(e) => setDate(e.target.value)} />
+      </div>
       <Button type="submit" icon={<Icon name="search" size={18} />}>
         Find a time
       </Button>

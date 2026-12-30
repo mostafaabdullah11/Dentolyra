@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dentolyra · Design review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:28px clamp(16px,4vw,70px);max-width:2250px;background:#F6F7FC;color:#191A3C;font:16px/1.5 'Segoe UI',sans-serif}
+header,nav,article{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header{justify-content:space-between}h1{font-size:1.65rem;letter-spacing:-.04em;margin:0}header a{color:#4930C7}summary:hover,header a:hover{text-decoration:underline}
+p{color:#555773;margin:8px 0 20px;max-width:80ch}button,select{font:inherit;cursor:pointer;border:1px solid #75778f;border-radius:12px;padding:9px 14px;background:#fff;color:inherit;max-width:100%}
+:focus-visible{outline:3px solid #836AFF;outline-offset:4px}
+label{display:grid;gap:4px;font-size:.875rem;font-weight:600}nav{align-items:end}button[aria-pressed=true]{color:white;background:linear-gradient(115deg,#7254f4,#563be2);border-color:transparent}
+article{align-items:flex-start;gap:22px;justify-content:center;margin:18px 0}figure{margin:0;flex:1 1 400px;max-width:100%;min-width:0}
+figure img{width:100%;height:auto;display:block;border-radius:14px;border:1px solid #E5E6F1;box-shadow:0 17px 45px -16px #382C7218}
+section img{max-width:100%;border-radius:16px;display:block;margin:12px auto}figcaption,summary{font-weight:650;margin-bottom:10px}summary{cursor:pointer}figcaption b{color:#4930C7}
+.phone figure{max-width:390px;flex-basis:300px}figure[hidden]{display:none}details{margin-block:12px;padding:16px 20px;background:white;border:1px solid #E5E6F1;border-radius:18px}
+@media(max-width:750px){nav{gap:8px}label{width:100%}article{gap:12px}}
+</style>
+<header><h1>Dentolyra · Design review</h1><a href="README.md">Implementation notes</a></header>
+<p>These screens show fictional appointments and records. The desktop captures use a 1366 px viewport with a shorter laptop height in the updated design. Select an image to open it at its original size.</p>
+<nav aria-label="Comparison controls">
+<label>Screen<select id="screen"></select></label>
+<label>View<select id="size"><option value="0">English · Light · 1366 px</option><option value="1">العربية · Dark · 390 px</option></select></label>
+<button type="button" aria-pressed="true" id="compare">Show previous design</button>
+</nav>
+<article id="pair" aria-live="polite">
+<figure><figcaption>Before</figcaption><a><img alt=""></a></figure>
+<figure><figcaption><b>Dentolyra</b></figcaption><a><img alt=""></a></figure>
+</article>
+<section><details><summary>Tooth numbering and surface selection</summary>
+<img loading="lazy" src="screens/3d-en-1366.jpg" alt="Three-dimensional chart on a laptop"><img loading="lazy" src="screens/3d-ar-390.jpg" alt="Arabic 3D chart on a phone">
+<img loading="lazy" src="screens/chart-focus-en-1366.jpg" alt="English FDI chart"><img loading="lazy" src="screens/chart-focus-ar-dark-1366.jpg" alt="Arabic FDI chart with the same left and right"></details>
+<details><summary>Home page in all four modes</summary>
+<img loading="lazy" src="screens/after-public-home-en-1366.jpg" alt="English light">
+<img loading="lazy" src="screens/public-home-ar-1366.jpg" alt="Arabic light"><img loading="lazy" src="screens/public-home-en-dark-1366.jpg" alt="English dark"><img loading="lazy" src="screens/public-home-ar-dark-1366.jpg" alt="Arabic dark"></details>
+<details><summary>Service illustrations in light and dark mode</summary>
+<img loading="lazy" src="screens/services-en-1366.jpg" alt="English services in light mode">
+<img loading="lazy" src="screens/services-ar-dark-1366.jpg" alt="Arabic services in dark mode"></details>
+<details><summary>Doctor, reception, patient and management</summary>
+<img loading="lazy" src="screens/doctor-home-ar-dark-1366.jpg" alt="Doctor's next patient and queue">
+<img loading="lazy" src="screens/reception-home-ar-dark-1366.jpg" alt="Reception and arrival status">
+<img loading="lazy" src="screens/patient-home-en-dark-1366.jpg" alt="Patient's next visit and treatment progress">
+<img loading="lazy" src="screens/manager-home-ar-1366.jpg" alt="Management exceptions and money collected"></details>
+<details><summary>Narrow radiograph and history cards</summary>
+<img loading="lazy" src="screens/tiles-en-430.jpg" alt="Radiograph library actions at 430 pixels">
+<img loading="lazy" src="screens/history-en.jpg" alt="English visit history">
+<img loading="lazy" src="screens/history-ar.jpg" alt="Arabic visit history"></details></section>
+<script>
+const pairs=[["Website", "Home", "English · Light · 1366", "public-home-en-1366.jpg"], ["Website", "Home", "العربية · Dark · 390", "public-home-ar-dark-390.jpg"], ["Website", "Staff sign-in", "English · Light · 1366", "public-sign-in-en-1366.jpg"], ["Website", "Staff sign-in", "العربية · Dark · 390", "public-sign-in-ar-dark-390.jpg"], ["Website", "Patient sign-in", "English · Light · 1366", "public-sign-in-as-patient-en-1366.jpg"], ["Website", "Patient sign-in", "العربية · Dark · 390", "public-sign-in-as-patient-ar-dark-390.jpg"], ["Website", "Booking", "English · Light · 1366", "public-book-en-1366.jpg"], ["Website", "Booking", "العربية · Dark · 390", "public-book-ar-dark-390.jpg"], ["Website", "Document verification", "English · Light · 1366", "public-verify-en-1366.jpg"], ["Website", "Document verification", "العربية · Dark · 390", "public-verify-ar-dark-390.jpg"], ["Doctor", "Today", "English · Light · 1366", "doctor-home-en-1366.jpg"], ["Doctor", "Today", "العربية · Dark · 390", "doctor-home-ar-dark-390.jpg"], ["Doctor", "Dental history", "English · Light · 1366", "doctor-chart-en-1366.jpg"], ["Doctor", "Dental history", "العربية · Dark · 390", "doctor-chart-ar-dark-390.jpg"], ["Doctor", "Periodontal history", "English · Light · 1366", "doctor-perio-en-1366.jpg"], ["Doctor", "Periodontal history", "العربية · Dark · 390", "doctor-perio-ar-dark-390.jpg"], ["Doctor", "Visits", "English · Light · 1366", "doctor-visits-en-1366.jpg"], ["Doctor", "Visits", "العربية · Dark · 390", "doctor-visits-ar-dark-390.jpg"], ["Doctor", "Radiographs", "English · Light · 1366", "doctor-images-en-1366.jpg"], ["Doctor", "Radiographs", "العربية · Dark · 390", "doctor-images-ar-dark-390.jpg"], ["Doctor", "Schedule", "English · Light · 1366", "doctor-schedule-en-1366.jpg"], ["Doctor", "Schedule", "العربية · Dark · 390", "doctor-schedule-ar-dark-390.jpg"], ["Reception", "Today", "English · Light · 1366", "reception-home-en-1366.jpg"], ["Reception", "Today", "العربية · Dark · 390", "reception-home-ar-dark-390.jpg"], ["Reception", "Check-in", "English · Light · 1366", "reception-check-in-en-1366.jpg"], ["Reception", "Check-in", "العربية · Dark · 390", "reception-check-in-ar-dark-390.jpg"], ["Reception", "Calendar", "English · Light · 1366", "reception-calendar-en-1366.jpg"], ["Reception", "Calendar", "العربية · Dark · 390", "reception-calendar-ar-dark-390.jpg"], ["Reception", "Billing", "English · Light · 1366", "reception-billing-en-1366.jpg"], ["Reception", "Billing", "العربية · Dark · 390", "reception-billing-ar-dark-390.jpg"], ["Patient", "Overview", "English · Light · 1366", "patient-home-en-1366.jpg"], ["Patient", "Overview", "العربية · Dark · 390", "patient-home-ar-dark-390.jpg"], ["Patient", "Profile", "English · Light · 1366", "patient-profile-en-1366.jpg"], ["Patient", "Profile", "العربية · Dark · 390", "patient-profile-ar-dark-390.jpg"], ["Patient", "Appointments", "English · Light · 1366", "patient-appointments-en-1366.jpg"], ["Patient", "Appointments", "العربية · Dark · 390", "patient-appointments-ar-dark-390.jpg"], ["Patient", "Care plan", "English · Light · 1366", "patient-care-plan-en-1366.jpg"], ["Patient", "Care plan", "العربية · Dark · 390", "patient-care-plan-ar-dark-390.jpg"], ["Management", "Overview", "English · Light · 1366", "manager-home-en-1366.jpg"], ["Management", "Overview", "العربية · Dark · 390", "manager-home-ar-dark-390.jpg"], ["Management", "Reports", "English · Light · 1366", "manager-reports-en-1366.jpg"], ["Management", "Reports", "العربية · Dark · 390", "manager-reports-ar-dark-390.jpg"], ["Management", "Settings", "English · Light · 1366", "manager-settings-en-1366.jpg"], ["Management", "Settings", "العربية · Dark · 390", "manager-settings-ar-dark-390.jpg"], ["Management", "Billing", "English · Light · 1366", "manager-billing-en-1366.jpg"], ["Management", "Billing", "العربية · Dark · 390", "manager-billing-ar-dark-390.jpg"], ["Management", "Lab and supplies", "English · Light · 1366", "manager-supplies-en-1366.jpg"], ["Management", "Lab and supplies", "العربية · Dark · 390", "manager-supplies-ar-dark-390.jpg"]], select=document.querySelector('#screen'),size=document.querySelector('#size'),compare=document.querySelector('#compare'),figs=document.querySelectorAll('figure');
+pairs.forEach(([role,title],i)=>{if(i%2===0)select.add(new Option(role+' · '+title,i))});
+function show(){
+ const [role,title,label,name]=pairs[Number(select.value)+Number(size.value)];
+ document.querySelector('article').classList.toggle('phone',size.value==='1');
+ figs.forEach((f,i)=>{
+  const src='screens/'+(i?'after':'before')+'-'+name;
+  f.querySelector('a').href=src;
+  f.querySelector('img').src=src;
+  f.querySelector('img').alt=(i?'After':'Before')+' · '+role+' · '+title+' · '+label;
+ })
+}
+select.onchange=size.onchange=show;
+compare.onclick=()=>{figs[0].hidden=!figs[0].hidden;compare.setAttribute('aria-pressed',String(!figs[0].hidden))};
+show()
+</script>
+</html>

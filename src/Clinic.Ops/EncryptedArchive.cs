@@ -52,7 +52,7 @@ public static class EncryptedArchive
     {
         var header = new byte[HeaderSize];
         if (!TryReadExactly(input, header) || !header.AsSpan(0, 6).SequenceEqual(Magic))
-            throw new ArchiveException("This file is not a Dental Clinic backup archive (or it is from an unsupported version).");
+            throw new ArchiveException("This file is not a Dentolyra backup archive (or it is from an unsupported version).");
         var iterations = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(22));
         var chunkSize = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(30));
         if (iterations is < 100_000 or > 10_000_000 || chunkSize is < 1024 or > 64 << 20)

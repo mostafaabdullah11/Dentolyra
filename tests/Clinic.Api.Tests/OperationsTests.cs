@@ -89,6 +89,7 @@ public sealed class OperationsTests(ClinicApiFactory f)
             var changed = await lead.Post("/api/auth/staff/change-password", new { currentPassword = password, newPassword = "a-Long-Own-Passphrase-77" });
             Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.OK, (await lead.Get("/api/staff")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await lead.Get("/api/manage/branches")).StatusCode); // the owner of a small clinic is also its manager
 
             var type = await lead.Post("/api/services", new { name = "Check-up", description = "First visit", durationMinutes = 30 });
             Assert.True(type.IsSuccessStatusCode, await type.Content.ReadAsStringAsync());

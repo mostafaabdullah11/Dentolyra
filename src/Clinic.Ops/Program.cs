@@ -70,7 +70,7 @@ try
             var input = Option("--in") ?? throw new ArgumentException("--in is required.");
             var service = new BackupService(connection ?? throw new ArgumentException("ConnectionStrings__Clinic is not set."), log: Console.WriteLine);
             var verifyOnly = args[0] == "verify";
-            var target = verifyOnly ? $"dental_clinic_verify_{DateTime.UtcNow:yyyyMMddHHmmss}" : Option("--target-db") ?? throw new ArgumentException("--target-db is required.");
+            var target = verifyOnly ? BackupService.ScratchName() : Option("--target-db") ?? throw new ArgumentException("--target-db is required.");
             var report = await service.RestoreAsync(input, target, passphrase!);
             foreach (var problem in report.Mismatches) Console.Error.WriteLine($"  MISMATCH {problem}");
             if (verifyOnly) await service.DropDatabaseAsync(target);

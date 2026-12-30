@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { speechApi, type ChartCommandResult, type SpeechLine } from '../../data/endpoints';
 import { errorMessage } from '../../lib/api';
 import { Button } from '../../components/ui/Button';
@@ -6,7 +6,7 @@ import { Alert, Badge } from '../../components/ui/Display';
 import { CheckboxField, SelectField, TextareaField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { useToast } from '../../components/ui/Toast';
-import { known } from '../../i18n/text';
+import { known, t } from '../../i18n/text';
 import { conditionDef, describe, type ActiveCondition, type ChartStatus, type DraftChartEntry } from '../chart/chartModel';
 import { VoiceRecorder } from './VoiceRecorder';
 
@@ -35,17 +35,23 @@ export function VoiceCharting({ visitId, chart, onAdd, onClose }: { visitId: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
+  // A delayed result must never replace the clinician's corrected text or a newer preview.
+  const request = useRef(0);
   async function read(said: string) {
+    const current = ++request.current;
+    setProposals(undefined);
+    setRejected([]);
     setBusy(true);
     setError(undefined);
     try {
       const r = await speechApi.chartCommands(visitId, said);
+      if (current !== request.current) return;
       setProposals(r.commands.map((c, i) => ({ ...c, key: i, chosen: true })));
       setRejected(r.notUnderstood);
     } catch (err) {
-      setError(errorMessage(err));
+      if (current === request.current) setError(errorMessage(err));
     } finally {
-      setBusy(false);
+      if (current === request.current) setBusy(false);
     }
   }
   function heard(lines: SpeechLine[]) {
@@ -56,6 +62,13 @@ export function VoiceCharting({ visitId, chart, onAdd, onClose }: { visitId: str
   }
   const edit = (key: number, change: Partial<Proposal>) => setProposals((all) => all?.map((p) => (p.key === key ? { ...p, ...change } : p)));
   const chosen = proposals?.filter((p) => p.chosen) ?? [];
+
+  const seen = new Set<number>();
+  const repeated = new Set<number>();
+  for (const { tooth } of chosen) {
+    if (seen.has(tooth)) repeated.add(tooth);
+    seen.add(tooth);
+  }
 
   function confirm() {
     onAdd(chosen.map((p) => ({ tooth: p.tooth, condition: p.condition, surfaces: p.surfaces, status: p.status, material: p.material, detail: null, finding: describe(p.tooth, p.condition, p.surfaces, p.status, p.material), note: '' })));
@@ -86,6 +99,9 @@ export function VoiceCharting({ visitId, chart, onAdd, onClose }: { visitId: str
         dir="auto"
         value={text}
         onChange={(e) => {
+          request.current++;
+          setBusy(false);
+          setError(undefined);
           setText(e.target.value);
           setProposals(undefined); // the preview always belongs to the text shown
           setRejected([]);
@@ -103,6 +119,9 @@ export function VoiceCharting({ visitId, chart, onAdd, onClose }: { visitId: str
       {proposals && (
         <div role="region" aria-label="Proposed chart entries" className="stack stack--sm">
           {unsure && <Alert tone="warning">Parts of the audio were unclear. Check every tooth number.</Alert>}
+          {repeated.size > 0 && (
+            <Alert tone="warning">{t('Multiple entries for the same tooth. Verify the FDI numbers before confirming: {0}.', [...repeated].join(', '))}</Alert>
+          )}
           {proposals.length > 0 ? (
             <ul className="list list--boxed">
               {proposals.map((p) => {

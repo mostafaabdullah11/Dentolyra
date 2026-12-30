@@ -13,7 +13,8 @@ public static class Seeder
 
     public static async Task SeedAsync(ClinicDbContext db, ClinicTime time, FileVault vault, CancellationToken ct = default)
     {
-        if (await db.StaffUsers.AnyAsync(ct)) return;
+        // Never into a clinic in real use, also not on its first day, when it has no accounts yet.
+        if (await GoLive.StageAsync(db, ct) != ClinicStage.New || await db.StaffUsers.AnyAsync(ct)) return;
 
         var today = time.Today;
         DateTimeOffset At(int dayOffset, int hour, int minute) => time.ToUtc(today.AddDays(dayOffset), new TimeOnly(hour, minute));
@@ -240,6 +241,7 @@ public static class Seeder
                 "From the patient's previous dentist, brought to the first consultation.");
         }
 
+        (await db.BusinessSettings.SingleAsync(ct)).Stage = ClinicStage.Demo;
         db.Audit.Add(new AuditEntry { ActorType = "System", Action = "DemoSeeded", Entity = "Database", Detail = "Synthetic demo data" });
         await db.SaveChangesAsync(ct);
         // Seeded chart numbers are explicit, so new registrations continue after them.

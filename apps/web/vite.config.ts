@@ -2,8 +2,9 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { interfaceTexts } from './i18n/plugin.mjs';
 
-// Ports are fixed for the demo (web 5273 → API 5080). The E2E suite runs an isolated stack on other ports.
-const webPort = Number(process.env.WEB_PORT ?? 5273);
+// Development runs on 5274 → API 5080. Port 5273 belongs to the clinic itself (start-clinic.ps1), and the E2E suite
+// runs an isolated stack on other ports.
+const webPort = Number(process.env.WEB_PORT ?? 5274);
 const apiUrl = process.env.API_URL ?? 'http://localhost:5080';
 
 export default defineConfig({
@@ -13,7 +14,7 @@ export default defineConfig({
     strictPort: true, // never fall back onto another project's port (e.g. 5173)
     proxy: { '/api': apiUrl },
   },
-  // Production preview (used by the demo launcher and the E2E suite) proxies the API the same way.
+  // Production preview (used by the E2E suite) proxies the API the same way.
   preview: {
     port: webPort,
     strictPort: true,

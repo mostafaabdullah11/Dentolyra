@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\Clinic.Domain\Clinic.Domain.csproj" />
     <ProjectReference Include="..\..\src\Clinic.Infrastructure\Clinic.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Clinic.Ops\Clinic.Ops.csproj" />
+    <ProjectReference Include="..\..\tools\demo-month\demo-month.csproj" />
   </ItemGroup>
 
 </Project>

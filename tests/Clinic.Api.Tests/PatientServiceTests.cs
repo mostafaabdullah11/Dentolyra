@@ -253,7 +253,7 @@ public sealed class PatientServiceTests(ClinicApiFactory f)
         Assert.Equal(1, (await portal.Json($"/api/portal/waiting?patientId={patient}")).GetProperty("messages").GetInt32());
         using (var scope = f.Services.CreateScope())
             await Notices.RunOnceAsync(scope.ServiceProvider.GetRequiredService<ClinicDbContext>(), scope.ServiceProvider.GetRequiredService<ClinicTime>(), f.Email);
-        var mail = f.Email.Sent.Single(m => m.To == email && m.Subject == Notices.PortalSubject);
+        var mail = f.Email.Sent.Single(m => m.To == email && m.Subject == Letters.Portal(null).Subject);
         Assert.DoesNotContain("hurts", mail.Body);
         Assert.DoesNotContain("Layla", mail.Body);
         var thread = await portal.Json($"/api/portal/messages/{clinical}");
