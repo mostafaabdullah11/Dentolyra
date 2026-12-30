@@ -17,7 +17,7 @@ COPY src/ src/
 RUN dotnet publish src/Clinic.Api -c Release -o /out/api \
  && dotnet publish src/Clinic.Ops -c Release -r linux-x64 --self-contained -p:InvariantGlobalization=true -o /out/ops
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS api
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS api
 WORKDIR /app
 # LLamaSharp's CPU backend needs the OpenMP runtime; curl is used by the container health check.
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 curl && rm -rf /var/lib/apt/lists/*
