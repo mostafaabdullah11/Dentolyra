@@ -102,6 +102,12 @@ The owner asked for the same clinic, filled as if it had been open for weeks, to
 - The clinic's day stands still until `demo-today.cmd` runs again (the clinic is closed for some minutes). The calendar ends on 31 March 2027.
 - The clinic's address and phone are empty on purpose. No results of the AI assistant are stored; it works live.
 
+## Ready for Railway (2026-12-30)
+
+- `deploy/railway/copy-clinic.ps1` and `variables.ps1`, steps in DEPLOYMENT.md.
+- **Bugs in the never-built Dockerfile:** the type check of the web app needs test files outside the image, so the build would have failed; and hosts that build the last stage would have got the backup tool instead of the clinic.
+- **Rehearsed on this computer:** the same build steps in a clean copy of the source, the data copied into a throwaway database (473 patients, 274 images, equal counts), then the program with Railway's settings: health, sign-in with a secure cookie behind a proxy, an X-ray opened with the moved key, about 200 MB of memory. The container itself is built for the first time on Railway.
+
 ## Limits and blockers
 
 - CI, CodeQL and Dependabot are prepared. The owner created the remote repository on 2026-12-29; their results have not been checked here.
