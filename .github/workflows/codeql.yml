@@ -18,7 +18,7 @@ jobs:
           - { language: csharp, build: manual }
           - { language: javascript-typescript, build: none }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - if: matrix.language == 'csharp'
         uses: actions/setup-dotnet@v4
         with:
