@@ -58,6 +58,17 @@ When `wwwroot/index.html` exists, the API:
 
 No separate web server is needed behind the TLS proxy. The Dockerfile `api` target does exactly this.
 
+## Railway (a demonstration on the internet, invented data only)
+
+Railway builds the `Dockerfile` from GitHub; its last stage is the clinic. The order matters: the data goes into the empty database before the clinic starts for the first time.
+
+1. New project with a **PostgreSQL 18** service. In its *Settings > Networking* turn on public access.
+2. `.\deploy\railway\copy-clinic.ps1` copies this computer's clinic (read only here) into it and compares both. It asks for `DATABASE_PUBLIC_URL` and leaves the connected email address out. It refuses a database that already holds a clinic. Then turn public access off again.
+3. New service from the GitHub repository, branch `platform-upgrade`. `.\deploy\railway\variables.ps1` puts its settings on the clipboard for the *Raw Editor*; they contain the keys of the clinic. Health check path: `/api/health/db`.
+4. *Settings > Networking > Generate Domain*, port 8080.
+
+What differs from the clinic at home: no email below Railway's Pro plan (outgoing mail is blocked), so no sign-in for patients; no AI assistant and no voice (the models are not in the image); no nightly backup; reminders are off, so two servers never send the same one. Both clinics go their own way after the copy.
+
 ## Staging stack (`deploy/staging/compose.yaml`)
 
 | Service | Image | Role |

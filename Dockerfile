@@ -8,7 +8,8 @@ WORKDIR /web
 COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY apps/web/ ./
-RUN npm run build
+# Types are checked by CI: the tests read fixtures outside this folder, which do not belong in an image.
+RUN npx vite build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
@@ -39,3 +40,6 @@ ENV PG_BIN=/usr/lib/postgresql/18/bin
 USER postgres
 WORKDIR /backups
 ENTRYPOINT ["/opt/clinic-ops/clinic-ops"]
+
+# Hosts that always build the last stage (Railway) get the clinic, not the backup tool.
+FROM api
