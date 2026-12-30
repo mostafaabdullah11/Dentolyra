@@ -1,0 +1,27 @@
+# Overlay for a separate, empty clinic. Use with ../staging/compose.yaml as the base file.
+name: dentolyra-private
+services:
+  api:
+    image: dentolyra-api:private
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__ResetOnStartup: "false"
+      Database__SeedDemoData: "false"
+      Clinic__DemoMode: "false"
+      Clinic__RejectDemoData: "true"
+      Clinic__SetupInBrowser: "false"
+      Clinic__PublicUrl: https://${SITE_ADDRESS:?set the private host name}
+      Auth__RequireTwoStep: "true"
+      Sessions__CookieSecure: Always
+      Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics: Warning
+  caddy:
+    # Tailscale Serve terminates TLS on this host. No public HTTP, HTTPS or database listener.
+    ports: !override ["127.0.0.1:5191:8081"]
+    volumes: !override
+      - ../private/Caddyfile:/etc/caddy/Caddyfile:ro
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set the private host name}
+  nightly:
+    image: dentolyra-ops:private
+  ops:
+    image: dentolyra-ops:private

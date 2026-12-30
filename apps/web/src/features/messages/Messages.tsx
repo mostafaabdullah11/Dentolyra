@@ -4,7 +4,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Choice';
 import { Dialog } from '../../components/ui/Dialog';
-import { Alert, Badge, Card, PageHeader } from '../../components/ui/Display';
+import { Alert, Badge, Card, PageHeader, Summary } from '../../components/ui/Display';
 import { SelectField, TextareaField, TextField } from '../../components/ui/Field';
 import { Icon } from '../../components/ui/Icon';
 import { Async, EmptyState } from '../../components/ui/States';
@@ -13,6 +13,7 @@ import { messageApi, portalMessageApi, type Thread, type ThreadRow } from '../..
 import { ClinicContacts } from '../../components/domain/ClinicContacts';
 import { formatInstant } from '../../data/clinicClock';
 import { clinicalApi, portalApi, receptionApi } from '../../data/endpoints';
+import { usePatientList } from '../../data/usePatientList';
 import { useReference } from '../../data/useReference';
 import { errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
@@ -372,11 +373,8 @@ function PassOnDialog({ thread, onClose, onDone }: { thread: Thread; onClose: ()
 function NewStaffMessage({ doctor, patientId: preset, onClose, onSent }: { doctor: boolean; patientId?: string; onClose: () => void; onSent: (id: string) => void }) {
   const toast = useToast();
   const [query, setQuery] = useState('');
-  const patients = useAsync(async () => {
-    const rows = doctor ? await clinicalApi.patients(query) : await receptionApi.patients(query);
-    return rows.map((r) => r.patient);
-  }, [query, doctor]);
   const [patientId, setPatientId] = useState(preset ?? '');
+  const { patients, chosen } = usePatientList(doctor ? clinicalApi.patients : receptionApi.patients, query, patientId);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [error, setError] = useState<string>();
@@ -415,15 +413,17 @@ function NewStaffMessage({ doctor, patientId: preset, onClose, onSent }: { docto
       }
     >
       <form id="message-form" className="stack" onSubmit={submit} noValidate>
-        {!preset && (
+        {preset ? (
+          <Summary items={[{ label: 'Patient', value: chosen ? `${chosen.fullName} · ${chosen.code}` : '…' }]} />
+        ) : (
           <>
             <TextField label="Find patient" type="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
             <SelectField
               label="Patient"
-              placeholder={patients.data?.length ? 'Select a patient' : 'No matching patients'}
+              placeholder={patients.length ? 'Select a patient' : 'No matching patients'}
               value={patientId}
               onChange={(e) => setPatientId(e.target.value)}
-              options={(patients.data ?? []).map((p) => ({ value: p.id, label: `${p.fullName} · ${p.code}` }))}
+              options={patients.map((p) => ({ value: p.id, label: `${p.fullName} · ${p.code}` }))}
             />
           </>
         )}

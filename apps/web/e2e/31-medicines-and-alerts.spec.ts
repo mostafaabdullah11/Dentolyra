@@ -6,6 +6,17 @@ import { LAYLA, SARA, patientWithDoctorToday, signOut, staffSignIn } from './hel
 const H = { 'X-Requested-With': 'DentalClinic' };
 const run = () => Date.now().toString().slice(-6);
 
+test('one line containing two medicines still displays the serious warning', async ({ page }) => {
+  await staffSignIn(page, LAYLA);
+  await page.goto('/doctor/medicines');
+  const field = page.getByRole('combobox', { name: 'Add a medicine' });
+  await field.fill('Ibuprofen and warfarin');
+  await field.press('Enter');
+  await expect(page.getByText('One serious warning')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'What was found' })).toContainText(/bleeding/i);
+  await expect(page.getByText('Add one more medicine')).toHaveCount(0);
+});
+
 test('a doctor checks a combination by brand names, reads the words of the label and looks a medicine up', async ({ page }) => {
   await staffSignIn(page, LAYLA);
   await page.getByRole('link', { name: 'Medicines' }).click();

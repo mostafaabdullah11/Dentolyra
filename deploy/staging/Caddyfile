@@ -5,9 +5,7 @@
 	encode zstd gzip
 	# Metrics are for the monitoring service on the private network only.
 	respond /metrics 404
-	reverse_proxy api:8080 {
-		header_up X-Forwarded-Proto {scheme}
-	}
+	reverse_proxy api:8080
 	header -Server
 	# 3D scan uploads may be up to 100 MiB and images (X-rays, photos, documents) up to 60 MiB plus a preview; the API
 	# enforces the exact limits. Everything else stays at 25 MB.
@@ -23,8 +21,5 @@
 	request_body @otherRequests {
 		max_size 25MB
 	}
-	log {
-		output stdout
-		format json
-	}
+	# Do not log request URLs. Query strings may contain patient or medicine names.
 }

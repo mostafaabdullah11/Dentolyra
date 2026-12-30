@@ -56,6 +56,19 @@ describe('messages', () => {
     expect(box).toHaveValue('Rinse with salt water');
   });
 
+  it('names the patient when the message was started from their page', async () => {
+    const zeinab = { patient: { id: 'p9', code: 'P-1009', fullName: 'Zeinab Last', dateOfBirth: null, phone: null, email: null }, lastVisit: null, nextAppointment: null, emergencyAccessUntil: null };
+    const byId = (url: URL) => (url.searchParams.get('q') === 'p9' ? [zeinab] : []);
+    const { calls } = mockApi({ 'GET /api/doctor/patients': byId, 'POST /api/messages': { id: 't7' } });
+    renderApp('/doctor/messages?to=p9', fakeSession('Doctor'));
+    const dialog = await screen.findByRole('dialog', { name: 'New message' });
+    expect(await within(dialog).findByText('Zeinab Last · P-1009')).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/^Subject/), 'Your X-ray');
+    await userEvent.type(within(dialog).getByLabelText(/^Message/), 'It is ready.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(body(calls, 'POST /api/messages')).toMatchObject({ patientId: 'p9', subject: 'Your X-ray', body: 'It is ready.' }));
+  });
+
   it('warns patients that messages are not for emergencies and sends to the chosen dentist', async () => {
     const { calls } = mockApi({ 'GET /api/portal/messages': { doctors: [{ id: 'd1', name: 'Dr. Layla Ahmed' }], threads: [] }, 'POST /api/portal/messages': { id: 't9' }, 'GET /api/portal/messages/t9': thread({ id: 't9', to: 'Doctor', doctorName: 'Dr. Layla Ahmed' }) });
     renderApp('/patient/messages', fakeSession('Patient'));

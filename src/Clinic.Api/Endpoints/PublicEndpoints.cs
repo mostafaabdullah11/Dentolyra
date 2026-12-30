@@ -23,10 +23,12 @@ public static class PublicEndpoints
         pub.MapGet("/clinic", async (HttpContext http, ClinicDbContext db, ClinicTime time, IConfiguration config, IWebHostEnvironment env, IEmailSender mail) =>
         {
             var branches = await db.Branches.AsNoTracking().Where(b => b.Active).OrderBy(b => b.Name).ToListAsync();
+            var demo = await GoLive.StageAsync(db) == ClinicStage.Demo;
             return Results.Ok(new
             {
                 today = time.Today.ToString("yyyy-MM-dd"), now = time.UtcNow, timeZone = time.Zone.Id, slotMinutes = AppointmentRules.SlotMinutes,
-                demo = await GoLive.StageAsync(db) == ClinicStage.Demo,
+                demo,
+                previewInbox = demo && env.IsDevelopment() && mail is FolderEmailSender && config.GetValue<bool>("Clinic:PreviewInbox"),
                 setup = SystemEndpoints.SetupHere(http, config) && !await db.StaffUsers.AnyAsync(),
                 environment = env.EnvironmentName,
                 emailEnabled = mail.IsConfigured,

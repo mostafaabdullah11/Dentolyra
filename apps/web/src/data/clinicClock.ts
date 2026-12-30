@@ -13,6 +13,7 @@ let offsetMs = 0;
 let timeZone: string | undefined;
 let started: Promise<void> | null = null;
 let emailEnabled: boolean | undefined;
+let previewInbox = false;
 let demoMode = false;
 let needsSetup = false;
 let contacts: ClinicContact[] = [];
@@ -45,6 +46,7 @@ export async function refreshClinicInfo() {
   offsetMs = Date.parse(c.now) - Date.now();
   emailEnabled = c.emailEnabled;
   demoMode = c.demo === true;
+  previewInbox = demoMode && c.previewInbox === true && emailEnabled === true;
   needsSetup = c.setup === true;
   contacts = c.contacts ?? [];
   try {
@@ -136,6 +138,9 @@ export const useDemoMode = () => useClinicInfo(() => demoMode);
 
 /** React hook: whether the server can send email (one-time codes, appointment emails); undefined until the clinic info has loaded. */
 export const useEmailEnabled = () => useClinicInfo(() => emailEnabled);
+
+/** Only the opt-in local preview saves the sign-in message on this computer. */
+export const usePreviewInbox = () => useClinicInfo(() => previewInbox);
 
 /** React hook: the address and phone of the clinic's branches (empty until the clinic info has loaded, or while none is recorded). */
 export const useClinicContacts = () => useClinicInfo(() => contacts);

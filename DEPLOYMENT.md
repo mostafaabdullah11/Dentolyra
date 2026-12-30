@@ -1,5 +1,9 @@
 # Deployment
 
+## Private Dentolyra release
+
+Follow [the VPN deployment guide](deploy/private/README.md) for an empty clinic. The production overlay requires staff two-step authentication and refuses demo data. Its only published application port is on the Docker host's loopback address. The gateway must sit behind private HTTPS. Do not forward the Windows clinic, development, or test ports.
+
 ## Status
 - **In use on one Windows computer** with `start-clinic.ps1` (see *One computer* below). Since 2026-12-29 the owner shows it with invented data (`demo-today.ps1`, see `README.md`). It opens only on that computer. Nothing is deployed on a server or reachable from the internet.
 - A **staging stack** (synthetic data only) is prepared in `Dockerfile` and `deploy/staging/`.
@@ -8,7 +12,7 @@
   - The API serving the built web app in Production mode.
   - The strict CSP, checked in Edge with no violations.
   - Encrypted backup with a verified restore.
-- The first production day is rehearsed end to end by `node deploy/rehearse.mjs` (21 checks; see *Rehearsal* below).
+- The first production day is rehearsed by `node deploy/rehearse.mjs` (27 checks, including an empty patient list, packaged medicine data, an interaction warning and rejection of an existing demo volume).
 - **The container images themselves have not been built or run on this machine**, because Docker is not installed here. The `containers` job in `.github/workflows/ci.yml` builds them and validates the compose file and Caddyfile; its result on GitHub has not been checked here.
 
 Nothing is deployed publicly, and no service is purchased, without the project owner's approval. Staging uses synthetic data only.
@@ -58,7 +62,7 @@ No separate web server is needed behind the TLS proxy. The Dockerfile `api` targ
 
 | Service | Image | Role |
 |---|---|---|
-| `caddy` | `caddy:2` | The only service with published ports (80/443). Terminates TLS automatically and proxies to the API |
+| `caddy` | `caddy:2` | The only web gateway. Ports 80 and 443 are bound to host loopback for staging. Terminates TLS and proxies to the API |
 | `api` | Dockerfile target `api` | ASP.NET Core API and web app; runs as a non-root user; health check on `/api/health/db` |
 | `db` | `postgres:18-bookworm` | PostgreSQL; stays on the private network |
 | `nightly` | Dockerfile target `ops` (profile `nightly`) | Verified backup every night at 02:00 UTC, with retention |
@@ -73,10 +77,10 @@ docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env up 
 
 ### TLS
 - `CADDY_TLS=internal` uses Caddy's own certificate authority. Use this on a private staging host; browsers will ask you to trust its root.
-- For a public DNS name, set `CADDY_TLS` to an ACME contact email to get Let's Encrypt certificates. A public deployment needs the owner's approval.
+- The checked-in gateway is loopback-only. Changing the certificate setting alone does not make a public site. A public patient portal requires a separately reviewed access plan and hostname.
 
 ### Proxy trust
-`Proxy__TrustForwardedHeaders=true` makes the API trust `X-Forwarded-For`/`-Proto` from any peer. This is safe only because the API port is not published. **Never expose port 8080 directly** with this setting on.
+`Proxy__TrustForwardedHeaders=true` makes the API trust `X-Forwarded-For`/`-Proto` from any peer. Only trusted services should share this network. **Never publish port 8080 or join untrusted containers to the network.**
 
 ## First production day
 1. Set `SEED_SYNTHETIC_DATA=false`, `REQUIRE_TWO_STEP=true` and every secret. In Production the API **refuses to start** with demo data unless `Clinic__DemoMode=true` is set as well (a staging or demo server without real patients).

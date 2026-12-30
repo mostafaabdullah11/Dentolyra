@@ -123,7 +123,8 @@ public sealed class BackupRestoreTests(ClinicApiFactory f)
                 await using var exists = new NpgsqlCommand($"SELECT count(*) FROM pg_database WHERE datname = '{other}'", admin);
                 Assert.Equal(0L, await exists.ExecuteScalarAsync());
             }
-            await Assert.ThrowsAsync<InvalidOperationException>(() => service.DropDatabaseAsync("dental_clinic_test"));
+            // The database it works for is never deleted, whichever one this part of the tests runs on.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.DropDatabaseAsync(new NpgsqlConnectionStringBuilder(ClinicApiFactory.TestConnection).Database!));
         }
         finally
         {

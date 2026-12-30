@@ -76,7 +76,7 @@ builder.Services.AddHostedService<Clinic.Api.Services.QueryWarmup>();
 builder.Services.AddSingleton<ClinicBackups>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicBackups>());
 
-// Email: the Gmail address connected in the app, unless the configuration names an SMTP server or a folder (automated tests only).
+// Email: use the connected mailbox unless configured for SMTP or an isolated local test inbox.
 builder.Services.Configure<EmailOptions>(config.GetSection(EmailOptions.Section));
 var emailOptions = config.GetSection(EmailOptions.Section).Get<EmailOptions>() ?? new EmailOptions();
 if (emailOptions.Provider == "Smtp")
@@ -87,7 +87,7 @@ if (emailOptions.Provider == "Smtp")
 else if (emailOptions.Provider == "Folder")
 {
     // Writes one-time codes to disk, so it is refused where real people sign in.
-    if (builder.Environment.IsProduction()) throw new InvalidOperationException("Email:Provider 'Folder' is for automated tests and is refused in Production.");
+    if (builder.Environment.IsProduction()) throw new InvalidOperationException("Email:Provider 'Folder' is for local previews and automated tests and is refused in Production.");
     if (string.IsNullOrWhiteSpace(emailOptions.Folder)) throw new InvalidOperationException("Email:Folder is required when Email:Provider is Folder.");
     builder.Services.AddSingleton<IEmailSender, FolderEmailSender>();
 }
@@ -120,6 +120,18 @@ if (config.GetValue<bool>("Database:SeedDemoData") && builder.Environment.IsProd
 
 var app = builder.Build();
 
+// Private deployments must never run on a staging volume, even when seeding is disabled.
+var rejectDemo = config.GetValue<bool>("Clinic:RejectDemoData");
+if (rejectDemo)
+{
+    if (config.GetValue<bool>("Clinic:DemoMode") || config.GetValue<bool>("Database:SeedDemoData") || config.GetValue<bool>("Database:ResetOnStartup"))
+        throw new InvalidOperationException("Clinic:RejectDemoData forbids demo mode, seeding and database resets.");
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+    if (await GoLive.StageBeforeMigrationAsync(db) == ClinicStage.Demo)
+        throw new InvalidOperationException("Clinic:RejectDemoData refuses a demonstration database. Use a separate volume.");
+}
+
 // Development/e2e: apply migrations and seed synthetic demo data automatically.
 if (config.GetValue<bool>("Database:MigrateOnStartup"))
 {
@@ -148,6 +160,14 @@ if (config.GetValue<bool>("Database:MigrateOnStartup"))
         await SeedBusiness.SeedAsync(db, clinicTime);
         await SeedPatientServices.SeedAsync(db, clinicTime);
     }
+}
+
+if (rejectDemo)
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<ClinicDbContext>();
+    if (await GoLive.StageAsync(db) == ClinicStage.Demo)
+        throw new InvalidOperationException("Clinic:RejectDemoData refuses a demo after migration.");
 }
 
 // The address connected in the app. Read again regularly by Notices, so a database that is not up yet is no problem.

@@ -4,6 +4,7 @@ import { clinicNow, clinicTimePassed, formatInstant } from '../../data/clinicClo
 import { formatDate, formatLongDate, formatTime, todayIso } from '../../data/dates';
 import { receptionApi } from '../../data/endpoints';
 import type { Appointment, AppointmentEvent, ConflictBody, IsoDate, PatientSummary } from '../../data/model';
+import { usePatientList } from '../../data/usePatientList';
 import type { Reference } from '../../data/useReference';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
@@ -291,9 +292,9 @@ function historyLine(e: AppointmentEvent) {
   return EVENT_LABEL[e.action] ?? e.action;
 }
 
-function PatientPicker({ value, onChange, error, onNew }: { value: string; onChange: (id: string, p?: PatientSummary) => void; error?: string; onNew: () => void }) {
+function PatientPicker({ value, onChange, error, onNew }: { value: string; onChange: (id: string) => void; error?: string; onNew: () => void }) {
   const [query, setQuery] = useState('');
-  const results = useAsync(() => receptionApi.patients(query), [query]);
+  const { patients, loading } = usePatientList(receptionApi.patients, query, value);
   return (
     <div className="stack stack--sm">
       <div className="row row--end">
@@ -304,17 +305,17 @@ function PatientPicker({ value, onChange, error, onNew }: { value: string; onCha
           New patient
         </Button>
       </div>
-      {results.status === 'loading' ? (
+      {loading ? (
         <LoadingState rows={1} />
       ) : (
         <SelectField
           label="Patient"
           required
-          placeholder={results.data?.length ? 'Select a patient' : 'No matching patients'}
+          placeholder={patients.length ? 'Select a patient' : 'No matching patients'}
           value={value}
           error={error}
-          onChange={(e) => onChange(e.target.value, results.data?.find((r) => r.patient.id === e.target.value)?.patient)}
-          options={(results.data ?? []).map(({ patient: p }) => ({ value: p.id, label: `${p.fullName} · ${p.code} · ${p.phone ?? ''}` }))}
+          onChange={(e) => onChange(e.target.value)}
+          options={patients.map((p) => ({ value: p.id, label: `${p.fullName} · ${p.code} · ${p.phone ?? ''}` }))}
         />
       )}
     </div>

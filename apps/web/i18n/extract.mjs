@@ -26,6 +26,8 @@ const DATA = new Set([
   'In person', 'By phone', 'In writing', 'Urgent care', 'Disease control', 'Definitive treatment', 'Bank transfer', 'Lithium disilicate', 'Full metal', 'Glass ionomer', 'Limited opening', 'Buccal mucosa',
   'Floor of mouth', 'Hard and soft palate', 'Heart condition', 'Bleeding disorder', 'Antiresorptive therapy (bisphosphonate / denosumab)', 'Head and neck radiotherapy', 'Local anaesthetic',
   'Anticoagulant therapy', 'Patient asked to change', 'Doctor unavailable', 'Clinic schedule change', 'Other reason', 'Patient requested cancellation', 'Duplicate booking', 'Left before being seen',
+  '1 tablet', '2 tablets', '1 capsule', '5 ml', 'Rinse with 15 ml', 'once a day', 'twice a day', 'every 8 hours', 'every 6 hours', 'before food', 'after food', 'before sleep', 'if needed',
+  '3 days', '5 days', '7 days', '10 days', '14 days',
   'Schedule conflict', 'Feeling better', 'Booked by mistake', 'To review', 'Bank deposit',
 ]);
 /** Fields whose content is one of a fixed list of values; what the dictionary does not know stays as it is. */

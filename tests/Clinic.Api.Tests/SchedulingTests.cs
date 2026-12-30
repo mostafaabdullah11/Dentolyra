@@ -231,6 +231,8 @@ public sealed class SchedulingTests(ClinicApiFactory f)
         var (doctor, service) = await LaylaAndService();
         var date = FreshDate(f);
         var patient = (await reception.Json("/api/patients?q=P-1004")).Items().First().GetProperty("patient").Id();
+        // The booking form asks for the chosen patient by id: one row, however many patients the clinic has.
+        Assert.Equal("P-1004", Assert.Single((await reception.Json($"/api/patients?q={patient}")).Items()).GetProperty("patient").Str("code"));
         var created = await Api.Body(await reception.Post("/api/appointments", new { patientId = patient, doctorId = doctor, serviceId = service, date, time = "14:00" }));
         var id = created.Id();
 

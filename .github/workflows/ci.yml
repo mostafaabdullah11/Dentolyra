@@ -81,6 +81,13 @@ jobs:
     needs: [api, web]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the private Compose model and VPN gateway
+        run: |
+          node deploy/private/check.mjs sample
+          docker run --rm -e SITE_ADDRESS=dentolyra.example.ts.net -v "$PWD/deploy/private/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
       - name: Build and start the staging stack with throwaway secrets
         run: |
           cp deploy/staging/.env.example deploy/staging/.env
@@ -95,6 +102,16 @@ jobs:
           curl -fsSk https://localhost/api/health/db
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/metrics)" = 404
           docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env --profile ops run ops nightly --dir /backups
+      - name: Start a separate private clinic and check the gateway
+        run: |
+          node deploy/private/check.mjs init dentolyra.example.ts.net
+          export BACKUP_DIR="$RUNNER_TEMP/dentolyra-backups"
+          mkdir -m 700 "$BACKUP_DIR"
+          docker tag dental-clinic-api:staging dentolyra-api:private
+          docker tag dental-clinic-ops:staging dentolyra-ops:private
+          node deploy/private/check.mjs check
+          docker compose --env-file deploy/private/.env -f deploy/staging/compose.yaml -f deploy/private/compose.yaml up -d --wait --wait-timeout 300 --no-build
+          node deploy/private/probe.mjs loopback dentolyra.example.ts.net
       - if: failure()
         run: docker compose -f deploy/staging/compose.yaml --env-file deploy/staging/.env logs --tail 100
 

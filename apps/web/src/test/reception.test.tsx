@@ -155,6 +155,37 @@ describe('booking and time off', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ doctorId: 'd1', serviceId: 's2', date: day, time: '11:00' }));
   });
 
+  it('always shows whom the visit is for, also in a clinic with more patients than the list holds', async () => {
+    const person = (id: string, fullName: string) => ({ patient: { id, code: `P-${id}`, fullName, dateOfBirth: null, phone: '01000000101', email: null }, lastBooking: null });
+    const all = [...Array.from({ length: 60 }, (_, i) => person(`a${i}`, `Aya Number ${i}`)), person('z1', 'Zeinab Last')];
+    const { calls } = mockApi({
+      // Like the server: the first fifty names, or one patient by id.
+      'GET /api/patients': (url: URL) => {
+        const q = (url.searchParams.get('q') ?? '').toLowerCase();
+        return all.filter((r) => r.patient.id === q || r.patient.fullName.toLowerCase().includes(q)).slice(0, 50);
+      },
+      'GET /api/public/slots': (url: URL) => ({ date: url.searchParams.get('date'), times: ['11:00'], next: [] }),
+      'POST /api/appointments': () => jsonResponse(appt(), 201),
+    });
+    renderApp('/reception/patients', fakeSession('Reception'));
+    await userEvent.type(await screen.findByLabelText('Search patients'), 'zein');
+    await userEvent.click(await screen.findByRole('button', { name: 'Book for Zeinab Last' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Book an appointment' });
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Patient/)).toHaveDisplayValue(/Zeinab Last/));
+    // Looking for somebody else does not hide the chosen one.
+    await userEvent.type(within(dialog).getByLabelText('Find patient'), 'Number 57');
+    await within(dialog).findByRole('option', { name: /Aya Number 57/ });
+    expect(within(dialog).getByLabelText(/^Patient/)).toHaveDisplayValue(/Zeinab Last/);
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Patient/), 'a57');
+    await userEvent.clear(within(dialog).getByLabelText('Find patient'));
+    await within(dialog).findByRole('option', { name: /Aya Number 1 / });
+    expect(within(dialog).getByLabelText(/^Patient/)).toHaveDisplayValue(/Aya Number 57/);
+    await userEvent.selectOptions(within(dialog).getByLabelText(/^Doctor/), 'd1');
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /11:00/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm appointment' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ patientId: 'a57', doctorId: 'd1' }));
+  });
+
   it('Reception closes the clinic for a day and is told how many bookings need a new time', async () => {
     const { calls } = mockApi({ 'POST /api/time-off': () => jsonResponse({ timeOff: { id: 't1' }, needMoving: 2 }, 201) });
     renderApp('/reception/calendar', fakeSession('Reception'));

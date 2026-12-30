@@ -30,7 +30,7 @@ const q = (params: Record<string, string | undefined>) => {
 };
 
 export const publicApi = {
-  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; demo?: boolean; setup?: boolean; environment?: string; emailEnabled?: boolean; contacts?: ClinicContact[] }>('/api/public/clinic'),
+  clinic: () => api.get<{ today: IsoDate; now: string; timeZone: string; slotMinutes: number; demo?: boolean; setup?: boolean; environment?: string; emailEnabled?: boolean; previewInbox?: boolean; contacts?: ClinicContact[] }>('/api/public/clinic'),
   doctors: () => api.get<Doctor[]>('/api/public/doctors'),
   services: () => api.get<Service[]>('/api/public/services'),
   /** `next` is filled only when the day has no free time left. */

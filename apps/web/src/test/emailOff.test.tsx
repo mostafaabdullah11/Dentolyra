@@ -18,6 +18,7 @@ describe('a server without email', () => {
     expect(await screen.findByText('Patient sign-in is not available yet')).toBeInTheDocument();
     expect(screen.queryByLabelText(/email address/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send code' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Book an Appointment' })).toHaveAttribute('href', '/book');
   });
 
   it('points staff to the clinical lead instead of an emailed reset code', async () => {

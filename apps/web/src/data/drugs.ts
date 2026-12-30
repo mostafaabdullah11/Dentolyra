@@ -72,7 +72,22 @@ export interface DrugSearch {
   drugs: DrugBrief[];
 }
 
+/** A line the doctor (or the clinic) signs often. */
+export interface UsualPrescription {
+  medication: string;
+  instructions: string;
+}
+export interface UsualPrescriptions {
+  scope: 'mine' | 'clinic';
+  /** The age group of the patient: only lines written for the same group are offered. */
+  age: 'adult' | 'teen' | 'child' | 'unknown';
+  usual: UsualPrescription[];
+  /** Usual medicines that would raise a serious alert for this patient. */
+  leftOut: { medication: string }[];
+}
+
 export const drugApi = {
+  usual: (patientId: string) => api.get<UsualPrescriptions>(`/api/doctor/prescriptions/usual?patientId=${patientId}`),
   search: (text: string) => api.get<DrugSearch>(`/api/doctor/drugs${text ? `?q=${encodeURIComponent(text)}` : ''}`),
   detail: (id: string) => api.get<DrugDetail>(`/api/doctor/drugs/${encodeURIComponent(id)}`),
   check: (medicines: string[], patientId?: string) => api.post<DrugCheck>('/api/doctor/drugs/check', { medicines, patientId }),

@@ -118,7 +118,7 @@ export function PatientOverviewPage() {
   const appts = useAsync(() => portalApi.appointments(), [], { keepPrevious: true });
   const { link } = useLinkedPatient(me.data);
   const care = useAsync(() => (link ? portalApi.care(link.patientId) : Promise.resolve(null)), [link?.patientId]);
-  const waiting = useWaiting('Patient');
+  const { counts: waiting } = useWaiting('Patient');
   const forms = waiting['/patient/forms'] ?? 0;
   const messages = waiting['/patient/messages'] ?? 0;
 

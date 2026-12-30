@@ -132,5 +132,6 @@ Legend: ●●● high · ●● medium · ● low.
 | Start with Windows, as a service under its own account | ●●● | ●● | The keys are sealed for the Windows account today and must move safely | start-clinic, clinic-process.ps1 | 10 |
 | Own database password and a restricted database role on the clinic's computer | ●● | ●● | Removes the published development password; the update needs a way back | start-clinic keeps other keys already | 10 |
 | The clinic's own name and logo on the website, emails and prints | ●●● | ● | None | Branch settings and one print header exist | 9 |
+| Arabic instructions for the patient on the printed prescription, from the buttons the doctor pressed | ●●● | ● | Fixed sentences, reviewed once by a native reader and a pharmacist | The buttons know dose, times and days separately | 9 |
 | Licence number and stamp of the dentist on prescriptions | ●●● | ● | Check what the Egyptian rules ask for first | Prescription print exists (2) | 9 |
 | A yearly fire drill: the app asks for the recovery keys and the newest backup and proves that both still work together | ●●● | ●● | Nothing is restored over the running clinic | Verified restore and the keys file exist | 10 |

@@ -1,0 +1,21 @@
+{
+	admin off
+}
+
+:8081 {
+	@blocked path /metrics /metrics/* /dev /dev/*
+	respond @blocked 404
+	@wrongHost not host {$SITE_ADDRESS}
+	respond @wrongHost 421
+	encode zstd gzip
+	request_body {
+		max_size 110MB
+	}
+	reverse_proxy api:8080 {
+		header_up X-Forwarded-Proto https
+		header_up -Tailscale-User-Login
+		header_up -Tailscale-User-Name
+		header_up -Tailscale-User-Profile-Pic
+	}
+	header -Server
+}

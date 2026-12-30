@@ -42,23 +42,29 @@ export function MedicineField({
   autoFocus?: boolean;
 }) {
   const id = useId();
-  const [found, setFound] = useState<{ close: boolean; drugs: DrugBrief[] }>(NOTHING);
+  const [matches, setMatches] = useState<{ text: string; close: boolean; drugs: DrugBrief[] }>();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const list = useRef<HTMLUListElement>(null);
   const text = value.trim();
+  // Never let a quick Enter choose a suggestion for the previous spelling.
+  const found = open && matches?.text === text ? matches : NOTHING;
 
   useEffect(() => {
     if (!open || text.length < 2) {
-      setFound(NOTHING);
+      setMatches(undefined);
       return;
     }
     let current = true;
     const timer = window.setTimeout(() => {
       // Without the reference the field still works as a plain text field with the clinic's own list.
       drugApi.search(text).then(
-        (r) => current && setFound(r),
-        () => current && setFound(NOTHING),
+        (r) => {
+          if (!current) return;
+          setActive(-1);
+          setMatches({ text, close: r.close, drugs: r.drugs });
+        },
+        () => current && setMatches(undefined),
       );
     }, 140);
     return () => {
@@ -95,9 +101,9 @@ export function MedicineField({
     } else if (e.key === 'ArrowUp' && shown) {
       e.preventDefault();
       move(active <= 0 ? options.length - 1 : active - 1);
-    } else if (e.key === 'Enter' && shown && active >= 0) {
+    } else if (e.key === 'Enter' && shown && options[active]) {
       e.preventDefault();
-      pick(options[active]!);
+      pick(options[active]);
     } else if (e.key === 'Enter' && onPick && text) {
       e.preventDefault();
       setOpen(false);

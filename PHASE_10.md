@@ -80,6 +80,7 @@ The owner asked for the same clinic, filled as if it had been open for weeks, to
 - An accepted treatment plan stayed "In progress" after its last step.
 - The state of an insurance claim was cut off on a laptop screen, and long labels squeezed the values in summaries.
 - The same planned step on several teeth filled a doctor's follow-up list line by line. It is one line now, with a number.
+- The booking window and a new message at the desk know the first 50 names only. In a clinic with more patients the chosen one could be missing from the list, and nobody could see whom the booking was for. The chosen patient is now asked for by id and always stays in the list (`usePatientList.ts`).
 
 **Mistakes in the tool that only rehearsals with the real script showed** (on a copy that was deleted afterwards)
 - The script took finished drawing programs for failed ones, and the tool looked for the API's files next to itself.
@@ -91,6 +92,7 @@ The owner asked for the same clinic, filled as if it had been open for weeks, to
 
 **Tests** (final code)
 - Backend 1002 passed, 4 skipped (the evaluations with the real AI model). Two tests with a time limit failed while everything ran at once and passed alone. Web 522 passed, typecheck clean. Browser 89 passed in Edge; the first X-ray draw (limit 500 ms) failed once under load and passed alone.
+- After the repair of the patient list (same evening): backend 1002 passed, 4 skipped; web 529 passed; browser 83 passed. Two browser tests ran out of time while everything ran at once and passed alone. The AI browser tests were not repeated.
 - `DemoMonthTests.cs` plays days of the calendar against a real database: the rules hold, nobody works at night, an existing booking stays as it was, work done by hand wins, eighty reminders at once are closed, and a clinic that is not empty, was not filled by the tool or is in real use is refused.
 - **Rehearsed with `demo-today.ps1`** on a copy of the clinic that was deleted afterwards: the filling (8,554 steps, none refused), changes by hand, then on to 10 January (1,811 steps) and 31 March (15,473 steps; the mistakes above were found here and corrected, and the end was played again). At last *Start with real data* on that copy with 1,253 patients and 2,796 visits: a verified backup, then nothing invented was left, in 78 seconds.
 - **The clinic itself:** 8,562 steps, none refused, closed for eight minutes. All 13 staff accounts sign in, the one of somebody who left is refused, the owner's account, booking and mailbox are unchanged, no letter was sent, and pages answer in 10–160 ms.

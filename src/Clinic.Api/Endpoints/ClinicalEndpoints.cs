@@ -113,7 +113,8 @@ public static class DoctorEndpoints
             var now = time.UtcNow;
             var term = (q ?? "").Trim().ToLower();
             var query = Clinical.AccessiblePatients(db, doctorId, now).AsNoTracking();
-            if (term.Length > 0) query = query.Where(p => p.FullName.ToLower().Contains(term) || p.Code.ToLower().Contains(term));
+            if (Guid.TryParse(term, out var one)) query = query.Where(p => p.Id == one); // the patient that a form already shows
+            else if (term.Length > 0) query = query.Where(p => p.FullName.ToLower().Contains(term) || p.Code.ToLower().Contains(term));
             var patients = await query.OrderBy(p => p.FullName).Take(50).ToListAsync();
             var ids = patients.Select(p => p.Id).ToList();
             var appts = await db.Appointments.AsNoTracking().Where(a => a.PatientId != null && ids.Contains(a.PatientId.Value)).Select(a => new { a.PatientId, a.StartsAt, a.Status }).ToListAsync();

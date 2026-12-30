@@ -25,7 +25,8 @@ COPY --from=build /out/api ./
 COPY --from=web /web/dist ./wwwroot
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_HTTP_PORTS=8080 \
-    Assistant__ModelPath=/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+    Assistant__ModelPath=/models/qwen2.5-1.5b-instruct-q4_k_m.gguf \
+    Speech__ModelPath=/models/ggml-large-v3-turbo-q5_0.bin
 USER $APP_UID
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD curl -fsS http://localhost:8080/api/health/db || exit 1

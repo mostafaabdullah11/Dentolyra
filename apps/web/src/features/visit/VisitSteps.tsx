@@ -20,6 +20,8 @@ import { listOf } from '../../i18n/text';
 import { HistoryEditor } from './HistoryEditor';
 import { SoapNote, examLines, specialtyRows } from './SoapNote';
 import { REVIEW_OPTIONS, soonestReview, type SpecialtyDef } from '../specialty/specialtyModel';
+import { DirectionsBuilder, UsualPrescriptions } from './Prescribing';
+import { NO_DIRECTIONS, writeDirections, type Directions } from './directions';
 import { SEVERITY, STEPS, examIsEmpty, finalizeBlockers, unrecordedChecks, type DraftAction, type StepId, type VisitDraft } from './visitDraft';
 
 
@@ -434,7 +436,27 @@ export function PrescriptionStep({ draft, dispatch, visit, history, catalog, ale
   // Only what this medicine adds: the prompts about the rest are already on the page.
   const added = check?.alerts?.filter((a) => a.code === 'prescription_unchecked' || !alerts.some((x) => x.code === a.code));
   const [instructions, setInstructions] = useState('');
+  const [directions, setDirections] = useState<Directions>(NO_DIRECTIONS);
   const [error, setError] = useState<string>();
+  const written = writeDirections(directions);
+  // The buttons write the beginning of the text. Words added behind it stay; a text that was changed or typed is left alone.
+  const byButtons = written ? instructions.startsWith(written) : !instructions.trim();
+  function write(next: Directions) {
+    setDirections(next);
+    setInstructions(writeDirections(next) + instructions.slice(written.length));
+  }
+  function add() {
+    if (!medication.trim() || !instructions.trim()) {
+      setError('Required to add a prescription item.');
+      return;
+    }
+    dispatch({ type: 'addPrescription', item: { medication: medication.trim(), instructions: instructions.trim(), shared: true } });
+    setMedication('');
+    setToCheck('');
+    setInstructions('');
+    setDirections(NO_DIRECTIONS);
+    setError(undefined);
+  }
   return (
     <div className="stack">
       <StepIntro n={7} title="Prescription">
@@ -458,15 +480,51 @@ export function PrescriptionStep({ draft, dispatch, visit, history, catalog, ale
               onPick={(text) => setToCheck(text.trim())}
               onLeave={(text) => setToCheck(text.trim())}
             />
-            <TextField
+            <TextareaField
               label="Instructions"
-              hint="Dose, frequency and duration, as you would write them."
+              hint="After the medicine, press the buttons or write it yourself."
               autoComplete="off"
+              rows={2}
               value={instructions}
               error={error && !instructions.trim() ? error : undefined}
               onChange={(e) => setInstructions(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                add();
+              }}
             />
           </div>
+          <UsualPrescriptions
+            patientId={visit.patient.id}
+            medication={medication}
+            instructions={instructions}
+            prescribed={draft.prescriptions.map((p) => p.medication)}
+            onChoose={(u) => {
+              setMedication(u.medication);
+              setToCheck(u.medication);
+              setDirections(NO_DIRECTIONS);
+              setInstructions(u.instructions);
+              setError(undefined);
+            }}
+          />
+          {!!medication.trim() &&
+            (byButtons ? (
+              <DirectionsBuilder value={directions} onChange={write} />
+            ) : (
+              <div>
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={() => {
+                    setDirections(NO_DIRECTIONS);
+                    setInstructions('');
+                  }}
+                >
+                  Clear and write with buttons
+                </Button>
+              </div>
+            ))}
           {check && (
             <DidYouMean
               typed={check.medicine}
@@ -488,20 +546,7 @@ export function PrescriptionStep({ draft, dispatch, visit, history, catalog, ale
           )}
           {check && check.alerts === null && <Alert tone="warning">This medicine could not be checked now. The check runs again when the draft is saved.</Alert>}
           <div>
-            <Button
-              icon={<Icon name="pill" size={18} />}
-              onClick={() => {
-                if (!medication.trim() || !instructions.trim()) {
-                  setError('Required to add a prescription item.');
-                  return;
-                }
-                dispatch({ type: 'addPrescription', item: { medication: medication.trim(), instructions: instructions.trim(), shared: true } });
-                setMedication('');
-                setToCheck('');
-                setInstructions('');
-                setError(undefined);
-              }}
-            >
+            <Button icon={<Icon name="pill" size={18} />} onClick={add}>
               Add to prescription
             </Button>
           </div>

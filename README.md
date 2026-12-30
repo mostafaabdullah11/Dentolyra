@@ -62,6 +62,7 @@ The clinic in real use is never a place to try things. The API refuses to start 
   dotnet run --project src/Clinic.Api      # http://localhost:5080, its own database dental_clinic_demo with synthetic data
   cd apps/web; npm run dev                 # http://localhost:5274
   ```
+- To try patient sign-in on the same synthetic demo, start the API with `dotnet run --project src/Clinic.Api --launch-profile preview` in place of the default API command above. Keep the web app on port 5274. Select **Patient** and request a code for `maya@example.test`. Open the newest matching JSON message under `.demo/preview-mail` on the computer running the API. Enter the code in the sign-in form. The preview does not send email externally. Treat this folder as private. Never share it or include it in a deployment. The production app refuses this delivery method.
 - The clinic's own database is `dental_clinic_dev` and its address is http://localhost:5273. Only `start-clinic.ps1` uses them.
 
 Demo accounts (synthetic, published password, never in a clinic in real use):
@@ -140,7 +141,7 @@ A server on another computer receives clinical text. Names, contact details and 
 ## Development (demo) features vs production
 | Feature | In development | In real use |
 |---|---|---|
-| Email | Not set up: online booking needs no email; patient sign-in codes, staff password-reset codes and appointment emails do, and those pages say so | The clinic's Gmail address, connected in the app, or any SMTP relay (`Email__Provider=Smtp`). Without one, email features answer "email is not configured" instead of pretending. |
+| Email | Optional. The preview profile writes messages to a local test inbox. The default profile allows booking without email and explains when sign-in is unavailable. | The clinic's Gmail address, connected in the app, or an SMTP relay (`Email__Provider=Smtp`). Patient sign-in requires working delivery. |
 | Data | Synthetic people with reserved `.test` addresses, never written to by the clinic's mailbox | The clinic's own patients. Which privacy duties apply is the clinic's decision; the system claims no certification |
 | Keys | Published in `appsettings.Development.json` | Made on the clinic's computer, sealed for its Windows account, never in the repository |
 | Backups | None | Every day, encrypted, restored and compared |

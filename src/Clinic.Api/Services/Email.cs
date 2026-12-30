@@ -17,7 +17,7 @@ public sealed class EmailDeliveryException(string message, Exception? inner = nu
 /// <summary>
 /// Email provider selection (configuration only, no paid service required):
 /// <c>None</c> (default: the Gmail address the clinical lead connects in the app, see <see cref="ClinicMail"/>; until then email
-/// features answer 503), <c>Smtp</c> (any SMTP relay, e.g. a university mail server), or <c>Folder</c> (automated tests only,
+/// features answer 503), <c>Smtp</c> (any SMTP relay, e.g. a university mail server), or <c>Folder</c> (local previews and tests,
 /// refused in Production: each message becomes a JSON file in <c>Email:Folder</c>).
 /// </summary>
 public sealed class EmailOptions
@@ -113,7 +113,7 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<Smtp
 }
 
 /// <summary>
-/// Automated tests only (refused in Production at startup): saves each message as a JSON file so the browser
+/// Local previews and tests only (refused in Production at startup): saves each message as a JSON file so the browser
 /// tests can read one-time codes without a mail server. Written to a temporary name first, so a reader never sees half a file.
 /// </summary>
 public sealed class FolderEmailSender(IOptions<EmailOptions> options) : IEmailSender

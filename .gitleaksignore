@@ -1,0 +1,3 @@
+# Fixed values used only against the fake provider and temporary test accounts.
+669a6f6c05ca356fb0902172b3782eb81fb8291e:tests/Clinic.Api.Tests/AiProviderTests.cs:generic-api-key:59
+489c64eaf5ada4ced868667d379b56b4d094f881:tests/Clinic.Api.Tests/FoundationTests.cs:generic-api-key:285

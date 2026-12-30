@@ -52,7 +52,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
         }
       : base;
   const name = session?.user.displayName ?? '';
-  const waiting = useWaiting(role);
+  const { counts: waiting, status: waitingStatus } = useWaiting(role);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Desktop only: the menu can shrink to a rail of icons, which gives a visit, an image or a chart more room.
   const [rail, setRail] = useState(() => readRail());
@@ -251,7 +251,7 @@ export function WorkspaceLayout({ role }: { role: Role }) {
                 <LanguageSwitch />
               </>
             )}
-            <AlertsBell role={role} waiting={waiting} />
+            <AlertsBell role={role} waiting={waiting} waitingStatus={waitingStatus} />
             <Link className="ws__me" to={accountPath}>
               <Avatar name={name} />
               <span className="ws__me-text">

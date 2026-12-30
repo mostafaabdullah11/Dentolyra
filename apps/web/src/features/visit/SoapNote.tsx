@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { comma } from '../../i18n/language';
+import { comma, isolate } from '../../i18n/language';
 import { known, listOf } from '../../i18n/text';
 import type { Examination, VisitDetail } from '../../data/endpoints';
 import type { MedicalHistory } from '../../data/model';
@@ -34,7 +34,7 @@ export function examLines(e: Examination): { label: string; value: string }[] {
   rows.push({ label: 'Oral hygiene', value: e.oralHygiene ?? 'Not recorded' });
   if (e.bpe.length === 6) {
     const c = (i: number) => e.bpe[i] || '–';
-    rows.push({ label: 'BPE', value: `${c(0)} ${c(1)} ${c(2)} / ${c(5)} ${c(4)} ${c(3)}` });
+    rows.push({ label: 'BPE', value: isolate(`${c(0)} ${c(1)} ${c(2)} / ${c(5)} ${c(4)} ${c(3)}`) });
   } else rows.push({ label: 'BPE', value: 'Not recorded' });
   return rows;
 }

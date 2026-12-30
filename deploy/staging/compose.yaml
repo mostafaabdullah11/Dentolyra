@@ -48,7 +48,7 @@ services:
       Logging__Console__FormatterName: json
       Email__Provider: ${EMAIL_PROVIDER:-None}
       Email__FromAddress: ${EMAIL_FROM:-}
-      Email__FromName: Dental Clinic
+      Email__FromName: Dentolyra
       Email__Smtp__Host: ${SMTP_HOST:-}
       Email__Smtp__Port: ${SMTP_PORT:-587}
       Email__Smtp__Security: ${SMTP_SECURITY:-StartTls}
@@ -66,7 +66,7 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS, e.g. staging.example.org}
       CADDY_TLS: ${CADDY_TLS:-internal}
-    ports: ["80:80", "443:443"]
+    ports: ["127.0.0.1:80:80", "127.0.0.1:443:443"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

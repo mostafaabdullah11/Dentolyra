@@ -65,6 +65,50 @@ describe('Medicines — check a combination', () => {
     expect(screen.queryByText(bleeding.title)).not.toBeInTheDocument();
   });
 
+  it('shows the server warning even when two medicines were entered on one line', async () => {
+    const typed = 'Ibuprofen and Warfarin';
+    mockApi({ 'POST /api/doctor/drugs/check': {
+      medicines: [{ name: typed, drug: ibuprofen, known: ['Ibuprofen', 'Warfarin'], byGroup: false, similar: [] }],
+      patient: null, alerts: [bleeding], taken: [], labelsUpdated: '2026-12-25',
+    } });
+    renderApp('/doctor/medicines', fakeSession('Doctor'));
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Add a medicine' }), typed + '{Enter}');
+    expect(await screen.findByText(bleeding.title)).toBeVisible();
+    expect(screen.queryByText('Add one more medicine')).toBeNull();
+  });
+
+  it('does not claim a drug interaction check for a patient with no medication pair', async () => {
+    const patient = { id: 'p1', fullName: 'Maya Hassan', code: 'P-1001', allergyStatus: 'None', allergies: [], conditions: [], medicines: [] };
+    mockApi({ 'POST /api/doctor/drugs/check': { medicines: [], patient, alerts: [], taken: [], labelsUpdated: '2026-12-25' } });
+    renderApp('/doctor/medicines?patient=p1', fakeSession('Doctor'));
+    expect(await screen.findByText('Nothing could be compared yet.')).toBeVisible();
+    expect(screen.queryByText('No serious interaction found')).toBeNull();
+  });
+
+  it('rejects a long entry without cutting off a medicine or clearing the input', async () => {
+    const { calls } = mockApi();
+    renderApp('/doctor/medicines', fakeSession('Doctor'));
+    const field = await screen.findByRole('combobox', { name: 'Add a medicine' });
+    const long = 'Ibuprofen' + ' '.repeat(155) + 'warfarin';
+    const user = userEvent.setup();
+    await user.click(field);
+    await user.paste(long);
+    await user.keyboard('{Enter}');
+    expect(field).toHaveValue(long);
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.some((c) => c.url === '/api/doctor/drugs/check')).toBe(false);
+  });
+
+  it('does not leave a previous drug selectable after the search text changes', async () => {
+    mockApi({ 'GET /api/doctor/drugs': search });
+    renderApp('/doctor/medicines', fakeSession('Doctor'));
+    const field = await screen.findByRole('combobox', { name: 'Add a medicine' });
+    await userEvent.type(field, 'ibu');
+    expect(await screen.findByRole('option', { name: /Ibuprofen/ })).toBeVisible();
+    await userEvent.type(field, 'x');
+    expect(screen.queryByRole('option', { name: /Ibuprofen/ })).toBeNull();
+  });
+
   it('never calls an unknown medicine safe, and says when the check failed', async () => {
     let online = true;
     mockApi({ 'POST /api/doctor/drugs/check': (url: URL, init: { body?: string }) => (online ? check(() => [])(url, init) : jsonResponse({ title: 'Service unavailable' }, 503)) });
@@ -82,7 +126,8 @@ describe('Medicines — check a combination', () => {
     expect(await screen.findByText(/No US label for: Etoricoxib\./)).toBeInTheDocument();
     expect(screen.getByText('For the rest, nothing serious was found. This is not proof of safety.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove Herbal tea' }));
-    expect(await screen.findByText('No serious interaction found')).toBeInTheDocument();
+    expect(await screen.findByText('Not everything was checked')).toBeInTheDocument();
+    expect(screen.queryByText('No serious interaction found')).not.toBeInTheDocument();
     expect(screen.getByText(/This is not proof that the combination is safe/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Details of Etoricoxib' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Label of Ibuprofen' })).toBeInTheDocument();
@@ -311,6 +356,79 @@ describe('Visit — prescription', () => {
   });
 });
 
+describe('Visit — prescription without typing', () => {
+  const usual = {
+    scope: 'mine',
+    age: 'adult',
+    usual: [
+      { medication: 'Paracetamol', instructions: '500 mg, 2 tablets every 6 hours if needed, for 3 days.' },
+      { medication: 'Paracetamol', instructions: '500 mg, 1 tablet every 6 hours if needed, for 3 days.' },
+      { medication: 'Paracetamol', instructions: '1 g, 1 tablet every 8 hours, for 3 days.' },
+      { medication: 'Ibuprofen', instructions: '400 mg, 1 tablet every 8 hours after food, for 3 days.' },
+    ],
+    leftOut: [{ medication: 'Amoxicillin' }],
+  };
+  const open = async () => {
+    const { calls } = mockApi({
+      'GET /api/visits/v1': visitDetail(), 'GET /api/doctor/drugs': search, 'GET /api/doctor/prescriptions/usual': usual,
+      'POST /api/doctor/drugs/check': check((m) => (m.includes('Ibuprofen') ? [bleeding] : [])),
+    });
+    renderApp('/doctor/visits/v1/prescription', fakeSession('Doctor'));
+    return { calls, cards: await screen.findByRole('region', { name: 'Your usual prescriptions' }) };
+  };
+
+  it('fills in a usual prescription with one press, checks it, and adds it with the next', async () => {
+    const { calls, cards } = await open();
+    expect(calls.find((c) => c.url.startsWith('/api/doctor/prescriptions/usual'))!.url).toContain('patientId=p1');
+    expect(within(cards).getAllByRole('button', { name: /Paracetamol/ })).toHaveLength(2); // two of each at most
+    expect(cards).toHaveTextContent("Not offered because of this patient's record: Amoxicillin");
+    await userEvent.click(within(cards).getByRole('button', { name: /Ibuprofen/ }));
+    expect(screen.getByRole('combobox', { name: 'Medication' })).toHaveValue('Ibuprofen');
+    expect(screen.getByLabelText('Instructions')).toHaveValue('400 mg, 1 tablet every 8 hours after food, for 3 days.');
+    expect(await screen.findByText('Before you add Ibuprofen')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Add to prescription' }));
+    expect(screen.getByRole('heading', { name: 'Prescription (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Medication' })).toHaveValue('');
+    // What is on the prescription is not offered twice.
+    expect(within(screen.getByRole('region', { name: 'Your usual prescriptions' })).queryByRole('button', { name: /Ibuprofen/ })).not.toBeInTheDocument();
+  });
+
+  it('writes the instructions from buttons and keeps what is added behind them', async () => {
+    await open();
+    await userEvent.type(screen.getByRole('combobox', { name: 'Medication' }), 'Paracetamol');
+    await userEvent.tab();
+    const buttons = within(screen.getByRole('region', { name: 'Write with buttons' }));
+    const text = screen.getByLabelText('Instructions');
+    await userEvent.type(buttons.getByLabelText('Strength'), '500 mg');
+    await userEvent.click(buttons.getByRole('radio', { name: '1 tablet' }));
+    await userEvent.click(buttons.getByRole('radio', { name: 'every 8 hours' }));
+    await userEvent.click(buttons.getByRole('button', { name: 'before food' }));
+    await userEvent.click(buttons.getByRole('button', { name: 'after food' })); // never both
+    await userEvent.click(buttons.getByRole('button', { name: 'if needed' }));
+    await userEvent.click(buttons.getByRole('radio', { name: '5 days' }));
+    expect(text).toHaveValue('500 mg, 1 tablet every 8 hours after food if needed, for 5 days.');
+    await userEvent.type(text, ' No more than 3 a day.');
+    await userEvent.click(buttons.getByRole('radio', { name: '3 days' }));
+    expect(text).toHaveValue('500 mg, 1 tablet every 8 hours after food if needed, for 3 days. No more than 3 a day.');
+    await userEvent.click(buttons.getByRole('radio', { name: '3 days' })); // pressed again: taken back
+    expect(text).toHaveValue('500 mg, 1 tablet every 8 hours after food if needed. No more than 3 a day.');
+    await userEvent.type(text, '{Enter}');
+    expect(screen.getByText('500 mg, 1 tablet every 8 hours after food if needed. No more than 3 a day.')).toBeInTheDocument();
+    expect(text).toHaveValue('');
+  });
+
+  it('never overwrites a text that the doctor wrote alone', async () => {
+    await open();
+    const field = screen.getByRole('combobox', { name: 'Medication' });
+    await userEvent.type(field, 'Paracetamol');
+    await userEvent.type(screen.getByLabelText('Instructions'), 'As on the sheet');
+    expect(screen.queryByRole('region', { name: 'Write with buttons' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear and write with buttons' }));
+    expect(screen.getByLabelText('Instructions')).toHaveValue('');
+    expect(screen.getByRole('region', { name: 'Write with buttons' })).toBeInTheDocument();
+  });
+});
+
 describe('Alerts bell', () => {
   it('shows a doctor the patients to watch, the unsigned visits and the health answers', async () => {
     mockApi({
@@ -332,6 +450,21 @@ describe('Alerts bell', () => {
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Alerts' })).getByRole('link', { name: /Adam Nabil/ }));
     expect(router.state.location.pathname).toMatch(/^\/doctor\/visits\/v9/);
     expect(screen.queryByRole('dialog', { name: 'Alerts' })).not.toBeInTheDocument();
+  });
+
+  it('never shows an all-clear for a failed alert feed and can retry', async () => {
+    let offline = true;
+    mockApi({
+      'GET /api/doctor/alerts': () => offline ? jsonResponse({ title: 'Service unavailable' }, 503) : { patients: [], unsigned: [], forms: [] },
+    });
+    renderApp('/doctor', fakeSession('Doctor'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Alerts' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Alerts' }));
+    expect(await panel.findByText(/Alerts could not refresh/)).toBeVisible();
+    expect(panel.queryByText('Nothing needs your attention.')).toBeNull();
+    offline = false;
+    await userEvent.click(panel.getByRole('button', { name: 'Try again' }));
+    expect(await panel.findByText('Nothing needs your attention.')).toBeVisible();
   });
 
   it('never asks for clinical alerts outside the doctor workspace', async () => {

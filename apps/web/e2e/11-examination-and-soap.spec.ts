@@ -15,6 +15,28 @@ test('structured examination with a blood-pressure check, shown as a SOAP note a
   const steps = page.getByRole('navigation', { name: 'Visit steps' });
   await steps.getByRole('link', { name: /Examination/ }).click();
   await expect(page.getByText('Step 2 of 8')).toBeVisible();
+
+  // The clinician faces the patient. Check actual positions, not just the direction attribute.
+  const checkSextants = async (right: RegExp, left: RegExp) => {
+    const grid = page.locator('.bpe-grid');
+    await expect(grid.locator('select')).toHaveCount(6);
+    const positions = await grid.locator('select').evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().left));
+    for (const start of [0, 3]) {
+      expect(positions[start]).toBeLessThan(positions[start + 1]!);
+      expect(positions[start + 1]).toBeLessThan(positions[start + 2]!);
+    }
+    await expect(grid.locator('select').first()).toHaveAccessibleName(right);
+    await expect(grid.locator('select').last()).toHaveAccessibleName(left);
+  };
+  await checkSextants(/Upper right/, /Lower left/);
+  // A language change reloads the page. Wait for the clinician's review to reach the server.
+  await expect(page.getByRole('region', { name: 'Current patient' }).getByText(/Draft saved/)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'العربية' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await checkSextants(/أعلى اليمين.*18–14/, /أسفل اليسار.*38–34/);
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await checkSextants(/Upper right/, /Lower left/);
   await page.getByLabel('Systolic (mmHg)').fill('188');
   await page.getByLabel('Diastolic (mmHg)').fill('114');
   await page.getByLabel('Pulse (per min)').fill('92');

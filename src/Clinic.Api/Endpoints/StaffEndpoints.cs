@@ -31,7 +31,8 @@ public static class PatientEndpoints
             var term = (q ?? "").Trim().ToLower();
             var digits = Codes.NormalizePhone(term);
             var query = db.Patients.AsNoTracking();
-            if (term.Length > 0)
+            if (Guid.TryParse(term, out var one)) query = query.Where(p => p.Id == one); // the patient that a form already shows
+            else if (term.Length > 0)
                 query = query.Where(p => p.FullName.ToLower().Contains(term) || p.Code.ToLower().Contains(term)
                     || (digits.Length >= 4 && p.Phone.Contains(digits)) || (p.Email != null && p.Email.Contains(term)));
             var patients = await query.OrderBy(p => p.FullName).Take(50).ToListAsync();

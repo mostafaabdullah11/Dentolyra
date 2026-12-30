@@ -10,7 +10,10 @@ const EVENT = 'clinic:waiting';
 export const announceWaiting = () => window.dispatchEvent(new Event(EVENT));
 
 /** Numbers for the menu, by path: open questions (staff), unread answers and forms to fill in (patient). */
-export function useWaiting(role: Role): Record<string, number> {
+export type RefreshStatus = 'loading' | 'ready' | 'error';
+
+export function useWaiting(role: Role) {
+  const [status, setFeed] = useState<RefreshStatus>(role === 'Manager' ? 'ready' : 'loading');
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [tick, setTick] = useState(0);
   useInterval(() => setTick((t) => t + 1), 60_000);
@@ -28,14 +31,18 @@ export function useWaiting(role: Role): Record<string, number> {
       const all = await Promise.all(links.map((l) => portalMessageApi.waiting(l.patientId)));
       return { '/patient/messages': all.reduce((n, w) => n + w.messages, 0), '/patient/forms': all.reduce((n, w) => n + w.forms, 0) };
     }
-    // A missing number is not worth an error message: the pages themselves report problems.
+    // Keep the last counts during a network outage, but never report an empty inbox as confirmed.
     load().then(
-      (c) => active && setCounts(c),
-      () => undefined,
+      (c) => {
+        if (!active) return;
+        setCounts(c);
+        setFeed('ready');
+      },
+      () => active && setFeed('error'),
     );
     return () => {
       active = false;
     };
   }, [role, tick]);
-  return counts;
+  return { counts, status };
 }
